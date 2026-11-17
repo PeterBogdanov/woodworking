@@ -2,10 +2,32 @@
  "schema": 1,
  "name": "spiral-3-maple",
  "shape": "pinwheel",
+ "mesh": null,
  "preset": "spiral-3",
- "overrides": {},
+ "overrides": {
+  "blank_x": 290,
+  "blank_y": 310,
+  "board_dia": 260,
+  "blank_thick": 27,
+  "thick": 27,
+  "layout": "spiral",
+  "sweep_deg": 115,
+  "wall_w": 16,
+  "corner_f": 10,
+  "hub_r": 20,
+  "rim_w": 8,
+  "pocket_depth": 18
+ },
  "material": "maple",
- "tools": {},
- "options": {"flatten": "auto", "profile_mode": "auto"},
- "notes": ""
+ "tools": {
+  "rough": "molly_mill_250",
+  "profile": "jenny_spiral_14",
+  "groove": "whiteside_1406",
+  "finish": "whiteside_1372"
+ },
+ "options": {
+  "flatten": "off",
+  "profile_mode": "auto"
+ },
+ "notes": "2- попытка"
 }
