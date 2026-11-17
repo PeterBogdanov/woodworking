@@ -16,8 +16,10 @@
 // =============================================================================
 
 /* [Заготовка] */
-// Сторона квадратной заготовки, мм
-blank_size = 430;      // [250:5:800]
+// Ширина заготовки по X, мм
+blank_x = 430;         // [250:5:800]
+// Длина заготовки по Y, мм
+blank_y = 430;         // [250:5:800]
 // Толщина заготовки, мм
 blank_thick = 25;      // [15:1:60]
 
@@ -186,7 +188,7 @@ function has_error() = len([for (m = messages()) if (m[0] == "error") m]) > 0;
 
 echo(boardcam_design = [
     ["schema", 1], ["shape", "pinwheel"], ["variant", layout], ["units", "mm"],
-    ["blank", [blank_size, blank_size, blank_thick]], ["origin", "corner"],
+    ["blank", [blank_x, blank_y, blank_thick]], ["origin", "corner"],
     ["thick", thick],
     ["outline", ["circle", board_dia]],
     ["features", [for (k = [1 : n_features()])
