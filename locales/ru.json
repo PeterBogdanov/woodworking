@@ -290,7 +290,7 @@
       "few": "level {z:.3f}: {kind} растр, {rows} строки, wall offset {rt:.3f}",
       "many": "level {z:.3f}: {kind} растр, {rows} строк, wall offset {rt:.3f}"
     },
-    "gcode.finish_walls_first": "Сначала обход стенок/скруглений, затем дно полярным растром.",
+    "gcode.finish_order": "Сначала растр дна, затем чистовой обход стенки — финальный проход вдоль борта снимает следы входа/выхода",
     "gcode.finish_single_pass": "Один проход по Z на полную глубину: фреза формирует радиус у дна.",
     "gcode.finish_wall": "--- POCKET {fid} ось {axis:.1f} : обход стенки ---",
     "gcode.finish_floor": {

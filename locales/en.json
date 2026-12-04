@@ -277,7 +277,7 @@
       "one": "level {z:.3f}: {kind} raster, {rows} row, wall offset {rt:.3f}",
       "other": "level {z:.3f}: {kind} raster, {rows} rows, wall offset {rt:.3f}"
     },
-    "gcode.finish_walls_first": "First the wall/fillet trace, then the floor with a polar raster.",
+    "gcode.finish_order": "First the floor raster, then the wall/fillet trace — the final pass along the wall cleans entry/exit marks",
     "gcode.finish_single_pass": "One Z pass to full depth: the bit forms the radius at the floor.",
     "gcode.finish_wall": "--- POCKET {fid} axis {axis:.1f} : wall contour ---",
     "gcode.finish_floor": {
