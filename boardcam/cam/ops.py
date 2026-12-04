@@ -200,19 +200,20 @@ def op_rough(g, pockets, tool, cfg, lang=None):
 
 
 def op_finish(g, pockets, tool, cfg, lang=None):
-    """Чистовая: стенки обходом, дно полярным растром, один проход по Z на всю глубину.
+    """Чистовая: дно растром, затем стенки обходом — финальный проход вдоль борта
+    снимает следы перпендикулярного входа/выхода растра. Один проход по Z на всю глубину.
     pockets - список (карман, глубина)."""
     r = tool['dia'] / 2.0
-    g.c("( " + i18n.t("gcode.finish_walls_first", lang) + " )")
+    g.c("( " + i18n.t("gcode.finish_order", lang) + " )")
     g.c("( " + i18n.t("gcode.finish_single_pass", lang) + " )")
     g.c()
     for pk, z in pockets:
-        g.c("(" + i18n.t("gcode.finish_wall", lang, fid=pk.fid, axis=math.degrees(pk.mid)) + ")")
-        cut_contour(g, pk, z, tool, r, cfg, lang)
         ras = pk.plan_raster(r, 0.0, tool["stepover"], F_extra=0.0)
         g.c("(" + i18n.t("gcode.finish_floor", lang, count=len(ras.rows), kind=ras.kind,
                           rows=len(ras.rows), step=tool['stepover']) + ")")
         cut_raster(g, pk, ras, z, tool, 0.0, cfg.sag_finish, ras.Rt, cfg)
+        g.c("(" + i18n.t("gcode.finish_wall", lang, fid=pk.fid, axis=math.degrees(pk.mid)) + ")")
+        cut_contour(g, pk, z, tool, r, cfg, lang)
         g.c()
     g.c("G0 Z" + _f(cfg.z_retract + 8.0))
     g.c("M05")
