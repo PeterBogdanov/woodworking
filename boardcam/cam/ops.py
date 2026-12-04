@@ -12,6 +12,7 @@
 
 import math
 
+from .. import i18n
 from ..geometry.polyline import arc_points, circle_points
 from .tabs import tab_distances
 
@@ -31,11 +32,11 @@ def link_move(pk, cur, p_next, Rt):
     return [p_next]
 
 
-def cut_contour(g, pk, z, tool, Rt, cfg):
+def cut_contour(g, pk, z, tool, Rt, cfg, lang=None):
     """Обход стенки на расстоянии Rt: только там, где фреза реально помещается."""
     runs, nbad = pk.contour_runs(Rt)
-    g.c("(   contour pass at %.3f from wall: %d run(s), %d pts skipped (too narrow) )"
-        % (Rt, len(runs), nbad))
+    g.c("(   " + i18n.t("gcode.contour_pass", lang, count=len(runs), rt=Rt,
+                        runs=len(runs), nbad=nbad) + " )")
     fc = tool.get('feed_contour', tool['feed'])
     for run in runs:
         nramp = max(2, min(int(len(run) * 0.08), len(run) - 1))
@@ -165,7 +166,7 @@ def fillet_offset(h, rc):
     return rc - math.sqrt(max(0.0, rc * rc - (rc - h) ** 2))
 
 
-def op_rough(g, pockets, tool, cfg):
+def op_rough(g, pockets, tool, cfg, lang=None):
     """Черновая: припуск cfg.wall_allow на стенки и cfg.floor_allow на дно.
     pockets - список (карман, глубина, радиус скругления дна).
 
@@ -175,8 +176,7 @@ def op_rough(g, pockets, tool, cfg):
     3 мм вдоль каждой стенки). Уровень режет полосу стенки от z - doc до z; на
     глубине z сечение замысла самое узкое, поэтому отступ уровня безопасен для
     всей полосы. Возвращает {fid: [(z, F_extra)]}."""
-    g.c("( Припуск: стенки %.3f, дно %.3f; в зоне скругления дна отступ больше - см. уровни )"
-        % (cfg.wall_allow, cfg.floor_allow))
+    g.c("( " + i18n.t("gcode.rough_allow", lang, wall=cfg.wall_allow, floor=cfg.floor_allow) + " )")
     g.c()
     all_levels = {}
     for pk, depth, rc in pockets:
@@ -184,12 +184,13 @@ def op_rough(g, pockets, tool, cfg):
         levels = rough_levels(target, tool['doc'])
         lev = [(z, fillet_offset(depth - z, rc)) for z in levels]
         all_levels[pk.fid] = lev
-        g.c("(--- POCKET %s axis %.1f deg | levels z/offset: %s ---)"
-            % (pk.fid, math.degrees(pk.mid), " ".join("%.3f/%.2f" % (z, F) for z, F in lev)))
+        g.c("(" + i18n.t("gcode.pocket_header", lang, fid=pk.fid, axis=math.degrees(pk.mid),
+                          levels=" ".join("%.3f/%.2f" % (z, F) for z, F in lev)) + ")")
         for z, F in lev:
             ras = pk.plan_raster(tool['dia'] / 2.0, cfg.wall_allow, tool['stepover'], F_extra=F)
-            g.c("(   level %.3f: %s raster, %d rows, wall offset %.3f )" % (z, ras.kind, len(ras.rows), ras.Rt))
-            cut_contour(g, pk, z, tool, ras.Rt, cfg)
+            g.c("(   " + i18n.t("gcode.rough_level", lang, count=len(ras.rows), z=z,
+                                kind=ras.kind, rows=len(ras.rows), rt=ras.Rt) + " )")
+            cut_contour(g, pk, z, tool, ras.Rt, cfg, lang)
             cut_raster(g, pk, ras, z, tool, cfg.wall_allow, cfg.sag_rough, ras.Rt, cfg)
             g.c()
     g.c("G0 Z" + _f(cfg.z_retract + 8.0))
@@ -198,18 +199,19 @@ def op_rough(g, pockets, tool, cfg):
     return all_levels
 
 
-def op_finish(g, pockets, tool, cfg):
+def op_finish(g, pockets, tool, cfg, lang=None):
     """Чистовая: стенки обходом, дно полярным растром, один проход по Z на всю глубину.
     pockets - список (карман, глубина)."""
     r = tool['dia'] / 2.0
-    g.c("( Сначала обход стенок/скруглений, затем дно полярным растром.)")
-    g.c("( Один проход по Z на полную глубину: фреза формирует радиус у дна.)")
+    g.c("( " + i18n.t("gcode.finish_walls_first", lang) + " )")
+    g.c("( " + i18n.t("gcode.finish_single_pass", lang) + " )")
     g.c()
     for pk, z in pockets:
-        g.c("(--- POCKET %s axis %.1f : wall contour ---)" % (pk.fid, math.degrees(pk.mid)))
-        cut_contour(g, pk, z, tool, r, cfg)
+        g.c("(" + i18n.t("gcode.finish_wall", lang, fid=pk.fid, axis=math.degrees(pk.mid)) + ")")
+        cut_contour(g, pk, z, tool, r, cfg, lang)
         ras = pk.plan_raster(r, 0.0, tool["stepover"], F_extra=0.0)
-        g.c("(--- POCKET floor: %s raster, %d rows, stepover %.3f ---)" % (ras.kind, len(ras.rows), tool['stepover']))
+        g.c("(" + i18n.t("gcode.finish_floor", lang, count=len(ras.rows), kind=ras.kind,
+                          rows=len(ras.rows), step=tool['stepover']) + ")")
         cut_raster(g, pk, ras, z, tool, 0.0, cfg.sag_finish, ras.Rt, cfg)
         g.c()
     g.c("G0 Z" + _f(cfg.z_retract + 8.0))
@@ -217,21 +219,23 @@ def op_finish(g, pockets, tool, cfg):
     g.c("M30")
 
 
-def op_profile(g, path, depth, tab_z, tool, cfg):
+def op_profile(g, path, depth, tab_z, tool, cfg, lang=None):
     """Контур по замкнутому пути центра фрезы (path - без повтора первой точки).
     tab_z = глубина от текущего Z0, на которой рез стоит над табом (None -> табов нет)."""
-    g.c("( Глубина по Z от текущего нуля: %.2f мм )" % depth)
+    g.c("( " + i18n.t("gcode.profile_depth", lang, depth=depth) + " )")
     if tab_z is not None:
-        g.c("( Табы: %d x %.1f мм, рез над табом стоит на Z-%.2f )" % (cfg.tabs, cfg.tab_len, tab_z))
+        g.c("( " + i18n.t("gcode.profile_tabs", lang, count=cfg.tabs, tabs=cfg.tabs,
+                          tab_len=cfg.tab_len, tab_z=tab_z) + " )")
     else:
-        g.c("( БЕЗ табов: материал под резом ещё не прорезан насквозь )")
+        g.c("( " + i18n.t("gcode.profile_no_tabs", lang) + " )")
     g.c()
     nlev = max(1, int(math.ceil(depth / tool['doc'])))
     levels = [depth * i / nlev for i in range(1, nlev + 1)]
     use_tabs = tab_z is not None
     tab_top = tab_z if use_tabs else depth
     dists, L = tab_distances(path, cfg.tabs)
-    g.c("( Z-уровни: %s ; длина пути %.1f мм )" % (" ".join("%.2f" % z for z in levels), L))
+    g.c("( " + i18n.t("gcode.profile_levels", lang, levels=" ".join("%.2f" % z for z in levels),
+                      length=L) + " )")
     g.go(x=path[0][0], y=path[0][1], move='G0')
     nramp = max(3, int(len(path) * 0.05))
     for zi, zt in enumerate(levels):
@@ -257,20 +261,20 @@ def op_profile(g, path, depth, tab_z, tool, cfg):
     return levels
 
 
-def op_flatten(g, tool, blank_x, blank_y, total, cfg):
+def op_flatten(g, tool, blank_x, blank_y, total, cfg, lang=None):
     """Торцовка верха змейкой; перешагивание на рабочей подаче, не G0 в материале."""
-    g.c("( Снять %.2f мм. ШАГ %.1f мм - проверьте диаметр фрезы.)" % (tool['doc'], tool['stepover']))
+    g.c("( " + i18n.t("gcode.flatten_doc", lang, doc=tool['doc'], step=tool['stepover']) + " )")
     g.c()
     nlev = max(1, int(math.ceil(total / tool['doc']))) if total > 1e-9 else 0
-    g.c("( Снять %.2f мм за %d проход(ов) )" % (total, nlev))
+    g.c("( " + i18n.t("gcode.flatten_passes", lang, count=nlev, total=total, passes=nlev) + " )")
     if nlev == 0:
-        g.c("( Снимать нечего: толщина заготовки равна высоте изделия )")
+        g.c("( " + i18n.t("gcode.flatten_nothing", lang) + " )")
     half = blank_x / 2.0 - tool['dia'] / 2.0
     half_y = blank_y / 2.0 - tool['dia'] / 2.0
     g.go(z=cfg.z_retract, move='G0')
     for lev in range(1, nlev + 1):
         z = -total * lev / nlev
-        g.c("( уровень %d/%d, Z%.2f )" % (lev, nlev, z))
+        g.c("( " + i18n.t("gcode.flatten_level", lang, lev=lev, n=nlev, z=z) + " )")
         y = half_y
         fwd = True
         first = True
@@ -294,9 +298,9 @@ def op_flatten(g, tool, blank_x, blank_y, total, cfg):
     g.c("M30")
 
 
-def op_groove(g, tool, path, depth, cfg):
+def op_groove(g, tool, path, depth, cfg, lang=None):
     """Жёлоб по замкнутому пути (окружность на бортике) шаровой фрезой, 3 витка вниз."""
-    g.c("( Жёлоб: глубина %.1f мм, 3 витка )" % depth)
+    g.c("( " + i18n.t("gcode.groove_depth", lang, depth=depth) + " )")
     g.c()
     g.go(x=path[0][0], y=path[0][1], move='G0')
     for zi in range(1, 4):

@@ -1,227 +1,140 @@
-/* boardcam UI — язык интерфейса. Словарь «русская строка → английская»;
-   русский язык = сами ключи. Переключение перезагружает страницу. */
+/* boardcam UI — i18n. Один источник словарей: locales/<lang>.json (отдаёт сервер).
+   Ключ + именованные параметры; plural через Intl.PluralRules; числа/даты через Intl.
+   Переключение языка без перезагрузки (перерисовка по data-i18n и событию langchange). */
 (function (global) {
 'use strict';
 
-var EN = {
-  /* шапка, вкладки */
-  'Задания': 'Jobs',
-  'Библиотека': 'Library',
-  'Прогоны': 'Runs',
+var DEFAULT_LANG = 'en';
+var STORAGE_KEY = 'boardcam.lang';
+var catalogs = {};      // lang -> {meta, strings}
+var current = DEFAULT_LANG;
+var listeners = [];
+var ready = false;
 
-  /* задание */
-  'Новое задание': 'New job',
-  'Задание': 'Job',
-  'Задание ': 'Job ',
-  'Имя': 'Name',
-  'латиница, цифры, «_», «.», «-»': 'latin letters, digits, "_", ".", "-"',
-  'Имя задания: только латиница, цифры, «_», «.», «-»': 'Job name: latin letters, digits, "_", ".", "-" only',
-  'Форма': 'Shape',
-  'Набор параметров': 'Preset',
-  'Материал': 'Material',
-  'Параметры формы': 'Shape parameters',
-  'Параметр': 'Parameter',
-  'Из набора': 'From preset',
-  'Переопределение': 'Override',
-  'Опции': 'Options',
-  'Выравнивание заготовки (flatten)': 'Blank flattening (flatten)',
-  'автоматически': 'automatic',
-  'включено': 'on',
-  'выключено': 'off',
-  'Обрезка контура (profile_mode)': 'Profile cut-out (profile_mode)',
-  'без переворота (full)': 'no flip (full)',
-  'с переворотом (flip)': 'with flip (flip)',
-  'Заметки': 'Notes',
-  'Сохранить': 'Save',
-  'Удалить': 'Delete',
-  'План': 'Plan',
-  'Сгенерировать G-code': 'Generate G-code',
-  'Вид сверху': 'Top view',
-  'Генерация': 'Generation',
-  'Заданий пока нет': 'No jobs yet',
-  'ошибка: ': 'error: ',
-  ' (нет в каталоге)': ' (not in the catalogue)',
-  '— без набора —': '— no preset —',
-  ' (нет у формы)': ' (not in this shape)',
-  '— не выбран —': '— not selected —',
-  ' (эталон)': ' (reference)',
-  ' (нет в библиотеке)': ' (not in the library)',
-  ' (нет в библиотеке или без этой роли)': ' (not in the library, or lacks this role)',
-  'Форма не найдена': 'Shape not found',
-  '— из набора —': '— from preset —',
-  'Сбросить переопределение': 'Clear the override',
-  'У формы нет параметров': 'This shape has no parameters',
-  'Не выбрана форма': 'No shape selected',
-  'Сохранение…': 'Saving…',
-  'Сохранено': 'Saved',
-  'Удаление…': 'Deleting…',
-  'сервер отказал': 'the server refused',
-  'Точно удалить задание «': 'Really delete job "',
-  'Точно удалить ': 'Really delete ',
-  '»?': '"?',
-  'Да': 'Yes',
-  'Нет': 'No',
-  'Считаем план…': 'Computing the plan…',
-  'План…': 'Plan…',
-  'Генерация G-code… ': 'Generating G-code… ',
-  'Генерация…': 'Generating…',
+function detectLang() {
+  try {
+    var s = localStorage.getItem(STORAGE_KEY);
+    if (s && catalogs[s]) return s;
+  } catch (e) { /* приватный режим */ }
+  var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+  var base = (nav.split('-')[0] || '').toLowerCase();
+  return (base && catalogs[base]) ? base : DEFAULT_LANG;
+}
 
-  /* роли и фрезы */
-  'Фрезы': 'Bits',
-  'Фреза': 'Bit',
-  'фрезу': 'bit',
-  'материал': 'material',
-  'черновая': 'roughing',
-  'чистовая': 'finishing',
-  'контур': 'profile',
-  'канавка': 'groove',
-  'выравнивание': 'surfacing',
-  'Роль': 'Role',
-  'Роли': 'Roles',
-  'Почему': 'Why',
-  'Операции': 'Operations',
+function resolve(code, lang) {
+  var d = catalogs[lang];
+  if (d && d.strings && code in d.strings) return d.strings[code];
+  if (lang !== DEFAULT_LANG) {
+    var en = catalogs[DEFAULT_LANG];
+    if (en && en.strings && code in en.strings) return en.strings[code];
+  }
+  return null;
+}
 
-  /* план и геометрия */
-  'План готов': 'Plan ready',
-  ' · материал: ': ' · material: ',
-  'План не составлен': 'No plan produced',
-  'Форма: ': 'Shape: ',
-  'Заготовка: ': 'Blank: ',
-  'Толщина: ': 'Thickness: ',
-  ', ноль: ': ', origin: ',
-  ' мм': ' mm',
-  'Карманы': 'Pockets',
-  'Площадь, см²': 'Area, cm²',
-  'Глубина, мм': 'Depth, mm',
-  'R дна, мм': 'Floor R, mm',
-  'Частей': 'Parts',
-  'Сообщения геометрии': 'Geometry messages',
+function pluralCategory(lang, n) {
+  try { return new Intl.PluralRules(lang).select(n); } catch (e) { return n === 1 ? 'one' : 'other'; }
+}
 
-  /* генерация и прогоны */
-  'НА СТАНОК НЕ НЕСТИ — генерация отклонена': 'DO NOT RUN ON THE MACHINE — generation refused',
-  'НА СТАНОК НЕ НЕСТИ': 'DO NOT RUN ON THE MACHINE',
-  'ГЕОМЕТРИЯ И ТРАЕКТОРИИ В ПОРЯДКЕ': 'GEOMETRY AND TOOLPATHS ARE OK',
-  'ЕСТЬ ЗАМЕЧАНИЯ - СМ. ВЫШЕ': 'THERE ARE PROBLEMS - SEE ABOVE',
-  'прогон ': 'run ',
-  'Прогон': 'Run',
-  'Файлы G-code': 'G-code files',
-  'Обновить': 'Refresh',
-  'Штамп': 'Stamp',
-  'Форма/набор': 'Shape / preset',
-  'Итог': 'Verdict',
-  'Время': 'Time',
-  'Прогонов нет': 'No runs',
-  'Загрузка отчёта…': 'Loading the report…',
-  'Отчёт не загружен: ': 'Report not loaded: ',
-  '3-D просмотр недоступен: ': '3-D view unavailable: ',
-  'Модель (STL)': 'Model (STL)',
-  'Заготовка': 'Blank',
-  'Ноль X0Y0': 'Origin X0Y0',
-  'Обработанная поверхность': 'Machined surface',
-  'Загрузка модели…': 'Loading the model…',
-  'ЛКМ — вращение, колесо — масштаб, ПКМ или Shift+ЛКМ — сдвиг, двойной клик — вписать':
-    'LMB — rotate, wheel — zoom, RMB or Shift+LMB — pan, double click — fit',
+function selector(params) {
+  if (!params) return 0;
+  if ('count' in params) return params.count;
+  if ('n' in params) return params.n;
+  for (var k in params) { var v = params[k]; if (typeof v === 'number') return v; }
+  return 0;
+}
 
-  /* библиотека */
-  'Добавить фрезу': 'Add a bit',
-  'Добавить материал': 'Add a material',
-  'Название': 'Title',
-  'Тип': 'Type',
-  'Обороты': 'RPM',
-  'Подача': 'Feed',
-  'Материалы': 'Materials',
-  'Янка': 'Janka',
-  'Диск': 'Dial',
-  'Эталон': 'Reference',
-  'Станок': 'Machine',
-  'Фрез нет': 'No bits',
-  'Материалов нет': 'No materials',
-  'Новая запись': 'New entry',
-  'Закрыть': 'Close',
-  'Нужен id': 'An id is required',
-  'Короткое имя': 'Short name',
-  'Ø, мм (dia)': 'Ø, mm (dia)',
-  'R угла, мм (corner_r)': 'Corner R, mm (corner_r)',
-  'Длина режущей части, мм (loc)': 'Length of cut, mm (loc)',
-  'Хвостовик, мм (shank)': 'Shank, mm (shank)',
-  'Обороты (rpm)': 'RPM (rpm)',
-  'Обороты макс. (rpm_max)': 'RPM max (rpm_max)',
-  'Подача, мм/мин (feed)': 'Feed, mm/min (feed)',
-  'Врезание, мм/мин (plunge)': 'Plunge, mm/min (plunge)',
-  'Рампа, мм/мин (ramp)': 'Ramp, mm/min (ramp)',
-  'Подача по контуру, мм/мин (feed_contour, необяз.)': 'Contour feed, mm/min (feed_contour, optional)',
-  'Шаг между проходами (stepover)': 'Stepover (stepover)',
-  'Глубина за проход (doc)': 'Depth of cut (doc)',
-  'Номер инструмента (num)': 'Tool number (num)',
-  'Цвет (#rrggbb)': 'Colour (#rrggbb)',
-  'Подсказка в интерфейсе': 'Hint shown in the interface',
-  'Твёрдость Янка (janka, пусто = нет)': 'Janka hardness (janka, empty = none)',
-  'Коэффициент подачи (feed_scale)': 'Feed factor (feed_scale)',
-  'Положение диска Makita (dial)': 'Makita speed dial (dial)',
-  'Эталонный материал': 'Reference material',
-  'JSON не разбирается: ': 'JSON does not parse: ',
-  'Ожидается JSON-объект': 'A JSON object is expected',
-  'Янка ': 'Janka ',
-  'подача ×': 'feed ×',
-  ' об/мин': ' rpm',
-  'диск ': 'dial ',
-
-  /* загрузка данных и ошибки */
-  'OpenSCAD не найден': 'OpenSCAD not found',
-  'Библиотека: ': 'Library: ',
-  'Не удалось опросить сервер (/api/doctor): ': 'Could not query the server (/api/doctor): ',
-  'Формы не загружены: ': 'Shapes not loaded: ',
-  'Библиотека не загружена: ': 'Library not loaded: ',
-  'Список заданий не загружен: ': 'Job list not loaded: ',
-  'Список прогонов не загружен: ': 'Run list not loaded: ',
-  'Превью не получено (': 'Preview not received (',
-  'ответ не JSON': 'response is not JSON',
-  'Ошибка запуска: ': 'Startup error: ',
-  ' КБ': ' KB',
-  ' мин': ' min',
-  ' с': ' s',
-  '0 с': '0 s',
-  ' «': ' "'
-};
-
-var LANG = 'ru';
-try { if (localStorage.getItem('boardcam.lang') === 'en') LANG = 'en'; } catch (e) { /* приватный режим */ }
-
-function has(s) { return Object.prototype.hasOwnProperty.call(EN, s); }
-function t(s) { return (LANG === 'en' && has(s)) ? EN[s] : s; }
-
-/* Статическая разметка index.html: переводим текстовые узлы и подписи атрибутов. */
-function translateDom(root) {
-  var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false), n;
-  var texts = [];
-  while ((n = w.nextNode())) texts.push(n);
-  texts.forEach(function (node) {
-    var tag = node.parentNode && node.parentNode.nodeName;
-    if (tag === 'SCRIPT' || tag === 'STYLE') return;
-    var s = node.nodeValue, body = s.trim();
-    if (!body || !has(body)) return;
-    node.nodeValue = s.replace(body, EN[body]);
+function interpolate(tpl, params, lang) {
+  if (!params) return tpl;
+  return tpl.replace(/\{([A-Za-z_][\w]*)(?::\.(\d+)f)?\}/g, function (_, name, digits) {
+    var v = params[name];
+    if (v === undefined || v === null) return '{' + name + '}';
+    if (typeof v === 'number') {
+      if (digits !== undefined) return Number(v).toFixed(parseInt(digits, 10));
+      try { return new Intl.NumberFormat(lang).format(v); } catch (e) { return String(v); }
+    }
+    return String(v);
   });
-  Array.prototype.forEach.call(root.querySelectorAll('[placeholder],[title],[alt]'), function (el) {
-    ['placeholder', 'title', 'alt'].forEach(function (a) {
-      var v = el.getAttribute(a);
-      if (v && has(v)) el.setAttribute(a, EN[v]);
+}
+
+function t(code, lang, params) {
+  lang = lang || current;
+  var v = resolve(code, lang);
+  if (v === null || v === undefined) {
+    if (typeof console !== 'undefined') console.warn('[i18n] нет перевода для', code, '(', lang, ')');
+    return code;
+  }
+  if (typeof v === 'object') {
+    var cat = pluralCategory(lang, selector(params));
+    v = v[cat] || v.other || v[Object.keys(v)[0]] || code;
+  }
+  return interpolate(v, params, lang);
+}
+
+function setLang(lang, notify) {
+  if (!catalogs[lang]) lang = DEFAULT_LANG;
+  current = lang;
+  try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* приватный режим */ }
+  if (document && document.documentElement) document.documentElement.lang = lang;
+  if (notify !== false) {
+    listeners.forEach(function (fn) { try { fn(lang); } catch (e) {} });
+    if (document) document.dispatchEvent(new CustomEvent('boardcam:langchange', { detail: lang }));
+  }
+}
+
+function load(lang) {
+  return fetch('/locales/' + lang + '.json')
+    .then(function (r) { if (!r.ok) throw new Error('locale ' + lang); return r.json(); })
+    .then(function (d) { catalogs[lang] = d; return d; });
+}
+
+function init() {
+  var prefs;
+  try { prefs = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+  var jobs = [load(DEFAULT_LANG)];
+  if (prefs && prefs !== DEFAULT_LANG) jobs.push(load(prefs).catch(function () { return null; }));
+  return Promise.all(jobs).then(function () {
+    setLang(detectLang(), false);
+    ready = true;
+    translateStatic(document.body);
+    global.BoardcamLang = current;
+    return current;
+  });
+}
+
+/* Статическая разметка: data-i18n="key" (текст) и data-i18n-<attr>="key" (атрибуты). */
+function translateStatic(root) {
+  if (!root || !root.querySelectorAll) return;
+  Array.prototype.forEach.call(root.querySelectorAll('[data-i18n]'), function (el) {
+    el.textContent = t(el.getAttribute('data-i18n'));
+  });
+  var ATTRS = ['placeholder', 'title', 'alt', 'aria-label'];
+  ATTRS.forEach(function (a) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-i18n-' + a + ']'), function (el) {
+      el.setAttribute(a, t(el.getAttribute('data-i18n-' + a)));
     });
   });
 }
 
-document.addEventListener('DOMContentLoaded', function () {
-  document.documentElement.lang = LANG;
-  if (LANG === 'en') translateDom(document.body);
-  var sel = document.getElementById('lang');
-  if (!sel) return;
-  sel.value = LANG;
-  sel.addEventListener('change', function () {
-    try { localStorage.setItem('boardcam.lang', sel.value); } catch (e) { /* приватный режим */ }
-    location.reload();
+if (document) {
+  document.addEventListener('DOMContentLoaded', function () {
+    init().catch(function () { /* офлайн: остаёмся на en, ключи-фолбэк */ });
   });
-});
+}
 
 global.t = t;
-global.BoardcamLang = LANG;
+global.BoardcamLang = DEFAULT_LANG;
+global.BoardcamI18n = {
+  t: t,
+  setLang: setLang,
+  getLang: function () { return current; },
+  init: init,
+  ready: function () { return ready; },
+  onLangChange: function (fn) { listeners.push(fn); },
+  translateStatic: translateStatic,
+  languages: function () {
+    return Object.keys(catalogs).map(function (c) {
+      return { code: c, name: (catalogs[c].meta && catalogs[c].meta.name) || c };
+    });
+  }
+};
 })(window);

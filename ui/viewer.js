@@ -57,7 +57,7 @@ function parseStl(buf) {
     var head = '';
     for (var k = 0; k < Math.min(bytes.length, 80); k++) head += String.fromCharCode(bytes[k]);
     if (head.trim().toLowerCase().indexOf('solid') === 0) return parseAsciiStl(buf);
-    if (buf.byteLength < 84) throw new Error('STL: файл слишком короткий');
+    if (buf.byteLength < 84) throw new Error(t('viewer.err.stlShort'));
     isBinary = true; // размер не сошёлся, но это не текст — читаем сколько есть
   }
   var dv = new DataView(buf);
@@ -72,7 +72,7 @@ function parseStl(buf) {
   return pos;
 }
 function parseAsciiStl(buf) {
-  if (typeof TextDecoder === 'undefined') throw new Error('STL ASCII: нет TextDecoder');
+  if (typeof TextDecoder === 'undefined') throw new Error(t('viewer.err.noTextDecoder'));
   var text = new TextDecoder('utf-8').decode(buf);
   var re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g, m, arr = [];
   while ((m = re.exec(text))) arr.push(+m[1], +m[2], +m[3]);
@@ -102,13 +102,13 @@ function boundsOf(pos, stride, count) {
 
 /* ---------- карта высот BCHM ---------- */
 function parseHeightmap(buf) {
-  if (buf.byteLength < 24) throw new Error('Heightmap: файл слишком короткий');
+  if (buf.byteLength < 24) throw new Error(t('viewer.err.hmShort'));
   var dv = new DataView(buf);
   var magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-  if (magic !== 'BCHM') throw new Error('Heightmap: неверная сигнатура "' + magic + '"');
+  if (magic !== 'BCHM') throw new Error(t('viewer.err.hmSignature', { magic: magic }));
   var nx = dv.getUint32(4, true), ny = dv.getUint32(8, true);
   var pitch = dv.getFloat32(12, true), x0 = dv.getFloat32(16, true), y0 = dv.getFloat32(20, true);
-  if (buf.byteLength < 24 + nx * ny * 4) throw new Error('Heightmap: файл обрезан');
+  if (buf.byteLength < 24 + nx * ny * 4) throw new Error(t('viewer.err.hmTruncated'));
   var z = new Float32Array(buf, 24, nx * ny);
   return { nx: nx, ny: ny, pitch: pitch, x0: x0, y0: y0, z: z };
 }
@@ -168,20 +168,20 @@ function expandIndexed(m) {
 /* ---------- сам просмотрщик ---------- */
 function BoardcamViewer(canvas) {
   var gl = canvas.getContext('webgl', { antialias: true }) || canvas.getContext('experimental-webgl');
-  if (!gl) throw new Error('WebGL недоступен в этом браузере');
+  if (!gl) throw new Error(t('viewer.err.webgl'));
   var extUint = gl.getExtension('OES_element_index_uint');
 
   function compile(type, src) {
     var sh = gl.createShader(type);
     gl.shaderSource(sh, src); gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error('Шейдер: ' + gl.getShaderInfoLog(sh));
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(t('viewer.err.shader', { msg: gl.getShaderInfoLog(sh) }));
     return sh;
   }
   var prog = gl.createProgram();
   gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
   gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Программа: ' + gl.getProgramInfoLog(prog));
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(t('viewer.err.program', { msg: gl.getProgramInfoLog(prog) }));
   gl.useProgram(prog);
   var loc = {
     aPos: gl.getAttribLocation(prog, 'aPos'), aNormal: gl.getAttribLocation(prog, 'aNormal'), aColor: gl.getAttribLocation(prog, 'aColor'),
@@ -328,7 +328,7 @@ function BoardcamViewer(canvas) {
   var api = {
     loadStl: function (arrayBuffer) {
       var pos = parseStl(arrayBuffer);
-      if (!pos.length) throw new Error('STL: нет треугольников');
+      if (!pos.length) throw new Error(t('viewer.err.stlNoTriangles'));
       setLayerMesh('stl', makeMesh(pos, faceNormals(pos), null, null, gl.TRIANGLES));
       fit();
       return pos.length / 9;
@@ -336,7 +336,7 @@ function BoardcamViewer(canvas) {
     loadHeightmap: function (arrayBuffer) {
       var hm = parseHeightmap(arrayBuffer);
       var m = buildHeightmapMesh(hm);
-      if (!m.idx.length) throw new Error('Heightmap: нет данных');
+      if (!m.idx.length) throw new Error(t('viewer.err.hmNoData'));
       if (!extUint && m.validCount > 65535) m = expandIndexed(m);
       setLayerMesh('machined', makeMesh(m.pos, m.nrm, m.col, m.idx, gl.TRIANGLES));
       fit();

@@ -9,8 +9,10 @@ import os
 import re
 import tempfile
 
+from .. import i18n
 
-def check_nc(path, blank, thick, profile_extra, z_retract):
+
+def check_nc(path, blank, thick, profile_extra, z_retract, lang=None):
     """Список проблем (пустой = OK)."""
     if blank.origin == 'corner':
         lox, hix = -0.02, blank.size_x + 0.02
@@ -45,15 +47,15 @@ def check_nc(path, blank, thick, profile_extra, z_retract):
                     feed_seen = v > 0
             moved_xy = abs(nx - x) > 1e-6 or abs(ny - y) > 1e-6
             if mode == 0 and moved_xy and min(z, nz) < -0.02:
-                probs.append("стр.%d: G0 в материале (Z%.2f)" % (ln, min(z, nz)))
+                probs.append(i18n.t("lint.g0_material", lang, ln=ln, z=min(z, nz)))
             if mode == 1 and not feed_seen:
-                probs.append("стр.%d: G1 без подачи" % ln)
+                probs.append(i18n.t("lint.g1_no_feed", lang, ln=ln))
             if not (lox <= nx <= hix and loy <= ny <= hiy):
-                probs.append("стр.%d: X%.2f Y%.2f вне заготовки" % (ln, nx, ny))
+                probs.append(i18n.t("lint.outside", lang, ln=ln, x=nx, y=ny))
             if nz < zmin:
-                probs.append("стр.%d: Z%.2f глубже %.2f" % (ln, nz, zmin))
+                probs.append(i18n.t("lint.z_too_deep", lang, ln=ln, z=nz, limit=zmin))
             if nz > z_retract + 15.0:
-                probs.append("стр.%d: Z%.2f подозрительно высоко" % (ln, nz))
+                probs.append(i18n.t("lint.z_too_high", lang, ln=ln, z=nz))
             x, y, z = nx, ny, nz
     return probs
 
@@ -63,7 +65,7 @@ def selftest(blank, thick, profile_extra, z_retract):
     p = os.path.join(tempfile.gettempdir(), "_boardcam_lint_selftest.nc")
     with open(p, "w") as f:
         f.write("G21 G90\nG0 X10 Y10\nG1 Z-5 F250\nG0 X50 Y50\nG0 Z9\nG0 X99999 Y10\n")
-    probs = check_nc(p, blank, thick, profile_extra, z_retract)
+    probs = check_nc(p, blank, thick, profile_extra, z_retract, lang="ru")
     os.remove(p)
     assert any("G0 в материале" in t for t in probs), probs
     assert any("вне заготовки" in t for t in probs), probs

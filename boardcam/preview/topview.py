@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """Плоское превью сверху (SVG): заготовка, контур, карманы, траектории по ролям."""
 
-from .. import VERSION
+from .. import VERSION, i18n
 
 COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'surface': '#999'}
 
 
-def topview_svg(design, pockets, paths, scale=1.7, title=None):
+def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None):
     """pockets - карманы CAM (с .rings); paths - [(роль, [(x,y),...]), ...]."""
     blank = design.blank
     W = blank.size_x * scale + 120
@@ -29,8 +29,8 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None):
         o.append('<path d="%s" fill="#c9a271" stroke="#8a6a42" stroke-width="1.5"/>' % d)
     if blank.origin == 'corner':
         o.append('<circle cx="%.1f" cy="%.1f" r="5" fill="#d00"/>' % (cx - bx * scale, cy + by * scale))
-        o.append('<text x="%.1f" y="%.1f" font-family="monospace" font-size="12" fill="#d00">X0Y0</text>'
-                 % (cx - bx * scale + 8, cy + by * scale - 8))
+        o.append('<text x="%.1f" y="%.1f" font-family="monospace" font-size="12" fill="#d00">%s</text>'
+                 % (cx - bx * scale + 8, cy + by * scale - 8, i18n.t("preview.origin_label", lang)))
     for pk in pockets:
         d = " ".join("M " + " L ".join("%.2f,%.2f" % T(p) for p in ring) + " Z" for ring in pk.rings)
         o.append('<path d="%s" fill="#a97e4c" stroke="#6f5127" stroke-width="1" fill-rule="evenodd"/>' % d)
@@ -40,8 +40,9 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None):
         step = max(1, len(pts) // 3000)
         d = "M " + " L ".join("%.2f,%.2f" % T(p) for p in pts[::step])
         o.append('<path d="%s" fill="none" stroke="%s" stroke-width="0.5" opacity="0.8"/>' % (d, COLORS.get(kind, '#000')))
-    o.append('<text x="14" y="22" font-family="monospace" font-size="13" fill="#222">boardcam v%s   %s</text>'
-             % (VERSION, title or "%s / %s" % (design.shape, design.source.get("preset") or "")))
+    o.append('<text x="14" y="22" font-family="monospace" font-size="13" fill="#222">%s</text>'
+             % i18n.t("preview.title", lang, version=VERSION,
+                      title=title or "%s / %s" % (design.shape, design.source.get("preset") or "")))
     y = 40
     for role, col in COLORS.items():
         if any(k == role for k, _ in paths):

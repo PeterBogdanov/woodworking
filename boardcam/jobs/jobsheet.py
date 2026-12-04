@@ -1,32 +1,36 @@
 # -*- coding: utf-8 -*-
 """Карта работы (job_sheet.md): что положить на станок, в каком порядке, чем и с каким нулём."""
 
-from .. import VERSION
+from .. import VERSION, i18n
 
 
-def job_sheet(design, plan, files, verdict, ctx):
+def job_sheet(design, plan, files, verdict, ctx, lang=None):
+    verdict_text = i18n.t("report.verdict." + verdict, lang)
+    ok_text = i18n.t("report.verdict.ok", lang)
     L = []
-    L.append("# Карта работы: %s" % (ctx.get("job") or "%s / %s" % (design.shape, design.source.get("preset"))))
+    L.append(i18n.t("sheet.title", lang, job=(ctx.get("job") or "%s / %s" % (design.shape, design.source.get("preset")))))
     L.append("")
-    L.append("boardcam v%s · OpenSCAD %s · прогон %s · **%s**" % (VERSION, ctx.get("openscad_version", "?"), ctx.get("stamp"), verdict))
+    L.append(i18n.t("sheet.meta", lang, version=VERSION, osc=ctx.get("openscad_version", "?"),
+                    stamp=ctx.get("stamp"), verdict=verdict_text))
     L.append("")
     b = design.blank
-    L.append("## Заготовка и ноль")
+    L.append(i18n.t("sheet.blank_header", lang))
     L.append("")
-    L.append("- Заготовка **%.0f × %.0f × %.1f мм**, деталь центрирована в ней." % (b.size_x, b.size_y, b.thick))
+    L.append(i18n.t("sheet.blank", lang, x=b.size_x, y=b.size_y, z=b.thick))
     L.append("- %s." % ctx["zero"])
-    L.append("- Центр детали в координатах станка: X%.1f Y%.1f." % (b.size_x / 2.0 if b.origin == "corner" else 0.0,
-                                                                    b.size_y / 2.0 if b.origin == "corner" else 0.0))
+    L.append(i18n.t("sheet.center", lang,
+                    x=b.size_x / 2.0 if b.origin == "corner" else 0.0,
+                    y=b.size_y / 2.0 if b.origin == "corner" else 0.0))
     if design.outline.kind == "circle":
-        L.append("- Изделие: круг Ø%.1f мм, высота %.1f мм." % (design.outline.dia, design.thick))
+        L.append(i18n.t("sheet.part_circle", lang, dia=design.outline.dia, thick=design.thick))
     else:
         x0, y0, x1, y1 = design.outline.bbox()
-        L.append("- Изделие: контур %.1f × %.1f мм, высота %.1f мм." % (x1 - x0, y1 - y0, design.thick))
-    L.append("- Материал: %s." % ctx.get("material", "-"))
+        L.append(i18n.t("sheet.part_polygon", lang, w=x1 - x0, h=y1 - y0, thick=design.thick))
+    L.append(i18n.t("sheet.material", lang, material=ctx.get("material", "-")))
     L.append("")
-    L.append("## Инструмент")
+    L.append(i18n.t("sheet.tool_header", lang))
     L.append("")
-    L.append("| роль | фреза | Ø, мм | S об/мин | регулятор | подача / врезание / рампа, мм/мин |")
+    L.append(i18n.t("sheet.tool_table_header", lang))
     L.append("|---|---|---|---|---|---|")
     for role in ("surface", "rough", "finish", "profile", "groove"):
         t = plan.tools.get(role)
@@ -34,29 +38,27 @@ def job_sheet(design, plan, files, verdict, ctx):
             L.append("| %s | %s | %.2f | %d | ~%.1f | %.0f / %.0f / %.0f |" % (
                 role, t["name"], t["dia"], t["rpm"], t.get("dial", 0), t["feed"], t["plunge"], t["ramp"]))
     L.append("")
-    L.append("## Порядок")
+    L.append(i18n.t("sheet.order_header", lang))
     L.append("")
     n = 0
     for fn, g, tool, title, side, minutes in files:
         n += 1
         note = ""
         if fn.startswith("00"):
-            note = " **После торцовки заново обнулить Z по новой плоскости.**"
+            note = i18n.t("sheet.note_after_flatten", lang)
         if side == "bottom":
-            note = (" **Перед этим файлом перевернуть заготовку вокруг оси X (ближний край остаётся ближним, "
-                    "верх становится низом), снова обнулить X/Y в том же углу и Z по новому верху.** "
-                    "Табы %d × %.0f мм держат деталь." % (plan.cfg.tabs, plan.cfg.tab_len))
+            note = i18n.t("sheet.note_flip", lang, tabs=plan.cfg.tabs, tab_len=plan.cfg.tab_len)
         elif fn.startswith("03") and "FLIP" not in fn and plan.profile.get("mode") == "full":
-            note = " Насквозь за одну установку, табы %d × %.0f мм." % (plan.cfg.tabs, plan.cfg.tab_len)
-        L.append("%d. `%s` — %s — ~%.0f мин.%s" % (n, fn, tool["name"], minutes, note))
+            note = i18n.t("sheet.note_full", lang, tabs=plan.cfg.tabs, tab_len=plan.cfg.tab_len)
+        L.append(i18n.t("sheet.step", lang, n=n, fn=fn, tool=tool["name"], minutes=minutes, note=note))
     L.append("")
-    L.append("## Замечания")
+    L.append(i18n.t("sheet.notes_header", lang))
     L.append("")
     notes = [m for m in plan.notes] + [m for m in design.messages if m.level != "error"]
     if not notes:
-        L.append("- нет")
+        L.append(i18n.t("sheet.no_notes", lang))
     for m in notes:
-        L.append("- %s" % m.text)
+        L.append("- %s" % m.resolved(lang))
     L.append("")
-    L.append("Отчёт проверки: `report.txt`. Если в нём не «%s» — на станок не нести." % "ГЕОМЕТРИЯ И ТРАЕКТОРИИ В ПОРЯДКЕ")
+    L.append(i18n.t("sheet.report_hint", lang, verdict=ok_text))
     return "\n".join(L) + "\n"

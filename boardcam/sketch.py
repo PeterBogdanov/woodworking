@@ -11,6 +11,8 @@ import time
 import urllib.request
 import urllib.error
 
+from . import i18n
+
 PROMPT = """You are a CAD assistant for a woodworker who cuts charcuterie / serving boards
 on a 3-axis CNC router. You receive ONE photo of a hand-drawn pencil sketch of a board
 with handwritten dimensions. Convert it into ONE valid OpenSCAD program.
@@ -64,7 +66,7 @@ def _clean_b64(b64_str: str) -> str:
     return b64_str.strip()
 
 
-def get_available_models(ollama_host: str, deepseek_api_key: str = "") -> list:
+def get_available_models(ollama_host: str, deepseek_api_key: str = "", lang: str = None) -> list:
     """Возвращает список доступных моделей (Ollama + DeepSeek API), с флагом vision."""
     models = []
     
@@ -84,7 +86,7 @@ def get_available_models(ollama_host: str, deepseek_api_key: str = "") -> list:
                 if "qwen2.5vl" in low or "qwen2.5-vl" in low:
                     display = f"Qwen 2.5 VL ({name})"
                 elif "deepseek-v4-pro" in low:
-                    display = f"DeepSeek V4 Pro 9B (локальная копия)"
+                    display = i18n.t("models.deepseek_local", lang)
                 models.append({
                     "id": name,
                     "name": display,
@@ -100,7 +102,7 @@ def get_available_models(ollama_host: str, deepseek_api_key: str = "") -> list:
     if deepseek_api_key:
         models.append({
             "id": "deepseek-flash",
-            "name": "DeepSeek Flash (удалённый)",
+            "name": i18n.t("models.deepseek_remote", lang),
             "provider": "deepseek",
             "remote": True,
             "is_default": False
@@ -125,13 +127,13 @@ def get_available_models(ollama_host: str, deepseek_api_key: str = "") -> list:
     return models
 
 
-def call_vision(image_base64: str, prompt: str, model_name: str, ollama_host: str, deepseek_api_key: str = "") -> str:
+def call_vision(image_base64: str, prompt: str, model_name: str, ollama_host: str, deepseek_api_key: str = "", lang: str = None) -> str:
     """Отправляет фото скетча в выбранную vision-модель и возвращает OpenSCAD код."""
     b64 = _clean_b64(image_base64)
     
     if model_name.startswith("deepseek-flash") or (model_name.startswith("deepseek") and not ollama_host):
         if not deepseek_api_key:
-            raise RuntimeError("DEEPSEEK_API_KEY не задан")
+            raise RuntimeError(i18n.t("errors.sketch.no_api_key", lang))
         url = "https://api.deepseek.com/v1/chat/completions"
         headers = {
             "Authorization": f"Bearer {deepseek_api_key}",

@@ -52,6 +52,7 @@ def _load_env_fallback():
 _load_env_fallback()
 
 from . import VERSION
+from . import i18n
 from .library import store
 from .jobs import jobfile
 from .jobs import run as runmod
@@ -66,9 +67,11 @@ FILE_TYPES = {".nc": "text/plain; charset=utf-8", ".txt": "text/plain; charset=u
 
 
 class ApiError(Exception):
-    def __init__(self, code, text):
-        Exception.__init__(self, text)
-        self.code = code
+    def __init__(self, status, code, params=None):
+        Exception.__init__(self, code)
+        self.status = status          # HTTP-статус
+        self.code = code              # i18n-ключ
+        self.params = dict(params) if params else {}
 
 
 def make_handler(root):
@@ -103,33 +106,31 @@ def make_handler(root):
         def _body(self):
             n = int(self.headers.get("Content-Length") or 0)
             if n > 30 * 1024 * 1024:
-                raise ApiError(413, "слишком большое тело запроса")
+                raise ApiError(413, "errors.http.body_too_large")
             raw = self.rfile.read(n) if n else b""
             if not raw:
                 return {}
             try:
                 return json.loads(raw.decode("utf-8"))
             except ValueError as e:
-                raise ApiError(400, "тело запроса не JSON: %s" % e)
+                raise ApiError(400, "errors.http.body_not_json", {"err": str(e)})
 
         def _route(self, method):
             parsed = urllib.parse.urlparse(self.path)
             q = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
             path = parsed.path
             parts = [p for p in path.split("/") if p]
+            self.lang = i18n.resolve_lang(self.headers.get("Accept-Language"), q)
             try:
                 if any(p in (".", "..") or not SAFE.match(p) for p in parts):
-                    raise ApiError(404, "not found")
+                    raise ApiError(404, "errors.http.not_found")
                 self._dispatch(method, path, parts, q)
             except ApiError as e:
-                if e.code == 404:
-                    self._send(404, "text/plain; charset=utf-8", "not found")
-                else:
-                    self._json({"error": str(e)}, e.code)
-            except Exception as e:      # noqa: BLE001 - любую ошибку показываем клиенту текстом
+                self._json({"error": {"code": e.code, "params": e.params}}, e.status)
+            except Exception as e:      # noqa: BLE001 - любую ошибку показываем клиенту кодом
                 print("[boardcam.server] %s %s: %s" % (method, self.path, e), file=sys.stderr)
                 traceback.print_exc()
-                self._json({"error": "%s: %s" % (type(e).__name__, e)}, 500)
+                self._json({"error": {"code": "errors.api.internal", "params": {"msg": str(e)}}}, 500)
 
         def do_GET(self):
             self._route("GET")
@@ -148,6 +149,10 @@ def make_handler(root):
                 return self._static(os.path.join(ui_dir, parts[1]), UI_EXT)
             if method == "GET" and parts[:2] == ["api", "doctor"]:
                 return self._json(self._doctor())
+            if method == "GET" and parts == ["api", "locales"]:
+                return self._locales()
+            if method == "GET" and len(parts) == 2 and parts[0] == "locales":
+                return self._locale_file(parts[1])
             if parts[:2] == ["api", "library"]:
                 return self._library(method, parts[2:])
             if method == "GET" and parts == ["api", "shapes"]:
@@ -176,12 +181,12 @@ def make_handler(root):
                 return self._run_file(parts[1:])
             if method == "GET" and parts == ["api", "preview.svg"]:
                 return self._preview(q)
-            raise ApiError(404, "not found")
+            raise ApiError(404, "errors.http.not_found")
 
         def _page(self):
             p = os.path.join(ui_dir, "index.html")
             if not os.path.isfile(p):
-                raise ApiError(404, "not found")
+                raise ApiError(404, "errors.http.not_found")
             with io.open(p, encoding="utf-8") as f:
                 page = f.read().replace("{{VERSION}}", VERSION)
             self._send(200, "text/html; charset=utf-8", page)
@@ -189,12 +194,24 @@ def make_handler(root):
         def _static(self, full, types):
             ext = os.path.splitext(full)[1].lower()
             if ext not in types or not os.path.isfile(full):
-                raise ApiError(404, "not found")
+                raise ApiError(404, "errors.http.not_found")
             with open(full, "rb") as f:
                 self._send(200, types[ext], f.read())
 
         def _lib(self):
             return store.load(data_dir)
+
+        def _locales(self):
+            return self._json({"languages": [{"code": c, "name": n} for c, n in i18n.available_languages()]})
+
+        def _locale_file(self, fn):
+            if not SAFE.match(fn) or not fn.endswith(".json"):
+                raise ApiError(404, "errors.http.not_found")
+            p = os.path.join(i18n.LOCALES_DIR, fn)
+            if not os.path.isfile(p):
+                raise ApiError(404, "errors.http.not_found")
+            with open(p, "rb") as f:
+                self._send(200, "application/json; charset=utf-8", f.read())
 
         def _doctor(self):
             from .scad import runner
@@ -247,7 +264,7 @@ def make_handler(root):
             if "name" in q:
                 name = q["name"].strip()
                 if not SAFE.match(name):
-                    raise ApiError(400, "некорректное имя формы")
+                    raise ApiError(400, "errors.shape.invalid_name")
                 info = sketch.get_shape_info(name, shapes_dir)
                 if q.get("code") == "1" and info.get("exists"):
                     p = os.path.join(shapes_dir, name + ".scad")
@@ -279,10 +296,10 @@ def make_handler(root):
             b = self._body()
             img = b.get("image")
             if not img:
-                raise ApiError(400, "отсутствует изображение эскиза")
+                raise ApiError(400, "errors.sketch.no_image")
             name = (b.get("name") or ("sketch_" + time.strftime("%Y%m%d_%H%M%S"))).strip()
             if not SAFE.match(name):
-                raise ApiError(400, "некорректное имя формы (допустимы латиница, цифры, _, -, .)")
+                raise ApiError(400, "errors.shape.invalid_chars")
             model = b.get("model") or "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF:Q4_K_M"
             open_scad = bool(b.get("open_scad", True))
             prompt = b.get("prompt")
@@ -292,7 +309,7 @@ def make_handler(root):
             try:
                 raw_code = sketch.call_vision(img, prompt, model, host, key)
             except Exception as e:
-                raise ApiError(500, "ошибка распознавания скетча: %s" % e)
+                raise ApiError(500, "errors.sketch.recognition", {"err": str(e)})
 
             code = sketch.clean_scad_code(raw_code)
             os.makedirs(shapes_dir, exist_ok=True)
@@ -324,10 +341,10 @@ def make_handler(root):
             b = self._body()
             name = (b.get("name") or "").strip()
             if not SAFE.match(name):
-                raise ApiError(400, "некорректное имя формы")
+                raise ApiError(400, "errors.shape.invalid_name")
             p = os.path.join(shapes_dir, name + ".scad")
             if not os.path.isfile(p):
-                raise ApiError(404, "файл формы не найден")
+                raise ApiError(404, "errors.shape.not_found")
             opened = sketch.open_in_openscad(p)
             return self._json({"ok": True, "opened": opened})
 
@@ -352,7 +369,7 @@ def make_handler(root):
                 if not errors:
                     store.save(lib)
                 return self._json({"ok": not errors, "errors": errors})
-            raise ApiError(404, "not found")
+            raise ApiError(404, "errors.http.not_found")
 
         def _jobs(self, method, rest):
             if method == "GET" and not rest:
@@ -360,42 +377,42 @@ def make_handler(root):
             if method == "GET" and len(rest) == 1:
                 p = os.path.join(jobs_dir, rest[0] + ".json")
                 if not os.path.isfile(p):
-                    raise ApiError(404, "not found")
+                    raise ApiError(404, "errors.http.not_found")
                 return self._json(jobfile.load_job(p))
             if method == "POST" and not rest:
                 try:
                     job = jobfile.validate_job(self._body())
                 except jobfile.JobError as e:
-                    raise ApiError(400, str(e))
+                    raise ApiError(400, e.code, e.params)
                 os.makedirs(jobs_dir, exist_ok=True)
                 jobfile.save_job(job, jobs_dir)
                 return self._json({"ok": True, "name": job["name"]})
             if method == "DELETE" and len(rest) == 1:
                 p = os.path.join(jobs_dir, rest[0] + ".json")
                 if not os.path.isfile(p):
-                    raise ApiError(404, "not found")
+                    raise ApiError(404, "errors.http.not_found")
                 os.remove(p)
                 return self._json({"ok": True})
-            raise ApiError(404, "not found")
+            raise ApiError(404, "errors.http.not_found")
 
         def _job_from_body(self):
             body = self._body()
             if set(body.keys()) <= {"name"} and body.get("name"):
                 p = os.path.join(jobs_dir, body["name"] + ".json")
                 if not os.path.isfile(p):
-                    raise ApiError(404, "not found")
+                    raise ApiError(404, "errors.http.not_found")
                 return jobfile.load_job(p)
             try:
                 return jobfile.validate_job(body)
             except jobfile.JobError as e:
-                raise ApiError(400, str(e))
+                raise ApiError(400, e.code, e.params)
 
         def _plan(self):
             from .selection import rules
             job = self._job_from_body()
             lib = self._lib()
             design, _stl = runmod.design_for_job(job, root, lib, want_stl=False)
-            plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"))
+            plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"), lang=self.lang)
             d = design.to_dict()
             d.pop("outline", None)
             d["pockets"] = [{"id": p.id, "area_cm2": round(p.area / 100.0, 1), "depth": p.depth,
@@ -405,7 +422,7 @@ def make_handler(root):
         def _generate(self):
             job = self._job_from_body()
             lib = self._lib()
-            design, plan, res = runmod.run_job(job, root, lib)
+            design, plan, res = runmod.run_job(job, root, lib, lang=self.lang)
             if res is None:
                 return self._json({"ok": False, "refused": True, "plan": plan.to_dict(),
                                    "design_messages": [m.to_dict() for m in design.messages]})
@@ -426,7 +443,7 @@ def make_handler(root):
                 step = float(body.get("step", 0.5))
                 overlap = float(body.get("overlap", 0.4))
             except (ValueError, TypeError) as e:
-                raise ApiError(400, "Некорректные параметры: %s" % e)
+                raise ApiError(400, "errors.surface.bad_params", {"err": str(e)})
 
             lib = self._lib()
             tools = lib.tools
@@ -445,8 +462,8 @@ def make_handler(root):
                         "rpm": 18000, "feed": 2000, "plunge": 500, "ramp": 800}
 
             machine = lib.machine
-            gcode, z_safe = generate(width, height, depth, step, overlap, tool, machine)
-            svg = surface_preview_svg(width, height, gcode.segs, tool)
+            gcode, z_safe = generate(width, height, depth, step, overlap, tool, machine, lang=self.lang)
+            svg = surface_preview_svg(width, height, gcode.segs, tool, lang=self.lang)
             svg_file = os.path.join(out_dir, "surface.preview.svg")
             with open(svg_file, "w", encoding="utf-8") as f:
                 f.write(svg)
@@ -459,12 +476,12 @@ def make_handler(root):
                 "preset": None,
                 "job": "surface",
                 "stamp": time.strftime("%Y%m%d-%H%M%S"),
-                "zero": "X0 Y0 = ЛЕВЫЙ БЛИЖНИЙ УГОЛ заготовки, Z0 = верх",
+                "zero": i18n.t("machine.zero_corner", self.lang),
                 "openscad_version": "-",
                 "material": "-",
             }
-            title = "Торцовка %.0f x %.0f мм, глубина %.1f мм" % (width, height, depth)
-            nc_text = render(title, tool, ctx, gcode)
+            title = i18n.t("surface.title", self.lang, w=width, h=height, d=depth)
+            nc_text = render(title, tool, ctx, gcode, lang=self.lang)
 
             os.makedirs(out_dir, exist_ok=True)
             out_file = os.path.join(out_dir, "surface.nc")
@@ -486,7 +503,7 @@ def make_handler(root):
         def _surface_download(self):
             out_file = os.path.join(out_dir, "surface.nc")
             if not os.path.isfile(out_file):
-                raise ApiError(404, "surface.nc ещё не сгенерирован")
+                raise ApiError(404, "errors.surface.not_generated")
             with open(out_file, "rb") as f:
                 data = f.read()
             self.send_response(200)
@@ -525,19 +542,19 @@ def make_handler(root):
             if len(rest) == 2:
                 meta = os.path.join(out_dir, rest[0], rest[1], "design.json")
                 if not os.path.isfile(meta):
-                    raise ApiError(404, "not found")
+                    raise ApiError(404, "errors.http.not_found")
                 with open(meta, encoding="utf-8") as f:
                     return self._send(200, "application/json; charset=utf-8", f.read())
-            raise ApiError(404, "not found")
+            raise ApiError(404, "errors.http.not_found")
 
         def _run_file(self, parts):
             job, stamp = parts[0], parts[1]
             rel = "/".join(parts[2:])
             if not RUN_FILES.match(rel):
-                raise ApiError(404, "not found")
+                raise ApiError(404, "errors.http.not_found")
             full = os.path.realpath(os.path.join(out_dir, job, stamp, rel))
             if not full.startswith(os.path.realpath(out_dir) + os.sep) or not os.path.isfile(full):
-                raise ApiError(404, "not found")
+                raise ApiError(404, "errors.http.not_found")
             ext = os.path.splitext(full)[1].lower()
             with open(full, "rb") as f:
                 data = f.read()
@@ -552,11 +569,11 @@ def make_handler(root):
             shape = q.pop("shape", None)
             preset = q.pop("preset", None) or None
             if not shape or not SAFE.match(shape):
-                raise ApiError(400, "нужен параметр shape")
+                raise ApiError(400, "errors.preview.missing_shape")
             overrides = {k: v for k, v in q.items() if SAFE.match(k)}
             design, res = runmod.build_design(root, shape, preset, overrides, want_stl=False)
             pockets = [pk for pk, dp in cam_pockets_for(design)]
-            self._send(200, "image/svg+xml", topview_svg(design, pockets, []))
+            self._send(200, "image/svg+xml", topview_svg(design, pockets, [], lang=self.lang))
 
     return Handler
 

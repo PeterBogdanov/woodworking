@@ -9,6 +9,8 @@ OpenSCAD печатает векторы в синтаксисе, совмест
 import json
 import re
 
+from .. import i18n
+
 ECHO_PREFIX = "ECHO: boardcam_design = "
 _UNDEF = re.compile(r"\bundef\b")
 
@@ -43,18 +45,19 @@ def _replace_outside_strings(text, pattern, repl):
     return "".join(out)
 
 
-def pairs_to_dict(pairs, what):
+def pairs_to_dict(pairs, what, lang=None):
     if not isinstance(pairs, list):
-        raise EchoError("%s: ожидался список пар, получено %r" % (what, type(pairs).__name__))
+        raise EchoError(i18n.t("errors.scad.echo.not_pairs", lang, what=what,
+                               got=type(pairs).__name__))
     d = {}
     for item in pairs:
         if not (isinstance(item, list) and len(item) == 2 and isinstance(item[0], str)):
-            raise EchoError("%s: элемент %r не является парой [\"ключ\", значение]" % (what, item))
+            raise EchoError(i18n.t("errors.scad.echo.bad_pair", lang, what=what, item=item))
         d[item[0]] = item[1]
     return d
 
 
-def parse_echo(stderr_text):
+def parse_echo(stderr_text, lang=None):
     """-> (dict описания фигуры или None, остальные строки ECHO/WARNING/ERROR)."""
     design = None
     other = []
@@ -62,18 +65,18 @@ def parse_echo(stderr_text):
         line = line.rstrip("\r")
         if line.startswith(ECHO_PREFIX):
             if design is not None:
-                raise EchoError("boardcam_design напечатан дважды")
+                raise EchoError(i18n.t("errors.scad.echo.twice", lang))
             body = line[len(ECHO_PREFIX):].strip()
             body = _replace_outside_strings(body, _UNDEF, "null")
             if re.search(r"\b(inf|nan)\b", _replace_outside_strings(body, re.compile(r'"[^"]*"'), '""')):
-                raise EchoError("в boardcam_design есть inf/nan: %s" % body[:200])
+                raise EchoError(i18n.t("errors.scad.echo.inf_nan", lang, body=body[:200]))
             try:
                 raw = json.loads(body)
             except ValueError as e:
-                raise EchoError("boardcam_design не разбирается как JSON: %s" % e)
-            design = pairs_to_dict(raw, "boardcam_design")
+                raise EchoError(i18n.t("errors.scad.echo.not_json", lang, err=str(e)))
+            design = pairs_to_dict(raw, "boardcam_design", lang)
             if "derived" in design and design["derived"] is not None:
-                design["derived"] = pairs_to_dict(design["derived"], "derived")
+                design["derived"] = pairs_to_dict(design["derived"], "derived", lang)
         elif line.strip():
             other.append(line)
     return design, other

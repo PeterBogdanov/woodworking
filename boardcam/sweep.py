@@ -13,6 +13,8 @@ import random
 import re
 import time
 
+from . import i18n
+
 _PARAM = re.compile(r"^\s*([A-Za-z_]\w*)\s*=\s*([^;]+);\s*//\s*\[([^\]]*)\]")
 
 
@@ -61,14 +63,14 @@ def _fmt(v):
     return ("%.6g" % v)
 
 
-def sweep(root, shape, lib, samples=40, material=None, budget=2.0, seed=1):
+def sweep(root, shape, lib, samples=40, material=None, budget=2.0, seed=1, lang=None):
     from .jobs.run import build_design
     from .selection import rules
     from .scad import runner
     script = os.path.join(root, "shapes", shape + ".scad")
     params = customizer_params(script)
     if not params:
-        print("в %s нет параметров Customizer" % script)
+        print(i18n.t("sweep.no_params", lang, script=script))
         return 1
     osc = runner.OpenScad()
     base = {n: d for n, d, v in params}
@@ -83,7 +85,9 @@ def sweep(root, shape, lib, samples=40, material=None, budget=2.0, seed=1):
     for k in range(samples):
         c = {n: rnd.choice(vals) for n, d, vals in params}
         cases.append(("random%d" % k, c))
-    print("фигура %s: %d параметров, %d вариантов" % (shape, len(params), len(cases)))
+    params_text = i18n.t("sweep.params", lang, n=len(params))
+    variants_text = i18n.t("sweep.variants", lang, n=len(cases))
+    print(i18n.t("sweep.shape_summary", lang, shape=shape, params=params_text, variants=variants_text))
     fails = refusals = errors = slow = 0
     worst = 0.0
     t_all = time.time()
@@ -91,25 +95,33 @@ def sweep(root, shape, lib, samples=40, material=None, budget=2.0, seed=1):
         t0 = time.time()
         try:
             design, res = build_design(root, shape, None, c, openscad=osc, want_stl=False)
-            plan = rules.plan(design, lib, material)
+            plan = rules.plan(design, lib, material, lang=lang)
             dt = time.time() - t0
             worst = max(worst, dt)
             if design.errors():
                 errors += 1
-                status = "фигура: " + "; ".join(m.code for m in design.errors())
+                status = i18n.t("sweep.status_figure_error", lang,
+                                codes="; ".join(m.code for m in design.errors()))
             elif not plan.ok:
                 refusals += 1
-                status = "отказ: " + "; ".join(m.code for m in plan.refusals)
+                status = i18n.t("sweep.status_refusal", lang,
+                                codes="; ".join(m.code for m in plan.refusals))
             else:
-                status = "ок (%s)" % ", ".join(o.filename for o in plan.ops)
+                status = i18n.t("sweep.status_ok", lang,
+                                files=", ".join(o.filename for o in plan.ops))
             if dt > budget:
                 slow += 1
-                status += "  МЕДЛЕННО %.1f с" % dt
+                status += i18n.t("sweep.slow", lang, seconds=dt)
         except Exception as e:      # noqa: BLE001 - именно исключения и ищем
             fails += 1
             dt = time.time() - t0
-            status = "ИСКЛЮЧЕНИЕ %s: %s" % (type(e).__name__, e)
-        print("  %-40s %5.2f с  %s" % (label, dt, status))
-    print("итого: %d вариантов за %.0f с; исключений %d, отказов плана %d, ошибок фигуры %d, дольше %.1f с: %d, худшее %.1f с"
-          % (len(cases), time.time() - t_all, fails, refusals, errors, budget, slow, worst))
+            status = i18n.t("sweep.exception", lang, type=type(e).__name__, error=e)
+        print(i18n.t("sweep.case_row", lang, label=label, seconds=dt, status=status))
+    print(i18n.t("sweep.total", lang,
+                 variants=i18n.t("sweep.variants", lang, n=len(cases)),
+                 total=time.time() - t_all,
+                 exceptions=i18n.t("sweep.exceptions", lang, n=fails),
+                 refusals=i18n.t("sweep.refusals", lang, n=refusals),
+                 errors=i18n.t("sweep.errors", lang, n=errors),
+                 budget=budget, slow=slow, worst=worst))
     return 1 if fails else 0

@@ -3,7 +3,6 @@
 'use strict';
 
 var ROLES = ['rough', 'finish', 'profile', 'groove', 'surface'];
-var ROLE_LABELS = { rough: 'черновая', finish: 'чистовая', profile: 'контур', groove: 'канавка', surface: 'выравнивание' };
 var TOOL_TYPES = ['flat', 'bowl', 'ball', 'vee', 'surfacing'];
 var NAME_RE = /^[A-Za-z0-9_.-]+$/;
 
@@ -13,7 +12,9 @@ var state = {
   jobs: [],
   job: null,          // редактируемое задание
   runs: [],
-  viewer: null
+  viewer: null,
+  lastPlan: null,
+  lastGen: null
 };
 
 /* ---------- утилиты DOM ---------- */
@@ -45,8 +46,14 @@ function setErr(node, msg) { node.textContent = msg || ''; node.hidden = !msg; }
 function enc(s) { return encodeURIComponent(String(s)); }
 function fmt(n) { return (n === null || n === undefined || n === '') ? '—' : String(n); }
 function num(n, d) { return (typeof n === 'number' && isFinite(n)) ? (d !== undefined ? n.toFixed(d) : String(n)) : fmt(n); }
-function kb(bytes) { return typeof bytes === 'number' ? (bytes / 1024).toFixed(1) + ' КБ' : ''; }
-function minutes(m) { return typeof m === 'number' ? m.toFixed(1) + ' мин' : ''; }
+function kb(bytes) { return typeof bytes === 'number' ? t('units.kb', { value: Math.round(bytes / 1024 * 10) / 10 }) : ''; }
+function minutes(m) { return typeof m === 'number' ? t('units.min', { value: Math.round(m * 10) / 10 }) : ''; }
+function roleLabel(role) { return t('role.' + role); }
+function verdictLabel(v) {
+  if (v === 'ok') return t('report.verdict.ok');
+  if (v === 'bad') return t('report.verdict.bad');
+  return (v === undefined || v === null) ? '' : String(v);
+}
 function spinner(text) { return h('span', { class: 'status' }, [h('span', { class: 'spin' }), text || '']); }
 function msgClass(level) {
   var l = String(level || '').toLowerCase();
@@ -55,9 +62,8 @@ function msgClass(level) {
   return 'msg muted';
 }
 function msgLine(m) {
-  var parts = [];
-  if (m.code) parts.push('[' + m.code + ']');
-  parts.push(m.text || '');
+  var body = m.text ? String(m.text) : (m.code ? t(m.code, m.params) : '');
+  var parts = [body];
   if (m.feature) parts.push('(' + m.feature + ')');
   return h('div', { class: msgClass(m.level), text: parts.join(' ') });
 }
@@ -71,13 +77,20 @@ async function api(method, path, body) {
   var data = null;
   if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
   if (!res.ok) {
-    var msg = (data && (data.error || data.detail || (Array.isArray(data.errors) && data.errors.join('; ')))) ||
-      (text && data === null ? text.slice(0, 300) : '') || (res.status + ' ' + res.statusText);
+    var errObj = data && data.error;
+    var msg;
+    if (errObj && typeof errObj === 'object' && errObj.code) {
+      msg = t(errObj.code, errObj.params);
+    } else {
+      var plain = (typeof errObj === 'string' && errObj) ? errObj :
+        (data && data.detail) || (data && Array.isArray(data.errors) && data.errors.join('; '));
+      msg = plain || (text && data === null ? text.slice(0, 300) : '') || (res.status + ' ' + res.statusText);
+    }
     var err = new Error(method + ' ' + path + ' → ' + msg);
     err.status = res.status; err.data = data;
     throw err;
   }
-  if (data === null && text) throw new Error(method + ' ' + path + ': ответ не JSON');
+  if (data === null && text) throw new Error(method + ' ' + path + ': ' + t('errors.http.response_not_json'));
   return data;
 }
 async function fetchText(url) {
@@ -107,12 +120,12 @@ async function loadDoctor() {
   try {
     var d = await api('GET', '/api/doctor');
     var msgs = [];
-    if (!d.openscad) msgs.push(d.openscad_missing || 'OpenSCAD не найден');
-    if (d.library_error) msgs.push('Библиотека: ' + d.library_error);
+    if (!d.openscad) msgs.push(d.openscad_missing || t('scad.missing'));
+    if (d.library_error) msgs.push(t('doctor.library', { msg: d.library_error }));
     banner.textContent = msgs.join('\n');
     banner.hidden = !msgs.length;
   } catch (e) {
-    setErr($('#global-error'), 'Не удалось опросить сервер (/api/doctor): ' + e.message);
+    setErr($('#global-error'), t('doctor.pollFailed', { msg: e.message }));
   }
 }
 
@@ -122,7 +135,7 @@ async function loadShapes() {
     state.shapes = await api('GET', '/api/shapes') || [];
   } catch (e) {
     state.shapes = [];
-    setErr($('#global-error'), 'Формы не загружены: ' + e.message);
+    setErr($('#global-error'), t('errors.load.shapes', { msg: e.message }));
   }
 }
 function findShape(name) {
@@ -155,7 +168,7 @@ async function loadLibrary() {
     state.library = { tools: lib.tools || [], materials: lib.materials || [], machine: lib.machine || {} };
     setErr($('#library-error'), '');
   } catch (e) {
-    setErr($('#library-error'), 'Библиотека не загружена: ' + e.message);
+    setErr($('#library-error'), t('errors.load.library', { msg: e.message }));
   }
   renderLibrary();
   if (state.job) { renderMaterialOptions(); renderToolSelects(); }
@@ -175,16 +188,16 @@ async function loadJobs() {
     state.jobs = await api('GET', '/api/jobs') || [];
     setErr($('#jobs-error'), '');
   } catch (e) {
-    setErr($('#jobs-error'), 'Список заданий не загружен: ' + e.message);
+    setErr($('#jobs-error'), t('errors.load.jobs', { msg: e.message }));
   }
   renderJobList();
 }
 function renderJobList() {
   var box = clear($('#job-list'));
-  if (!state.jobs.length) { box.appendChild(h('div', { class: 'muted', text: 'Заданий пока нет' })); return; }
+  if (!state.jobs.length) { box.appendChild(h('div', { class: 'muted', text: t('jobs.empty') })); return; }
   state.jobs.forEach(function (j) {
     if (j.error) {
-      box.appendChild(h('div', { class: 'row broken', title: j.error }, [h('b', { text: j.name || '?' }), h('span', { class: 'muted', text: 'ошибка: ' + j.error })]));
+      box.appendChild(h('div', { class: 'row broken', title: j.error }, [h('b', { text: j.name || '?' }), h('span', { class: 'muted', text: t('jobs.listError', { msg: j.error }) })]));
       return;
     }
     box.appendChild(h('div', {
@@ -245,11 +258,11 @@ function fillEditor() {
   $('#job-editor').hidden = !j;
   $('#preview-card').hidden = !j;
   if (!j) return;
-  $('#job-editor-title').textContent = j._saved ? 'Задание ' + j.name : 'Новое задание';
+  $('#job-editor-title').textContent = j._saved ? t('jobs.editorTitleNamed', { name: j.name }) : t('jobs.new');
   $('#job-name').value = j.name || '';
   var sel = clear($('#job-shape'));
   state.shapes.forEach(function (s) { sel.appendChild(h('option', { value: s.name, text: s.name })); });
-  if (j.shape && !findShape(j.shape)) sel.appendChild(h('option', { value: j.shape, text: j.shape + ' (нет в каталоге)' }));
+  if (j.shape && !findShape(j.shape)) sel.appendChild(h('option', { value: j.shape, text: t('jobs.notInCatalog', { name: j.shape }) }));
   if (!j.shape && state.shapes.length) j.shape = state.shapes[0].name;
   sel.value = j.shape || '';
   renderPresetOptions();
@@ -266,20 +279,20 @@ function fillEditor() {
 function renderPresetOptions() {
   var j = state.job, s = findShape(j.shape);
   var sel = clear($('#job-preset'));
-  sel.appendChild(h('option', { value: '', text: '— без набора —' }));
+  sel.appendChild(h('option', { value: '', text: t('jobs.noPreset') }));
   var names = s && s.presets ? Object.keys(s.presets) : [];
   names.forEach(function (n) { sel.appendChild(h('option', { value: n, text: n })); });
-  if (j.preset && names.indexOf(j.preset) < 0) sel.appendChild(h('option', { value: j.preset, text: j.preset + ' (нет у формы)' }));
+  if (j.preset && names.indexOf(j.preset) < 0) sel.appendChild(h('option', { value: j.preset, text: t('jobs.presetMissing', { name: j.preset }) }));
   sel.value = j.preset || '';
 }
 function renderMaterialOptions() {
   var j = state.job;
   var sel = clear($('#job-material'));
-  sel.appendChild(h('option', { value: '', text: '— не выбран —' }));
+  sel.appendChild(h('option', { value: '', text: t('jobs.noMaterial') }));
   state.library.materials.forEach(function (m) {
-    sel.appendChild(h('option', { value: m.id, text: (m.title || m.id) + (m.reference ? ' (эталон)' : '') }));
+    sel.appendChild(h('option', { value: m.id, text: (m.title || m.id) + (m.reference ? ' (' + t('common.reference') + ')' : '') }));
   });
-  if (j.material && !findMaterial(j.material)) sel.appendChild(h('option', { value: j.material, text: j.material + ' (нет в библиотеке)' }));
+  if (j.material && !findMaterial(j.material)) sel.appendChild(h('option', { value: j.material, text: t('jobs.materialMissing', { name: j.material }) }));
   sel.value = j.material || '';
   updateMaterialHint();
 }
@@ -290,10 +303,10 @@ function updateMaterialHint() {
     if (m.hint) parts.push(m.hint);
     else if (m.notes) parts.push(m.notes);
     var tech = [];
-    if (m.janka !== null && m.janka !== undefined) tech.push('Янка ' + m.janka);
-    if (m.feed_scale !== undefined) tech.push('подача ×' + m.feed_scale);
-    if (m.rpm) tech.push(m.rpm + ' об/мин');
-    if (m.dial !== undefined && m.dial !== null && m.dial !== '') tech.push('диск ' + m.dial);
+    if (m.janka !== null && m.janka !== undefined) tech.push(t('library.jankaValue', { value: m.janka }));
+    if (m.feed_scale !== undefined) tech.push(t('library.feedScale', { value: m.feed_scale }));
+    if (m.rpm) tech.push(t('units.rpm', { value: m.rpm }));
+    if (m.dial !== undefined && m.dial !== null && m.dial !== '') tech.push(t('library.dialValue', { value: m.dial }));
     if (tech.length) parts.push(tech.join(', '));
   }
   $('#material-hint').textContent = parts.join(' · ');
@@ -301,7 +314,7 @@ function updateMaterialHint() {
 function renderOverrides() {
   var j = state.job, s = findShape(j.shape);
   var tb = clear($('#job-overrides'));
-  if (!s) { tb.appendChild(h('tr', {}, h('td', { colspan: 4, class: 'muted', text: 'Форма не найдена' }))); return; }
+  if (!s) { tb.appendChild(h('tr', {}, h('td', { colspan: 4, class: 'muted', text: t('jobs.shapeNotFound') }))); return; }
   var preset = (j.preset && s.presets && s.presets[j.preset]) || {};
   (s.params || []).forEach(function (p) {
     var name = p.name;
@@ -312,7 +325,7 @@ function renderOverrides() {
     if (kind.type === 'range') {
       input = h('input', { type: 'number', min: kind.min, max: kind.max, step: kind.step, value: cur === undefined ? '' : cur });
     } else if (kind.type === 'enum') {
-      input = h('select', {}, [h('option', { value: '', text: '— из набора —' })].concat(kind.values.map(function (v) {
+      input = h('select', {}, [h('option', { value: '', text: t('jobs.overrideFromPreset') })].concat(kind.values.map(function (v) {
         return h('option', { value: v, text: v });
       })));
       if (cur !== undefined && kind.values.indexOf(String(cur)) >= 0) input.value = String(cur);
@@ -323,7 +336,7 @@ function renderOverrides() {
       input = h('input', { type: 'text', value: cur === undefined ? '' : cur });
     }
     input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', function () { setOverride(name, input.value, kind); });
-    var clearBtn = h('button', { type: 'button', class: 'btn small', title: 'Сбросить переопределение', text: '×', onclick: function () {
+    var clearBtn = h('button', { type: 'button', class: 'btn small', title: t('jobs.resetOverride'), text: '×', onclick: function () {
       input.value = ''; setOverride(name, '', kind);
     } });
     tb.appendChild(h('tr', {}, [
@@ -333,7 +346,7 @@ function renderOverrides() {
       h('td', {}, clearBtn)
     ]));
   });
-  if (!(s.params || []).length) tb.appendChild(h('tr', {}, h('td', { colspan: 4, class: 'muted', text: 'У формы нет параметров' })));
+  if (!(s.params || []).length) tb.appendChild(h('tr', {}, h('td', { colspan: 4, class: 'muted', text: t('jobs.noParams') })));
 }
 function setOverride(name, raw, kind) {
   var j = state.job;
@@ -347,7 +360,7 @@ function renderToolSelects() {
   var j = state.job;
   var box = clear($('#job-tools'));
   ROLES.forEach(function (role) {
-    var sel = h('select', {}, h('option', { value: '', text: 'автоматически' }));
+    var sel = h('select', {}, h('option', { value: '', text: t('common.auto') }));
     var cur = j.tools[role] || '';
     var found = false;
     state.library.tools.forEach(function (t) {
@@ -356,12 +369,12 @@ function renderToolSelects() {
       var label = (t.title || t.id) + (t.name ? ' — ' + t.name : '');
       sel.appendChild(h('option', { value: t.id, text: label }));
     });
-    if (cur && !found) sel.appendChild(h('option', { value: cur, text: cur + ' (нет в библиотеке или без этой роли)' }));
+    if (cur && !found) sel.appendChild(h('option', { value: cur, text: t('jobs.toolMissing', { name: cur }) }));
     sel.value = cur;
     sel.addEventListener('change', function () {
       if (sel.value) j.tools[role] = sel.value; else delete j.tools[role];
     });
-    box.appendChild(h('label', {}, [role + ' — ' + ROLE_LABELS[role], sel]));
+    box.appendChild(h('label', {}, [role + ' — ' + roleLabel(role), sel]));
   });
 }
 
@@ -395,7 +408,7 @@ function requestPreview() {
 function previewDone(ok) {
   preview.loading = false;
   $('#preview-spin').hidden = true;
-  if (!ok) setErr($('#preview-error'), 'Превью не получено (' + preview.lastUrl + ')');
+  if (!ok) setErr($('#preview-error'), t('jobs.previewFailed', { url: preview.lastUrl }));
   if (preview.queued) { preview.queued = false; requestPreview(); }
 }
 
@@ -417,13 +430,13 @@ async function saveJob() {
   var j = state.job; if (!j) return;
   readJobFromForm();
   var errNode = $('#job-error'); setErr(errNode, '');
-  if (!NAME_RE.test(j.name)) { setErr(errNode, 'Имя задания: только латиница, цифры, «_», «.», «-»'); return; }
-  if (!j.shape) { setErr(errNode, 'Не выбрана форма'); return; }
-  jobBusy(true, spinner('Сохранение…'));
+  if (!NAME_RE.test(j.name)) { setErr(errNode, t('jobs.badName')); return; }
+  if (!j.shape) { setErr(errNode, t('jobs.noShape')); return; }
+  jobBusy(true, spinner(t('common.saving')));
   var saved = false;
   try {
     var r = await api('POST', '/api/jobs', jobPayload());
-    if (r && r.ok === false) throw new Error((r.errors || []).join('; ') || 'сервер отказал');
+    if (r && r.ok === false) throw new Error((r.errors || []).join('; ') || t('common.serverRefused'));
     j.name = (r && r.name) || j.name;
     j._saved = true;
     saved = true;
@@ -434,23 +447,23 @@ async function saveJob() {
   } finally {
     jobBusy(false, null);
   }
-  if (saved) $('#job-status').textContent = 'Сохранено';
+  if (saved) $('#job-status').textContent = t('common.saved');
 }
 function askDeleteJob() {
   var j = state.job; if (!j || !j._saved) return;
   var box = clear($('#job-confirm'));
   box.hidden = false;
-  box.appendChild(document.createTextNode('Точно удалить задание «' + j.name + '»?'));
-  box.appendChild(h('button', { type: 'button', class: 'btn small danger', text: 'Да', onclick: deleteJob }));
-  box.appendChild(h('button', { type: 'button', class: 'btn small', text: 'Нет', onclick: function () { box.hidden = true; } }));
+  box.appendChild(document.createTextNode(t('jobs.confirmDelete', { name: j.name })));
+  box.appendChild(h('button', { type: 'button', class: 'btn small danger', text: t('common.yes'), onclick: deleteJob }));
+  box.appendChild(h('button', { type: 'button', class: 'btn small', text: t('common.no'), onclick: function () { box.hidden = true; } }));
 }
 async function deleteJob() {
   var j = state.job;
   $('#job-confirm').hidden = true;
-  jobBusy(true, spinner('Удаление…'));
+  jobBusy(true, spinner(t('common.deleting')));
   try {
     var r = await api('DELETE', '/api/jobs/' + enc(j.name));
-    if (r && r.ok === false) throw new Error((r.errors || []).join('; ') || 'сервер отказал');
+    if (r && r.ok === false) throw new Error((r.errors || []).join('; ') || t('common.serverRefused'));
     state.job = null;
     hideResults();
     fillEditor();
@@ -467,10 +480,11 @@ async function planJob() {
   setErr($('#job-error'), '');
   var panel = $('#plan-panel'), body = clear($('#plan-body'));
   panel.hidden = false;
-  body.appendChild(spinner('Считаем план…'));
-  jobBusy(true, spinner('План…'));
+  body.appendChild(spinner(t('plan.calculating')));
+  jobBusy(true, spinner(t('plan.working')));
   try {
     var res = await api('POST', '/api/plan', jobPayload());
+    state.lastPlan = res;
     renderPlan(res);
   } catch (e) {
     clear(body).appendChild(h('div', { class: 'errline', text: e.message }));
@@ -481,17 +495,22 @@ async function planJob() {
 function renderDesign(body, d) {
   if (!d) return;
   var head = [];
-  if (d.shape) head.push('Форма: ' + d.shape + (d.variant ? ' / ' + d.variant : ''));
+  if (d.shape) head.push(d.variant ? t('design.shapeVariant', { shape: d.shape, variant: d.variant }) : t('design.shape', { shape: d.shape }));
   if (d.blank) {
     var o = d.blank.origin;
-    head.push('Заготовка: ' + num(d.blank.size_x) + ' × ' + num(d.blank.size_y) + ' × ' + num(d.blank.thick) + ' мм' +
-      (o !== undefined ? ', ноль: ' + (typeof o === 'object' ? JSON.stringify(o) : o) : ''));
-  } else if (d.thick !== undefined) head.push('Толщина: ' + num(d.thick) + ' мм');
+    var bp = { x: num(d.blank.size_x), y: num(d.blank.size_y), z: num(d.blank.thick) };
+    if (o !== undefined) {
+      var origin = (typeof o === 'object') ? JSON.stringify(o) : o;
+      head.push(t('design.blankZero', { x: bp.x, y: bp.y, z: bp.z, origin: origin }));
+    } else {
+      head.push(t('design.blank', bp));
+    }
+  } else if (d.thick !== undefined) head.push(t('design.thickness', { value: num(d.thick) }));
   if (head.length) body.appendChild(h('div', { class: 'kv', text: head.join(' · ') }));
   if (Array.isArray(d.pockets) && d.pockets.length) {
-    body.appendChild(h('h3', { text: 'Карманы' }));
+    body.appendChild(h('h3', { text: t('design.pockets') }));
     body.appendChild(h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, [
-      h('thead', {}, h('tr', {}, [h('th', { text: 'id' }), h('th', { text: 'Площадь, см²' }), h('th', { text: 'Глубина, мм' }), h('th', { text: 'R дна, мм' }), h('th', { text: 'Частей' })])),
+      h('thead', {}, h('tr', {}, [h('th', { text: 'id' }), h('th', { text: t('design.area') }), h('th', { text: t('design.depth') }), h('th', { text: t('design.floorR') }), h('th', { text: t('design.parts') })])),
       h('tbody', {}, d.pockets.map(function (p) {
         return h('tr', {}, [h('td', { text: fmt(p.id) }), h('td', { text: num(p.area_cm2, 1) }), h('td', { text: num(p.depth) }),
           h('td', { text: num(p.floor_fillet_r) }), h('td', { text: Array.isArray(p.parts) ? String(p.parts.length) : fmt(p.parts) })]);
@@ -499,7 +518,7 @@ function renderDesign(body, d) {
     ])));
   }
   if (Array.isArray(d.messages) && d.messages.length) {
-    body.appendChild(h('h3', { text: 'Сообщения геометрии' }));
+    body.appendChild(h('h3', { text: t('design.messages') }));
     d.messages.forEach(function (m) { body.appendChild(msgLine(m)); });
   }
 }
@@ -507,32 +526,32 @@ function renderPlan(res) {
   var body = clear($('#plan-body'));
   var p = res.plan || {};
   if (p.ok) {
-    body.appendChild(h('div', { class: 'okline', text: 'План готов' + (p.material && p.material.title ? ' · материал: ' + p.material.title : '') }));
+    body.appendChild(h('div', { class: 'okline', text: (p.material && p.material.title) ? t('plan.readyMaterial', { material: p.material.title }) : t('plan.ready') }));
     var tools = p.tools || {}, reasons = p.reasons || {};
     var roles = Object.keys(tools);
     if (roles.length) {
-      body.appendChild(h('h3', { text: 'Фрезы' }));
+      body.appendChild(h('h3', { text: t('plan.tools') }));
       body.appendChild(h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, [
-        h('thead', {}, h('tr', {}, [h('th', { text: 'Роль' }), h('th', { text: 'Фреза' }), h('th', { text: 'Почему' })])),
+        h('thead', {}, h('tr', {}, [h('th', { text: t('plan.role') }), h('th', { text: t('plan.tool') }), h('th', { text: t('plan.reason') })])),
         h('tbody', {}, roles.map(function (role) {
-          var t = tools[role] || {};
+          var tool = tools[role] || {};
           return h('tr', {}, [
-            h('td', { text: role + (ROLE_LABELS[role] ? ' — ' + ROLE_LABELS[role] : '') }),
-            h('td', {}, [t.color ? h('span', { class: 'swatch', style: 'background:' + t.color }) : null, (t.title || t.id || '—') + (t.name ? ' (' + t.name + ')' : '')]),
+            h('td', { text: role + ' — ' + roleLabel(role) }),
+            h('td', {}, [tool.color ? h('span', { class: 'swatch', style: 'background:' + tool.color }) : null, (tool.title || tool.id || '—') + (tool.name ? ' (' + tool.name + ')' : '')]),
             h('td', { class: 'muted', style: 'white-space:normal', text: reasons[role] || '' })
           ]);
         }))
       ])));
     }
     if (Array.isArray(p.ops) && p.ops.length) {
-      body.appendChild(h('h3', { text: 'Операции' }));
+      body.appendChild(h('h3', { text: t('plan.operations') }));
       body.appendChild(h('ul', { class: 'files' }, p.ops.map(function (o) {
         return h('li', {}, [h('span', { class: 'mono', text: o.filename || '' }), o.title ? ' — ' + o.title : '', o.role ? h('span', { class: 'muted', text: ' [' + o.role + ']' }) : null]);
       })));
     }
     (p.notes || []).forEach(function (n) { body.appendChild(msgLine(Object.assign({ level: 'note' }, n))); });
   } else {
-    body.appendChild(h('div', { class: 'banner bad', text: 'План не составлен' }));
+    body.appendChild(h('div', { class: 'banner bad', text: t('plan.notReady') }));
     (p.refusals || []).forEach(function (r) { body.appendChild(msgLine(Object.assign({}, r, { level: 'error' }))); });
     (p.notes || []).forEach(function (n) { body.appendChild(msgLine(Object.assign({ level: 'note' }, n))); });
   }
@@ -545,10 +564,10 @@ async function generateJob() {
   var panel = $('#gen-panel'), body = clear($('#gen-body'));
   panel.hidden = false;
   var t0 = Date.now();
-  var counter = h('span', { text: '0 с' });
-  body.appendChild(h('div', { class: 'status' }, [h('span', { class: 'spin' }), 'Генерация G-code… ', counter]));
-  var timer = setInterval(function () { counter.textContent = Math.round((Date.now() - t0) / 1000) + ' с'; }, 500);
-  jobBusy(true, spinner('Генерация…'));
+  var counter = h('span', { text: t('units.sec', { value: 0 }) });
+  body.appendChild(h('div', { class: 'status' }, [h('span', { class: 'spin' }), t('generate.inProgress') + ' ', counter]));
+  var timer = setInterval(function () { counter.textContent = t('units.sec', { value: Math.round((Date.now() - t0) / 1000) }); }, 500);
+  jobBusy(true, spinner(t('generate.working')));
   try {
     var res;
     try {
@@ -556,7 +575,9 @@ async function generateJob() {
     } catch (e) {
       if (e.data && (e.data.refused || e.data.verdict !== undefined)) res = e.data; else throw e;
     }
-    renderGenerate(res, Math.round((Date.now() - t0) / 1000));
+    var secs = Math.round((Date.now() - t0) / 1000);
+    state.lastGen = { res: res, seconds: secs };
+    renderGenerate(res, secs);
   } catch (e) {
     clear(body).appendChild(h('div', { class: 'errline', text: e.message }));
   } finally {
@@ -567,22 +588,22 @@ async function generateJob() {
 function renderGenerate(res, seconds) {
   var body = clear($('#gen-body'));
   if (res.refused) {
-    body.appendChild(h('div', { class: 'banner bad', text: 'НА СТАНОК НЕ НЕСТИ — генерация отклонена' }));
+    body.appendChild(h('div', { class: 'banner bad', text: t('generate.refused') }));
     ((res.plan && res.plan.refusals) || []).forEach(function (r) { body.appendChild(msgLine(Object.assign({}, r, { level: 'error' }))); });
     if (Array.isArray(res.design_messages) && res.design_messages.length) {
-      body.appendChild(h('h3', { text: 'Сообщения геометрии' }));
+      body.appendChild(h('h3', { text: t('design.messages') }));
       res.design_messages.forEach(function (m) { body.appendChild(msgLine(m)); });
     }
     return;
   }
-  if (res.ok) body.appendChild(h('div', { class: 'banner ok', text: res.verdict || 'OK' }));
-  else body.appendChild(h('div', { class: 'banner bad', text: 'НА СТАНОК НЕ НЕСТИ\n' + (res.verdict || '') }));
+  if (res.ok) body.appendChild(h('div', { class: 'banner ok', text: verdictLabel(res.verdict) || t('report.verdict.ok') }));
+  else body.appendChild(h('div', { class: 'banner bad', text: t('common.doNotRun') + '\n' + verdictLabel(res.verdict) }));
   var meta = [];
-  if (res.run && res.run.stamp) meta.push('прогон ' + res.run.stamp);
-  if (seconds !== undefined) meta.push(seconds + ' с');
+  if (res.run && res.run.stamp) meta.push(t('generate.runStamp', { stamp: res.run.stamp }));
+  if (seconds !== undefined) meta.push(t('units.sec', { value: seconds }));
   if (meta.length) body.appendChild(h('div', { class: 'muted', text: meta.join(' · ') }));
   if (Array.isArray(res.files) && res.files.length) {
-    body.appendChild(h('h3', { text: 'Файлы G-code' }));
+    body.appendChild(h('h3', { text: t('generate.files') }));
     body.appendChild(h('ul', { class: 'files' }, res.files.map(function (f) {
       return h('li', {}, [h('a', { href: f.url, download: f.name, text: f.name }), ' ', h('span', { class: 'muted', text: [kb(f.size), minutes(f.minutes)].filter(Boolean).join(', ') })]);
     })));
@@ -627,38 +648,38 @@ function initJobs() {
 
 /* ================= БИБЛИОТЕКА ================= */
 var TOOL_FIELDS = [
-  { k: 'id', l: 'id', t: 'text' },
-  { k: 'title', l: 'Название', t: 'text' },
-  { k: 'name', l: 'Короткое имя', t: 'text' },
-  { k: 'type', l: 'Тип', t: 'select', opts: TOOL_TYPES },
-  { k: 'dia', l: 'Ø, мм (dia)', t: 'number', step: 0.001 },
-  { k: 'corner_r', l: 'R угла, мм (corner_r)', t: 'number', step: 0.001 },
-  { k: 'loc', l: 'Длина режущей части, мм (loc)', t: 'number', step: 0.1 },
-  { k: 'shank', l: 'Хвостовик, мм (shank)', t: 'number', step: 0.001 },
-  { k: 'rpm', l: 'Обороты (rpm)', t: 'number', step: 1 },
-  { k: 'rpm_max', l: 'Обороты макс. (rpm_max)', t: 'number', step: 1 },
-  { k: 'feed', l: 'Подача, мм/мин (feed)', t: 'number', step: 1 },
-  { k: 'plunge', l: 'Врезание, мм/мин (plunge)', t: 'number', step: 1 },
-  { k: 'ramp', l: 'Рампа, мм/мин (ramp)', t: 'number', step: 1 },
-  { k: 'feed_contour', l: 'Подача по контуру, мм/мин (feed_contour, необяз.)', t: 'number', step: 1, opt: true },
-  { k: 'stepover', l: 'Шаг между проходами (stepover)', t: 'number', step: 0.01 },
-  { k: 'doc', l: 'Глубина за проход (doc)', t: 'number', step: 0.1 },
-  { k: 'roles', l: 'Роли', t: 'checks', opts: ROLES, span: true },
-  { k: 'num', l: 'Номер инструмента (num)', t: 'number', step: 1 },
-  { k: 'color', l: 'Цвет (#rrggbb)', t: 'color' },
-  { k: 'notes', l: 'Заметки', t: 'textarea', span: true },
-  { k: 'hint', l: 'Подсказка в интерфейсе', t: 'textarea', span: true }
+  { k: 'id', l: 'id', raw: true, t: 'text' },
+  { k: 'title', l: 'common.title', t: 'text' },
+  { k: 'name', l: 'library.field.shortName', t: 'text' },
+  { k: 'type', l: 'common.type', t: 'select', opts: TOOL_TYPES },
+  { k: 'dia', l: 'library.field.dia', t: 'number', step: 0.001 },
+  { k: 'corner_r', l: 'library.field.cornerR', t: 'number', step: 0.001 },
+  { k: 'loc', l: 'library.field.loc', t: 'number', step: 0.1 },
+  { k: 'shank', l: 'library.field.shank', t: 'number', step: 0.001 },
+  { k: 'rpm', l: 'library.field.rpm', t: 'number', step: 1 },
+  { k: 'rpm_max', l: 'library.field.rpmMax', t: 'number', step: 1 },
+  { k: 'feed', l: 'library.field.feed', t: 'number', step: 1 },
+  { k: 'plunge', l: 'library.field.plunge', t: 'number', step: 1 },
+  { k: 'ramp', l: 'library.field.ramp', t: 'number', step: 1 },
+  { k: 'feed_contour', l: 'library.field.feedContour', t: 'number', step: 1, opt: true },
+  { k: 'stepover', l: 'library.field.stepover', t: 'number', step: 0.01 },
+  { k: 'doc', l: 'library.field.doc', t: 'number', step: 0.1 },
+  { k: 'roles', l: 'library.roles', t: 'checks', opts: ROLES, span: true },
+  { k: 'num', l: 'library.field.num', t: 'number', step: 1 },
+  { k: 'color', l: 'library.field.color', t: 'color' },
+  { k: 'notes', l: 'common.notes', t: 'textarea', span: true },
+  { k: 'hint', l: 'library.field.hint', t: 'textarea', span: true }
 ];
 var MATERIAL_FIELDS = [
-  { k: 'id', l: 'id', t: 'text' },
-  { k: 'title', l: 'Название', t: 'text' },
-  { k: 'janka', l: 'Твёрдость Янка (janka, пусто = нет)', t: 'number', step: 1, nullable: true },
-  { k: 'feed_scale', l: 'Коэффициент подачи (feed_scale)', t: 'number', step: 0.01 },
-  { k: 'rpm', l: 'Обороты (rpm)', t: 'number', step: 1 },
-  { k: 'dial', l: 'Положение диска Makita (dial)', t: 'numtext' },
-  { k: 'reference', l: 'Эталонный материал', t: 'bool' },
-  { k: 'notes', l: 'Заметки', t: 'textarea', span: true },
-  { k: 'hint', l: 'Подсказка в интерфейсе', t: 'textarea', span: true }
+  { k: 'id', l: 'id', raw: true, t: 'text' },
+  { k: 'title', l: 'common.title', t: 'text' },
+  { k: 'janka', l: 'library.field.janka', t: 'number', step: 1, nullable: true },
+  { k: 'feed_scale', l: 'library.field.feedScale', t: 'number', step: 0.01 },
+  { k: 'rpm', l: 'library.field.rpm', t: 'number', step: 1 },
+  { k: 'dial', l: 'library.field.dial', t: 'numtext' },
+  { k: 'reference', l: 'library.field.reference', t: 'bool' },
+  { k: 'notes', l: 'common.notes', t: 'textarea', span: true },
+  { k: 'hint', l: 'library.field.hint', t: 'textarea', span: true }
 ];
 
 function buildForm(fields, rec) {
@@ -691,7 +712,7 @@ function buildForm(fields, rec) {
       default: ctl = h('input', { type: 'text', value: str });
     }
     inputs[f.k] = ctl;
-    grid.appendChild(h('label', { class: f.span ? 'span2' : '' }, [h('span', { class: 'lbl', text: f.l }), ctl]));
+    grid.appendChild(h('label', { class: f.span ? 'span2' : '' }, [h('span', { class: 'lbl', text: f.raw ? f.l : t(f.l) }), ctl]));
   });
   function read() {
     var out = {};
@@ -717,8 +738,8 @@ function buildForm(fields, rec) {
 
 /* Секция библиотеки: kind = 'tools' | 'materials' */
 var LIB = {
-  tools: { fields: TOOL_FIELDS, formId: '#tool-form', bodyId: '#tools-body', noun: 'фрезу', title: 'Фреза', endpoint: '/api/library/tools', editing: null },
-  materials: { fields: MATERIAL_FIELDS, formId: '#material-form', bodyId: '#materials-body', noun: 'материал', title: 'Материал', endpoint: '/api/library/materials', editing: null }
+  tools: { fields: TOOL_FIELDS, formId: '#tool-form', bodyId: '#tools-body', nounKey: 'library.tool.noun', titleKey: 'library.tool.title', endpoint: '/api/library/tools', editing: null },
+  materials: { fields: MATERIAL_FIELDS, formId: '#material-form', bodyId: '#materials-body', nounKey: 'library.material.noun', titleKey: 'library.material.title', endpoint: '/api/library/materials', editing: null }
 };
 function renderLibrary() {
   var tb = clear($('#tools-body'));
@@ -729,7 +750,7 @@ function renderLibrary() {
       h('td', { text: num(t.loc) }), h('td', { text: Array.isArray(t.roles) ? t.roles.join(', ') : '' }), h('td', { text: num(t.rpm) }), h('td', { text: num(t.feed) })
     ]));
   });
-  if (!state.library.tools.length) tb.appendChild(h('tr', {}, h('td', { colspan: 9, class: 'muted', text: 'Фрез нет' })));
+  if (!state.library.tools.length) tb.appendChild(h('tr', {}, h('td', { colspan: 9, class: 'muted', text: t('library.noTools') })));
   var mb = clear($('#materials-body'));
   state.library.materials.forEach(function (m) {
     mb.appendChild(h('tr', { class: 'click' + (LIB.materials.editing === m.id ? ' sel' : ''), onclick: function () { openLibForm('materials', m); } }, [
@@ -738,7 +759,7 @@ function renderLibrary() {
       h('td', {}, h('input', { type: 'checkbox', checked: !!m.reference, disabled: true }))
     ]));
   });
-  if (!state.library.materials.length) mb.appendChild(h('tr', {}, h('td', { colspan: 7, class: 'muted', text: 'Материалов нет' })));
+  if (!state.library.materials.length) mb.appendChild(h('tr', {}, h('td', { colspan: 7, class: 'muted', text: t('library.noMaterials') })));
   var ta = $('#machine-json');
   if (document.activeElement !== ta) ta.value = JSON.stringify(state.library.machine, null, 2);
 }
@@ -751,11 +772,11 @@ function openLibForm(kind, rec) {
   var errNode = h('div', { class: 'errline', hidden: true });
   var confirmBox = h('div', { class: 'confirm', hidden: true });
   var status = h('span', { class: 'status' });
-  box.appendChild(h('h3', { text: rec ? L.title + ' ' + rec.id : 'Новая запись' }));
+  box.appendChild(h('h3', { text: rec ? t(L.titleKey) + ' ' + rec.id : t('library.new') }));
   box.appendChild(form.el);
-  var btnSave = h('button', { type: 'button', class: 'btn primary', text: 'Сохранить' });
-  var btnDel = h('button', { type: 'button', class: 'btn danger', text: 'Удалить', disabled: !rec });
-  var btnClose = h('button', { type: 'button', class: 'btn', text: 'Закрыть' });
+  var btnSave = h('button', { type: 'button', class: 'btn primary', text: t('common.save') });
+  var btnDel = h('button', { type: 'button', class: 'btn danger', text: t('common.delete'), disabled: !rec });
+  var btnClose = h('button', { type: 'button', class: 'btn', text: t('common.close') });
   box.appendChild(h('div', { class: 'btns' }, [btnSave, btnDel, btnClose, status]));
   box.appendChild(confirmBox);
   box.appendChild(errNode);
@@ -763,11 +784,11 @@ function openLibForm(kind, rec) {
   btnSave.addEventListener('click', async function () {
     setErr(errNode, '');
     var data = Object.assign({}, rec || {}, form.read());
-    if (!data.id) { setErr(errNode, 'Нужен id'); return; }
-    busy(true, 'Сохранение…');
+    if (!data.id) { setErr(errNode, t('library.needId')); return; }
+    busy(true, t('common.saving'));
     try {
       var r = await api('POST', L.endpoint, data);
-      if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || 'сервер отказал');
+      if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || t('common.serverRefused'));
       L.editing = data.id;
       await loadLibrary();
       var fresh = kind === 'tools' ? findTool(data.id) : findMaterial(data.id);
@@ -779,12 +800,12 @@ function openLibForm(kind, rec) {
   });
   btnDel.addEventListener('click', function () {
     clear(confirmBox); confirmBox.hidden = false;
-    confirmBox.appendChild(document.createTextNode('Точно удалить ' + L.noun + ' «' + rec.id + '»?'));
-    confirmBox.appendChild(h('button', { type: 'button', class: 'btn small danger', text: 'Да', onclick: async function () {
-      confirmBox.hidden = true; setErr(errNode, ''); busy(true, 'Удаление…');
+    confirmBox.appendChild(document.createTextNode(t('library.confirmDelete', { noun: t(L.nounKey), id: rec.id })));
+    confirmBox.appendChild(h('button', { type: 'button', class: 'btn small danger', text: t('common.yes'), onclick: async function () {
+      confirmBox.hidden = true; setErr(errNode, ''); busy(true, t('common.deleting'));
       try {
         var r = await api('DELETE', L.endpoint + '/' + enc(rec.id));
-        if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || 'сервер отказал');
+        if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || t('common.serverRefused'));
         L.editing = null;
         box.hidden = true;
         await loadLibrary();
@@ -793,7 +814,7 @@ function openLibForm(kind, rec) {
         busy(false);
       }
     } }));
-    confirmBox.appendChild(h('button', { type: 'button', class: 'btn small', text: 'Нет', onclick: function () { confirmBox.hidden = true; } }));
+    confirmBox.appendChild(h('button', { type: 'button', class: 'btn small', text: t('common.no'), onclick: function () { confirmBox.hidden = true; } }));
   });
   btnClose.addEventListener('click', function () { L.editing = null; box.hidden = true; renderLibrary(); });
   renderLibrary();
@@ -802,15 +823,15 @@ async function saveMachine() {
   var errNode = $('#machine-error'), status = clear($('#machine-status'));
   setErr(errNode, '');
   var obj;
-  try { obj = JSON.parse($('#machine-json').value); } catch (e) { setErr(errNode, 'JSON не разбирается: ' + e.message); return; }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { setErr(errNode, 'Ожидается JSON-объект'); return; }
+  try { obj = JSON.parse($('#machine-json').value); } catch (e) { setErr(errNode, t('machine.jsonError', { msg: e.message })); return; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { setErr(errNode, t('machine.expectObject')); return; }
   $('#machine-save').disabled = true;
-  status.appendChild(spinner('Сохранение…'));
+  status.appendChild(spinner(t('common.saving')));
   try {
     var r = await api('POST', '/api/library/machine', obj);
-    if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || 'сервер отказал');
+    if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || t('common.serverRefused'));
     state.library.machine = obj;
-    clear(status).textContent = 'Сохранено';
+    clear(status).textContent = t('common.saved');
   } catch (e) {
     setErr(errNode, e.message);
     clear(status);
@@ -830,19 +851,19 @@ async function loadRuns() {
     state.runs = await api('GET', '/api/runs') || [];
     setErr($('#runs-error'), '');
   } catch (e) {
-    setErr($('#runs-error'), 'Список прогонов не загружен: ' + e.message);
+    setErr($('#runs-error'), t('errors.load.runs', { msg: e.message }));
   }
   renderRuns();
 }
 function renderRuns() {
   var tb = clear($('#runs-body'));
-  if (!state.runs.length) { tb.appendChild(h('tr', {}, h('td', { colspan: 5, class: 'muted', text: 'Прогонов нет' }))); return; }
+  if (!state.runs.length) { tb.appendChild(h('tr', {}, h('td', { colspan: 5, class: 'muted', text: t('runs.empty') }))); return; }
   state.runs.forEach(function (r) {
     tb.appendChild(h('tr', { class: 'click', onclick: function () { openRun(r); } }, [
       h('td', { text: r.job }), h('td', { class: 'mono', text: r.stamp }),
       h('td', { text: [r.shape, r.preset].filter(Boolean).join(' / ') }),
-      h('td', { class: r.ok ? 'verdict-ok' : 'verdict-bad', style: 'white-space:normal', text: r.verdict || (r.ok ? 'OK' : '—') }),
-      h('td', { text: typeof r.seconds === 'number' ? Math.round(r.seconds) + ' с' : '' })
+      h('td', { class: r.ok ? 'verdict-ok' : 'verdict-bad', style: 'white-space:normal', text: verdictLabel(r.verdict) || (r.ok ? t('common.ok') : '—') }),
+      h('td', { text: typeof r.seconds === 'number' ? t('units.sec', { value: Math.round(r.seconds) }) : '' })
     ]));
   });
 }
@@ -853,12 +874,12 @@ async function openRun(r) {
   setErr($('#viewer-error'), '');
   $('#run-title').textContent = r.job + ' · ' + r.stamp;
   var url = r.url;
-  body.appendChild(h('div', { class: 'banner ' + (r.ok ? 'ok' : 'bad'), text: r.ok ? (r.verdict || 'OK') : 'НА СТАНОК НЕ НЕСТИ\n' + (r.verdict || '') }));
+  body.appendChild(h('div', { class: 'banner ' + (r.ok ? 'ok' : 'bad'), text: r.ok ? (verdictLabel(r.verdict) || t('common.ok')) : t('common.doNotRun') + '\n' + verdictLabel(r.verdict) }));
   var meta = [[r.shape, r.preset].filter(Boolean).join(' / ')];
-  if (typeof r.seconds === 'number') meta.push(Math.round(r.seconds) + ' с');
+  if (typeof r.seconds === 'number') meta.push(t('units.sec', { value: Math.round(r.seconds) }));
   body.appendChild(h('div', { class: 'muted', text: meta.filter(Boolean).join(' · ') }));
   if (Array.isArray(r.files) && r.files.length) {
-    body.appendChild(h('h3', { text: 'Файлы G-code' }));
+    body.appendChild(h('h3', { text: t('generate.files') }));
     body.appendChild(h('ul', { class: 'files' }, r.files.map(function (f) {
       return h('li', {}, [h('a', { href: url + 'nc/' + enc(f.name), download: f.name, text: f.name }), ' ',
         h('span', { class: 'muted', text: [kb(f.size), minutes(f.minutes)].filter(Boolean).join(', ') })]);
@@ -869,10 +890,10 @@ async function openRun(r) {
     h('a', { href: url + 'job_sheet.md', target: '_blank', text: 'job_sheet.md' }), ' · ',
     h('a', { href: url + 'report.txt', target: '_blank', text: 'report.txt' })
   ]));
-  body.appendChild(h('div', { class: 'preview' }, h('img', { src: url + 'preview.svg', alt: 'Вид сверху' })));
-  var pre = h('pre', { class: 'report', text: 'Загрузка отчёта…' });
+  body.appendChild(h('div', { class: 'preview' }, h('img', { src: url + 'preview.svg', alt: t('jobs.topView') })));
+  var pre = h('pre', { class: 'report', text: t('runs.loadingReport') });
   body.appendChild(pre);
-  fetchText(url + 'report.txt').then(function (t) { pre.textContent = t; }, function (e) { pre.textContent = ''; setErr($('#run-error'), 'Отчёт не загружен: ' + e.message); });
+  fetchText(url + 'report.txt').then(function (t) { pre.textContent = t; }, function (e) { pre.textContent = ''; setErr($('#run-error'), t('errors.load.report', { msg: e.message })); });
 
   var vw = $('#run-viewer');
   vw.hidden = !r.has_stl;
@@ -884,30 +905,30 @@ async function showRunViewer(r) {
   var canvas = $('#run-canvas');
   if (!state.viewer) {
     try { state.viewer = window.BoardcamViewer(canvas); }
-    catch (e) { setErr(errNode, '3-D просмотр недоступен: ' + e.message); return; }
+    catch (e) { setErr(errNode, t('viewer.unavailable', { msg: e.message })); return; }
   }
   var v = state.viewer;
   v.clear();
-  var layers = [['stl', 'Модель (STL)'], ['blank', 'Заготовка'], ['origin', 'Ноль X0Y0']];
-  if (r.has_heightmap) layers.splice(1, 0, ['machined', 'Обработанная поверхность']);
+  var layers = [['stl', t('viewer.layer.stl')], ['blank', t('viewer.layer.blank')], ['origin', t('viewer.layer.origin')]];
+  if (r.has_heightmap) layers.splice(1, 0, ['machined', t('viewer.layer.machined')]);
   layers.forEach(function (l) {
     var cb = h('input', { type: 'checkbox', checked: true, onchange: function () { v.setLayerVisible(l[0], cb.checked); } });
     v.setLayerVisible(l[0], true);
     layersBox.appendChild(h('label', { class: 'chk' }, [cb, l[1]]));
   });
-  var st = spinner('Загрузка модели…');
+  var st = spinner(t('viewer.loading'));
   layersBox.appendChild(st);
   var problems = [];
   try {
     var d = await api('GET', '/api/runs/' + enc(r.job) + '/' + enc(r.stamp));
     var blank = d && d.design && d.design.blank;
     if (blank && typeof blank.size_x === 'number') v.setBlank(blank.size_x, blank.size_y, blank.thick || (d.design && d.design.thick) || 0);
-  } catch (e) { problems.push('design.json: ' + e.message); }
+  } catch (e) { problems.push(t('viewer.fileError', { file: 'design.json', msg: e.message })); }
   try { v.loadStl(await fetchBuffer(r.url + 'model.stl')); }
-  catch (e) { problems.push('model.stl: ' + e.message); }
+  catch (e) { problems.push(t('viewer.fileError', { file: 'model.stl', msg: e.message })); }
   if (r.has_heightmap) {
     try { v.loadHeightmap(await fetchBuffer(r.url + 'machined.bin')); }
-    catch (e) { problems.push('machined.bin: ' + e.message); }
+    catch (e) { problems.push(t('viewer.fileError', { file: 'machined.bin', msg: e.message })); }
   }
   st.remove();
   setErr(errNode, problems.join('\n'));
@@ -922,9 +943,9 @@ function loadSurfaceTools() {
   if (!sel) return;
   clear(sel);
   var tools = (state.library && state.library.tools) || [];
-  tools.forEach(function (t) {
-    var isSurf = (t.roles || []).indexOf('surface') >= 0;
-    var opt = h('option', { value: t.id }, t.name + ' (D' + t.dia + ' мм' + (isSurf ? ' — торцовочная' : '') + ')');
+  tools.forEach(function (tool) {
+    var isSurf = (tool.roles || []).indexOf('surface') >= 0;
+    var opt = h('option', { value: tool.id }, t(isSurf ? 'surface.toolSurfacing' : 'surface.toolOption', { name: tool.name, dia: tool.dia }));
     if (isSurf) opt.selected = true;
     sel.appendChild(opt);
   });
@@ -938,7 +959,7 @@ function initSurface() {
     var status = $('#surf-status');
     var resCard = $('#surf-result-card');
     setErr(err, '');
-    status.textContent = 'Генерация траектории...';
+    status.textContent = t('surface.generating');
     btn.disabled = true;
     try {
       var payload = {
@@ -950,9 +971,9 @@ function initSurface() {
         tool: $('#surf-tool').value
       };
       var res = await api('POST', '/api/surface', payload);
-      status.textContent = 'Готово!';
+      status.textContent = t('common.done');
       resCard.hidden = false;
-      $('#surf-summary').textContent = 'Фреза: ' + res.tool + ' | Строк G-code: ' + res.lines + ' (' + kb(res.size_bytes) + ')';
+      $('#surf-summary').textContent = t('surface.toolLabel', { tool: res.tool }) + ' | ' + t('surface.linesResult', { lines: res.lines }) + ' (' + kb(res.size_bytes) + ')';
       var img = $('#surf-preview-img');
       if (img && res.preview_svg) {
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(res.preview_svg);
@@ -963,7 +984,7 @@ function initSurface() {
       $('#surf-preview').textContent = res.preview + '\n...';
       $('#surf-download').setAttribute('href', res.download_url);
     } catch (e) {
-      setErr(err, 'Ошибка генерации: ' + e.message);
+      setErr(err, t('surface.error', { msg: e.message }));
       status.textContent = '';
     } finally {
       btn.disabled = false;
@@ -987,14 +1008,14 @@ async function loadSketchModels() {
     sketchState.models = models || [];
     clear(sel);
     if (!sketchState.models.length) {
-      sel.appendChild(h('option', { value: '', text: 'Модели не найдены (проверьте Ollama)' }));
+      sel.appendChild(h('option', { value: '', text: t('sketch.noModels') }));
       return;
     }
     sketchState.models.forEach(function (m) {
       var isRemote = m.remote === true || m.provider === 'deepseek';
       var isVision = m.vision !== false;
-      var tag = isRemote ? ' [удалённо]' : ' [локально]';
-      if (!isVision) tag += ' · НЕ vision';
+      var tag = isRemote ? t('sketch.remoteSuffix') : t('sketch.localSuffix');
+      if (!isVision) tag += t('sketch.notVision');
       var opt = h('option', { value: m.id, text: m.name + tag });
       if (!isVision) opt.disabled = true;
       if (m.is_default) opt.selected = true;
@@ -1037,7 +1058,7 @@ function initSketch() {
 
   function handleImageFile(file) {
     if (!file || !file.type.match(/^image\//)) {
-      setErr(errLine, 'Пожалуйста, выберите файл изображения (JPG, PNG, WebP)');
+      setErr(errLine, t('sketch.chooseImage'));
       return;
     }
     setErr(errLine, '');
@@ -1138,12 +1159,12 @@ function initSketch() {
 
   submitBtn.addEventListener('click', async function () {
     if (!sketchState.imageDataUrl) {
-      setErr(errLine, 'Сначала выберите или вставьте фото эскиза');
+      setErr(errLine, t('sketch.noPhoto'));
       return;
     }
     var shapeName = nameInput.value.trim();
     if (!shapeName || !NAME_RE.test(shapeName)) {
-      setErr(errLine, 'Укажите корректное имя формы (латиница, цифры, _, -, .)');
+      setErr(errLine, t('sketch.badName'));
       return;
     }
     var modelSel = $('#sketch-model');
@@ -1154,7 +1175,7 @@ function initSketch() {
     setErr(errLine, '');
     submitBtn.disabled = true;
     clear(statusSpan);
-    statusSpan.appendChild(spinner('Распознавание эскиза в OpenSCAD...'));
+    statusSpan.appendChild(spinner(t('sketch.recognizing')));
 
     try {
       var res = await api('POST', '/api/sketch/process', {
@@ -1168,12 +1189,12 @@ function initSketch() {
       sketchState.currentMtime = res.mtime;
 
       resCard.hidden = false;
-      $('#sketch-result-title').textContent = 'OpenSCAD: shapes/' + res.name + '.scad';
+      $('#sketch-result-title').textContent = t('sketch.resultPath', { name: res.name });
       codeView.textContent = res.code;
       watcherBadge.style.display = 'inline-flex';
 
       clear(statusSpan);
-      statusSpan.textContent = 'Успешно создано!' + (res.openscad_opened ? ' (OpenSCAD запущен)' : '');
+      statusSpan.textContent = t('sketch.created') + (res.openscad_opened ? t('sketch.openedSuffix') : '');
 
       // Перечитываем формы, чтобы новая фигура сразу появилась везде
       await loadShapes();
@@ -1183,7 +1204,7 @@ function initSketch() {
       }
     } catch (e) {
       clear(statusSpan);
-      setErr(errLine, 'Ошибка обработки: ' + e.message);
+      setErr(errLine, t('sketch.processError', { msg: e.message }));
     } finally {
       submitBtn.disabled = false;
     }
@@ -1195,7 +1216,7 @@ function initSketch() {
       try {
         await api('POST', '/api/sketch/open', { name: sketchState.currentShape });
       } catch (e) {
-        setErr(errLine, 'Не удалось открыть OpenSCAD: ' + e.message);
+        setErr(errLine, t('sketch.openError', { msg: e.message }));
       }
     });
   }
@@ -1278,7 +1299,7 @@ function startShapeWatcher() {
             }
             var wb = $('#sketch-watcher-badge');
             if (wb) {
-              wb.textContent = 'Обновлено из OpenSCAD (' + new Date().toLocaleTimeString() + ')';
+              wb.textContent = t('sketch.updatedFrom', { time: new Date().toLocaleTimeString() });
             }
           } catch (_) {}
         }
@@ -1287,6 +1308,31 @@ function startShapeWatcher() {
       // сетевые паузы не крашат UI
     }
   }, 2000);
+}
+
+/* ---------- язык ---------- */
+function initLangSwitcher() {
+  var sel = $('#lang');
+  if (!sel) return;
+  var langs = BoardcamI18n.languages();
+  clear(sel);
+  langs.forEach(function (l) { sel.appendChild(h('option', { value: l.code, text: l.name })); });
+  sel.value = BoardcamI18n.getLang();
+  sel.addEventListener('change', function () { BoardcamI18n.setLang(sel.value); });
+}
+
+function reRenderTranslatables() {
+  BoardcamI18n.translateStatic(document.body);
+  renderJobList();
+  if (state.job) fillEditor();
+  renderLibrary();
+  renderRuns();
+  loadSurfaceTools();
+  loadSketchModels();
+  if (state.lastPlan && !$('#plan-panel').hidden) renderPlan(state.lastPlan);
+  if (state.lastGen && !$('#gen-panel').hidden) renderGenerate(state.lastGen.res, state.lastGen.seconds);
+  var sel = $('#lang');
+  if (sel) sel.value = BoardcamI18n.getLang();
 }
 
 /* ---------- старт ---------- */
@@ -1299,6 +1345,11 @@ async function init() {
   startShapeWatcher();
 }
 document.addEventListener('DOMContentLoaded', function () {
-  init().catch(function (e) { setErr($('#global-error'), 'Ошибка запуска: ' + e.message); });
+  BoardcamI18n.onLangChange(reRenderTranslatables);
+  BoardcamI18n.init().then(start).catch(start);
+  function start() {
+    initLangSwitcher();
+    init().catch(function (e) { setErr($('#global-error'), t('errors.startup', { msg: e.message })); });
+  }
 });
 })();
