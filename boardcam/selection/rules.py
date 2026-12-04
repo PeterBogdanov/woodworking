@@ -12,6 +12,7 @@ import math
 from ..cam.pocket import Pocket as CamPocket
 from ..cam.settings import CamSettings
 from ..design.model import Message
+from .. import i18n
 from . import messages as M
 
 
@@ -29,8 +30,9 @@ class OpSpec(object):
 
 
 class Plan(object):
-    def __init__(self, design, lib, material, cfg):
+    def __init__(self, design, lib, material, cfg, lang=None):
         self.design, self.lib, self.material, self.cfg = design, lib, material, cfg
+        self.lang = lang or i18n.DEFAULT_LANG
         self.refusals = []       # Message(error)
         self.notes = []          # Message(warn/info)
         self.tools = {}          # роль -> запись фрезы (масштабированная под материал)
@@ -45,10 +47,10 @@ class Plan(object):
         return not self.refusals
 
     def refuse(self, code, feature=None, **kw):
-        self.refusals.append(Message("error", code, M.text(code, **kw), feature))
+        self.refusals.append(Message("error", M.key(code), params=kw, feature=feature))
 
-    def note(self, code, text, feature=None, level="warn"):
-        self.notes.append(Message(level, code, text, feature))
+    def note(self, code, feature=None, level="warn", **kw):
+        self.notes.append(Message(level, code, params=kw, feature=feature))
 
     def to_dict(self):
         return {"ok": self.ok,
@@ -75,17 +77,17 @@ def cam_pockets_for(design):
     return out
 
 
-def plan(design, lib, material=None, overrides=None, options=None):
+def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     cfg = CamSettings(lib.machine)
     overrides = dict(overrides or {})
     options = dict(options or {})
     mat = lib.material(material) if material else lib.reference_material()
-    pl = Plan(design, lib, mat, cfg)
+    pl = Plan(design, lib, mat, cfg, lang=lang)
     if mat is None:
         pl.refuse("MATERIAL_UNKNOWN", mid=material, have=", ".join(m["id"] for m in lib.materials))
         return pl
     for m in design.errors():
-        pl.refusals.append(Message("error", m.code, M.text("SHAPE_ERROR", code=m.code, text=m.text), m.feature))
+        pl.refusals.append(Message("error", M.key("SHAPE_ERROR"), params={"code": m.code, "text": m.text}, feature=m.feature))
     if pl.refusals:
         return pl
     for m in design.messages:
@@ -110,7 +112,7 @@ def plan(design, lib, material=None, overrides=None, options=None):
     def pick(role, tool):
         pl.tools[role] = lib.scaled_tool(tool, mat)
         if pl.tools[role]["rpm"] < min(mat["rpm"], 10 ** 9):
-            pl.note("RPM", "%s: обороты снижены до паспортных %d об/мин" % (tool["id"], pl.tools[role]["rpm"]), level="info")
+            pl.note("selection.note.rpm", tool=tool["id"], rpm=pl.tools[role]["rpm"], level="info")
 
     pl.cam_pockets = cam_pockets_for(design)
     # стратегия растра: дуги вокруг центра только для круглых досок (стенки-дуги соосны кольцам);
@@ -131,7 +133,8 @@ def plan(design, lib, material=None, overrides=None, options=None):
     if design.pockets:
         if len(fillets) > 1:
             pl.refuse("FINISH_FILLET", fid=", ".join(p.id for p in design.pockets), r=fillets[0],
-                      nearest=" (в карманах разные радиусы дна: %s - пока поддерживается один)" % fillets)
+                      nearest=i18n.t("selection.nearest.mixed_fillets", pl.lang,
+                                     radii=", ".join(str(x) for x in fillets)))
         else:
             fr = fillets[0]
             if fr > 0:
@@ -140,26 +143,28 @@ def plan(design, lib, material=None, overrides=None, options=None):
                     ft = forced["finish"]
                     if ft["type"] != "bowl" or abs(float(ft.get("corner_r", 0)) - fr) > 0.1:
                         pl.refuse("FINISH_FILLET", fid=design.pockets[0].id, r=fr,
-                                  nearest=" (задание требует %s с R%.2f)" % (ft["id"], float(ft.get("corner_r", 0))))
+                                  nearest=i18n.t("selection.nearest.forced", pl.lang,
+                                                 tool=ft["id"], r=float(ft.get("corner_r", 0))))
                     else:
                         finish_tool = ft
-                        pl.reasons["finish"] = "задано в задании; радиус R%.2f совпадает с дном кармана" % fr
+                        pl.reasons["finish"] = i18n.t("selection.reason.finish_forced_match", pl.lang, r=fr)
                 elif cands:
                     finish_tool = max(cands, key=lambda t: t["dia"])
-                    pl.reasons["finish"] = "единственная чашечная фреза с R%.2f = радиусу дна кармана" % fr \
-                        if len(cands) == 1 else "самая большая чашечная фреза с R%.2f" % fr
+                    pl.reasons["finish"] = i18n.t("selection.reason.finish_single_bowl", pl.lang, r=fr) \
+                        if len(cands) == 1 else i18n.t("selection.reason.finish_biggest_bowl", pl.lang, r=fr)
                 else:
                     near = M.nearest(lib.tools_for("finish"), "corner_r", fr)
                     pl.refuse("FINISH_FILLET", fid=", ".join(p.id for p in design.pockets), r=fr,
-                              nearest=(" (ближайшая: %s)" % M.tool_short(near)) if near else "")
+                              nearest=(i18n.t("selection.nearest.closest", pl.lang,
+                                              tool=M.tool_short(near)) if near else ""))
             else:
                 cands = lib.tools_for("finish", "flat")
                 if "finish" in forced:
                     finish_tool = forced["finish"]
-                    pl.reasons["finish"] = "задано в задании"
+                    pl.reasons["finish"] = i18n.t("selection.reason.finish_forced", pl.lang)
                 elif cands:
                     finish_tool = max(cands, key=lambda t: t["dia"])
-                    pl.reasons["finish"] = "самая большая прямая фреза с ролью finish"
+                    pl.reasons["finish"] = i18n.t("selection.reason.finish_flat", pl.lang)
                 else:
                     pl.refuse("FINISH_FLAT", fid=", ".join(p.id for p in design.pockets))
     if finish_tool is not None:
@@ -175,9 +180,9 @@ def plan(design, lib, material=None, overrides=None, options=None):
             if not ras and not runs:
                 pl.refuse("FINISH_FITS", fid=pk.fid, tool=finish_tool["id"], dia=finish_tool["dia"])
             elif nbad:
-                pl.note("FINISH_LEFTOVER", "карман %s: фрезе %s недоступно %d точек обхода стенок (узко) - "
-                        "там останется черновой припуск %.1f мм, снять вручную"
-                        % (pk.fid, finish_tool["id"], nbad, cfg.wall_allow), pk.fid, level="info")
+                pl.note("selection.note.finish_leftover",
+                        fid=pk.fid, tool=finish_tool["id"], n=nbad, allow=cfg.wall_allow,
+                        feature=pk.fid, level="info")
 
     # --- карманы: черновая --------------------------------------------------------
     rough_tool = None
@@ -197,8 +202,8 @@ def plan(design, lib, material=None, overrides=None, options=None):
                         break
                 if fits:
                     rough_tool = t
-                    pl.reasons["rough"] = ("задано в задании" if "rough" in forced else
-                                           "самая большая прямая фреза с ролью rough, входящая во все карманы")
+                    pl.reasons["rough"] = (i18n.t("selection.reason.rough_forced", pl.lang) if "rough" in forced else
+                                           i18n.t("selection.reason.rough_biggest", pl.lang))
                     break
             if rough_tool is None:
                 pl.refuse("ROUGH_FITS", fid=bad, smallest=M.tool_short(min(cands, key=lambda t: t["dia"])))
@@ -211,8 +216,7 @@ def plan(design, lib, material=None, overrides=None, options=None):
             F = fillet_offset(cfg.floor_allow, dp.floor_fillet_r)
             ras = pk.plan_raster(rough_tool["dia"] / 2.0, cfg.wall_allow, rough_tool["stepover"], F_extra=F)
             if not ras:
-                pl.note("ROUGH_FLOOR", "карман %s: у дна (отступ %.1f мм за зону скругления) черновой фрезе места нет - "
-                        "дно снимет чистовая на всю глубину" % (pk.fid, ras.Rt), pk.fid)
+                pl.note("selection.note.rough_floor", fid=pk.fid, rt=ras.Rt, feature=pk.fid)
 
     # --- стенки ---------------------------------------------------------------------
     wall = design.derived.get("wall_min")
@@ -228,19 +232,17 @@ def plan(design, lib, material=None, overrides=None, options=None):
     elif blank.thick > thick + 1e-9:
         d = blank.thick - thick
         if flatten_opt == "off":
-            pl.note("BLANK_THICKER", "заготовка толще изделия на %.2f мм, торцовка выключена: строгайте рейсмусом "
-                    "до %.1f мм; контур сейчас режется на всю толщину заготовки" % (d, thick))
+            pl.note("selection.note.blank_thicker_off", d=d, thick=thick)
         elif surf is None:
             if flatten_opt == "on":
                 pl.refuse("FLATTEN_NONE", d=d)
             else:
-                pl.note("BLANK_THICKER", "заготовка толще изделия на %.2f мм, торцовочной фрезы в библиотеке нет: "
-                        "строгайте до %.1f мм; контур режется на всю толщину заготовки" % (d, thick))
+                pl.note("selection.note.blank_thicker_no_tool", d=d, thick=thick)
         else:
             flatten = True
             pl.flatten_total = d
             pick("surface", surf)
-            pl.reasons["surface"] = "торцовка снимет %.2f мм; Z0 для остальных файлов ставить ПО НОВОЙ плоскости" % d
+            pl.reasons["surface"] = i18n.t("selection.reason.surface", pl.lang, d=d)
 
     # --- контур ---------------------------------------------------------------------
     prof_cands = lib.tools_for("profile", "flat")
@@ -249,7 +251,8 @@ def plan(design, lib, material=None, overrides=None, options=None):
         pl.refuse("PROFILE_NONE")
     else:
         pick("profile", prof)
-        pl.reasons["profile"] = "задано в задании" if "profile" in forced else "прямая фреза с ролью profile с самой длинной режущей частью"
+        pl.reasons["profile"] = i18n.t("selection.reason.profile_forced", pl.lang) if "profile" in forced \
+            else i18n.t("selection.reason.profile_longest", pl.lang)
         loc = float(prof["loc"])
         need = (thick if flatten else max(thick, blank.thick)) + cfg.profile_extra
         mode = options.get("profile_mode", "auto")
@@ -262,8 +265,7 @@ def plan(design, lib, material=None, overrides=None, options=None):
             d_top = min(loc - 1.2, need - 4.0)
             d_bot = need - d_top + 2.5                      # перекрытие по стыку
             pl.profile.update({"d_top": d_top, "d_bot": d_bot, "tab_z_bot": thick - d_top - cfg.tab_h})
-            pl.note("PROFILE_FLIP", "режущая часть контурной фрезы %.1f мм < реза %.1f мм -> контур в ДВЕ "
-                    "установки (03a сверху, переворот вокруг оси X, 03b снизу)" % (loc, need))
+            pl.note("selection.note.profile_flip", loc=loc, need=need)
             if d_bot > loc - 1.2:
                 pl.refuse("PROFILE_LOC", d_bot=d_bot, loc=loc, tool=prof["id"])
         # заготовка: контур снаружи детали, фрезе нужен запас 2*r с каждой стороны
@@ -285,11 +287,12 @@ def plan(design, lib, material=None, overrides=None, options=None):
         if not cands:
             near = M.nearest(lib.tools_for("groove"), "corner_r", rr)
             pl.refuse("GROOVE_TOOL", fid=design.grooves[0].id, r=rr,
-                      nearest=(" (ближайшая: %s)" % M.tool_short(near)) if near else "")
+                      nearest=(i18n.t("selection.nearest.closest", pl.lang,
+                                      tool=M.tool_short(near)) if near else ""))
         else:
             groove_tool = cands[0]
             pick("groove", groove_tool)
-            pl.reasons["groove"] = "шаровая фреза с R%.2f = радиусу жёлоба" % rr
+            pl.reasons["groove"] = i18n.t("selection.reason.groove", pl.lang, r=rr)
             for gv in design.grooves:
                 if gv.depth > float(groove_tool["loc"]):
                     pl.refuse("GROOVE_DEPTH", fid=gv.id, depth=gv.depth, tool=groove_tool["id"], loc=float(groove_tool["loc"]))
@@ -300,24 +303,24 @@ def plan(design, lib, material=None, overrides=None, options=None):
     # --- список операций -------------------------------------------------------------
     if flatten:
         pl.ops.append(OpSpec("flatten", "00_flatten_top.nc", "surface",
-                             "00 ТОРЦОВКА ВЕРХА - снять излишек заготовки %.2f мм" % pl.flatten_total))
+                             i18n.t("selection.op_title.flatten", pl.lang, mm=pl.flatten_total)))
     if design.pockets:
         pl.ops.append(OpSpec("rough", "01_rough_%s.nc" % rough_tool["id"], "rough",
-                             "01 ROUGH POCKETS - %d compartments (%s)" % (len(pl.cam_pockets), rough_tool["name"])))
+                             i18n.t("selection.op_title.rough", pl.lang, n=len(pl.cam_pockets), name=rough_tool["name"])))
         pl.ops.append(OpSpec("finish", "02_finish_%s.nc" % finish_tool["id"], "finish",
-                             "02 FINISH POCKETS - walls + floor (%s)" % finish_tool["name"]))
+                             i18n.t("selection.op_title.finish", pl.lang, name=finish_tool["name"])))
     if pl.profile["mode"] == "full":
         pl.ops.append(OpSpec("profile", "03_profile_full.nc", "profile",
-                             "03 PROFILE - контур насквозь за одну установку + табы",
+                             i18n.t("selection.op_title.profile_full", pl.lang),
                              depth=pl.profile["need"], tab_z=pl.profile["tab_z"], side="top"))
     else:
         pl.ops.append(OpSpec("profile", "03a_profile_top.nc", "profile",
-                             "03a PROFILE - ВЕРХНЯЯ сторона, рез %.1f мм (насквозь НЕ идёт)" % pl.profile["d_top"],
+                             i18n.t("selection.op_title.profile_top", pl.lang, depth=pl.profile["d_top"]),
                              depth=pl.profile["d_top"], tab_z=None, side="top"))
         pl.ops.append(OpSpec("profile", "03b_profile_bottom_FLIP.nc", "profile",
-                             "03b PROFILE - ПОСЛЕ ПЕРЕВОРОТА, рез %.1f мм + табы" % pl.profile["d_bot"],
+                             i18n.t("selection.op_title.profile_bottom", pl.lang, depth=pl.profile["d_bot"]),
                              depth=pl.profile["d_bot"], tab_z=pl.profile["tab_z_bot"], side="bottom"))
     if groove_tool is not None:
         pl.ops.append(OpSpec("groove", "05_groove_%s.nc" % groove_tool["id"], "groove",
-                             "05 GROOVE - жёлоб на бортике (%s)" % groove_tool["name"]))
+                             i18n.t("selection.op_title.groove", pl.lang, name=groove_tool["name"])))
     return pl

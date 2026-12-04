@@ -18,6 +18,7 @@ import sys
 import time
 
 from . import VERSION
+from . import i18n
 from .jobs import run as runmod
 
 
@@ -30,38 +31,41 @@ def _lib(root):
     return store.load(os.path.join(root, "data"))
 
 
-def cmd_doctor(args):
+def cmd_doctor(args, lang=None):
     from .scad import runner
     root = _root(args)
-    print("boardcam v%s, Python %s" % (VERSION, sys.version.split()[0]))
-    print("корень проекта: %s" % root)
+    print(i18n.t("cli.banner", lang, version=VERSION, python=sys.version.split()[0]))
+    print(i18n.t("cli.project_root", lang, root=root))
     p = runner.find_openscad()
     if not p:
-        print("OpenSCAD: НЕ НАЙДЕН. " + runner.MISSING_TEXT)
+        print(i18n.t("cli.openscad_missing", lang, hint=runner.MISSING_TEXT))
         rc = 1
     else:
         osc = runner.OpenScad(p)
-        print("OpenSCAD: %s (версия %s, Manifold: %s)" % (p, osc.version, "да" if osc.manifold else "нет - будет медленно"))
+        manifold = i18n.t("cli.manifold_yes", lang) if osc.manifold else i18n.t("cli.manifold_no", lang)
+        print(i18n.t("cli.openscad_found", lang, path=p, version=osc.version, manifold=manifold))
         rc = 0
     try:
         lib = _lib(root)
-        print("библиотека: %d фрез, %d материалов, станок %s" % (len(lib.tools), len(lib.materials), lib.machine.get("name")))
+        print(i18n.t("cli.library_summary", lang,
+                     tools=len(lib.tools), materials=len(lib.materials), machine=lib.machine.get("name")))
     except Exception as e:
-        print("библиотека: ОШИБКА %s" % e)
+        print(i18n.t("cli.library_error", lang, error=e))
         rc = 1
     shapes = [f[:-5] for f in sorted(os.listdir(os.path.join(root, "shapes"))) if f.endswith(".scad")]
-    print("фигуры: %s" % (", ".join(shapes) or "нет"))
+    print(i18n.t("cli.shapes", lang, shapes=", ".join(shapes) or i18n.t("common.none", lang)))
     for s in shapes:
         sets = runner.read_presets(os.path.join(root, "shapes", s + ".json"))
-        print("  %s: наборы %s" % (s, ", ".join(sorted(sets)) or "нет"))
+        print(i18n.t("cli.presets", lang, shape=s,
+                     sets=", ".join(sorted(sets)) or i18n.t("common.none", lang)))
     return rc
 
 
-def _overrides(pairs):
+def _overrides(pairs, lang=None):
     out = {}
     for kv in pairs or []:
         if "=" not in kv:
-            raise SystemExit("--set ожидает имя=значение, получено %r" % kv)
+            raise SystemExit(i18n.t("cli.set_expects", lang, kv=kv))
         k, v = kv.split("=", 1)
         try:
             v = json.loads(v)
@@ -71,31 +75,36 @@ def _overrides(pairs):
     return out
 
 
-def cmd_build(args):
+def cmd_build(args, lang=None):
     root = _root(args)
     t0 = time.time()
     if args.stl:
         from .design.from_mesh import from_mesh
         design = from_mesh(args.stl, pitch=args.pitch, library=_lib(root))
         res = None
-        print("дизайн из STL %s: %.2f с" % (args.stl, time.time() - t0))
+        print(i18n.t("cli.build_stl", lang, stl=args.stl, seconds=time.time() - t0))
     else:
-        design, res = runmod.build_design(root, args.shape, args.preset, _overrides(args.set), want_stl=not args.no_stl)
-        print("фигура %s / %s: %.2f с%s" % (design.shape, args.preset or "-", time.time() - t0, " (кэш)" if res.cached else ""))
-    print("  заготовка %.0fx%.0fx%.1f, толщина %.1f, контур %s" % (
-        design.blank.size_x, design.blank.size_y, design.blank.thick, design.thick,
-        "D%.1f" % design.outline.dia if design.outline.kind == "circle" else "многоугольник"))
+        design, res = runmod.build_design(root, args.shape, args.preset, _overrides(args.set, lang),
+                                          want_stl=not args.no_stl)
+        suffix = i18n.t("cli.cache_suffix", lang) if res.cached else ""
+        print(i18n.t("cli.build_shape", lang, shape=design.shape, preset=args.preset or "-",
+                     seconds=time.time() - t0, suffix=suffix))
+    outline = (i18n.t("cli.outline_circle", lang, dia=design.outline.dia)
+               if design.outline.kind == "circle" else i18n.t("cli.outline_polygon", lang))
+    print(i18n.t("cli.blank_row", lang, size_x=design.blank.size_x, size_y=design.blank.size_y,
+                 blank_thick=design.blank.thick, thick=design.thick, outline=outline))
     for p in design.pockets:
-        print("  карман %s: %d област., площадь %.1f см2, глубина %.1f, R дна %.2f" % (
-            p.id, len(p.regions), p.area / 100.0, p.depth, p.floor_fillet_r))
+        print(i18n.t("cli.pocket_row", lang, count=len(p.regions), id=p.id, regions=len(p.regions),
+                     area=p.area / 100.0, depth=p.depth, r=p.floor_fillet_r))
     for g in design.grooves:
-        print("  жёлоб %s: глубина %.1f, R %.2f" % (g.id, g.depth, g.tool_corner_r))
+        print(i18n.t("cli.groove_row", lang, id=g.id, depth=g.depth, r=g.tool_corner_r))
     for k, v in design.derived.items():
         print("  %s = %s" % (k, v))
     for m in design.messages:
-        print("  [%s] %s: %s" % (m.level, m.code, m.text))
+        print("  [%s] %s: %s" % (m.level, m.code, m.resolved(lang)))
     if res is not None and res.stl_path:
-        print("  STL: %s (%d байт)" % (res.stl_path, os.path.getsize(res.stl_path)))
+        size = os.path.getsize(res.stl_path)
+        print(i18n.t("cli.stl_row", lang, count=size, path=res.stl_path, bytes=size))
     if args.json:
         from .design import io
         io.dump(design, args.json)
@@ -103,49 +112,50 @@ def cmd_build(args):
     return 1 if design.errors() else 0
 
 
-def _print_plan(plan):
+def _print_plan(plan, lang=None):
     if plan.ok:
-        print("план: ОК")
+        print(i18n.t("cli.plan_ok", lang))
         for role, t in plan.tools.items():
             print("  %-8s %s  - %s" % (role, t["id"], plan.reasons.get(role, "")))
         for op in plan.ops:
-            print("  файл %s" % op.filename)
+            print(i18n.t("cli.plan_file", lang, filename=op.filename))
     else:
-        print("план: ОТКАЗ")
+        print(i18n.t("cli.plan_refused", lang))
         for m in plan.refusals:
-            print("  - [%s] %s" % (m.code, m.text))
+            print("  - [%s] %s" % (m.code, m.resolved(lang)))
     for m in plan.notes:
-        print("  * %s" % m.text)
+        print("  * %s" % m.resolved(lang))
 
 
-def cmd_plan(args):
+def cmd_plan(args, lang=None):
     from .jobs.jobfile import load_job
     from .selection import rules
     root = _root(args)
     lib = _lib(root)
     job = load_job(args.job)
     design, _stl = runmod.design_for_job(job, root, lib, want_stl=False)
-    plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"))
-    _print_plan(plan)
+    plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"), lang=lang)
+    _print_plan(plan, lang)
     return 0 if plan.ok else 2
 
 
-def cmd_generate(args):
+def cmd_generate(args, lang=None):
     from .jobs.jobfile import load_job
     root = _root(args)
     lib = _lib(root)
     job = load_job(args.job)
     t0 = time.time()
-    design, plan, res = runmod.run_job(job, root, lib, out_root=args.out, heightmap=not args.no_heightmap)
+    design, plan, res = runmod.run_job(job, root, lib, out_root=args.out, heightmap=not args.no_heightmap,
+                                       lang=lang)
     if res is None:
-        _print_plan(plan)
+        _print_plan(plan, lang)
         return 2
     print(res.report)
-    print("каталог прогона: %s   (%.1f с)" % (res.dir, time.time() - t0))
+    print(i18n.t("cli.run_dir", lang, dir=res.dir, seconds=time.time() - t0))
     return 0 if res.ok else 1
 
 
-def cmd_library(args):
+def cmd_library(args, lang=None):
     from .library import store
     root = _root(args)
     lib = _lib(root)
@@ -153,12 +163,13 @@ def cmd_library(args):
         what = args.what or "all"
         if what in ("tools", "all"):
             for t in lib.tools:
-                print("фреза   %-24s %-6s D%-6.2f R%-5.2f loc %-5.1f roles %s" % (
-                    t["id"], t["type"], t["dia"], t.get("corner_r", 0), t["loc"], ",".join(t["roles"])))
+                print(i18n.t("cli.tool_row", lang, id=t["id"], type=t["type"], dia=t["dia"],
+                             corner_r=t.get("corner_r", 0), loc=t["loc"], roles=",".join(t["roles"])))
         if what in ("materials", "all"):
             for m in lib.materials:
-                print("материал %-23s %-28s x%.2f  S%d dial %s%s" % (
-                    m["id"], m["title"], m["feed_scale"], m["rpm"], m["dial"], "  (эталон)" if m.get("reference") else ""))
+                print(i18n.t("cli.material_row", lang, id=m["id"], title=m["title"],
+                             feed_scale=m["feed_scale"], rpm=m["rpm"], dial=m["dial"],
+                             reference=i18n.t("cli.material_reference", lang) if m.get("reference") else ""))
         if what in ("machine", "all"):
             print(json.dumps(lib.machine, ensure_ascii=False, indent=1))
         return 0
@@ -170,20 +181,22 @@ def cmd_library(args):
     else:
         raise SystemExit("library: list | add <kind> <json> | remove <kind> <id>")
     if errors:
-        print("\n".join(errors))
+        for e in errors:
+            print(i18n.t(e["code"], lang, **e.get("params", {})))
         return 1
     store.save(lib)
-    print("библиотека сохранена")
+    print(i18n.t("cli.library_saved", lang))
     return 0
 
 
-def cmd_sweep(args):
+def cmd_sweep(args, lang=None):
     from .sweep import sweep
     root = _root(args)
-    return sweep(root, args.shape, _lib(root), samples=args.samples, material=args.material, budget=args.budget)
+    return sweep(root, args.shape, _lib(root), samples=args.samples, material=args.material,
+                 budget=args.budget, lang=lang)
 
 
-def cmd_serve(args):
+def cmd_serve(args, lang=None):
     from .server import serve
     port = getattr(args, "opt_port", None) or getattr(args, "port", None) or 8000
     return serve(_root(args), port)
@@ -227,8 +240,9 @@ def main(argv=None):
         return 0
     if args.cmd == "library" and args.action == "list":
         args.what = args.kind
+    lang = i18n.resolve_lang(env_lang=os.environ.get("LANG"))
     return {"doctor": cmd_doctor, "build": cmd_build, "plan": cmd_plan, "generate": cmd_generate,
-            "library": cmd_library, "sweep": cmd_sweep, "serve": cmd_serve}[args.cmd](args)
+            "library": cmd_library, "sweep": cmd_sweep, "serve": cmd_serve}[args.cmd](args, lang)
 
 
 if __name__ == "__main__":

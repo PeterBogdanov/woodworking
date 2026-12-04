@@ -20,20 +20,53 @@ class DesignError(ValueError):
 
 
 class Message(object):
-    __slots__ = ("level", "code", "text", "feature")
+    """Сообщение для пользователя.
 
-    def __init__(self, level, code, text, feature=None):
-        self.level, self.code, self.text, self.feature = level, code, text, feature
+    Два вида:
+      - локализуемое: code = i18n-ключ ("selection.finish_fillet"), params = {...};
+        текст резолвится из locales/<lang>.json по языку (resolved(lang)).
+      - литеральное: code/text пришли от фигуры (SCAD echo) и не переводятся.
+    """
+
+    __slots__ = ("level", "code", "_text", "params", "feature")
+
+    def __init__(self, level, code, text=None, feature=None, params=None):
+        self.level, self.code = level, code
+        self._text = text
+        self.params = dict(params) if params else None
+        self.feature = feature
+
+    @property
+    def text(self):
+        """Разрешённый текст (по умолчанию en); для языка — resolved(lang)."""
+        if self.params is not None:
+            from .. import i18n
+            return i18n.t(self.code, i18n.DEFAULT_LANG, **self.params)
+        return self._text
+
+    def resolved(self, lang=None):
+        if self.params is not None:
+            from .. import i18n
+            return i18n.t(self.code, lang, **self.params)
+        return self._text
 
     def to_dict(self):
-        return {"level": self.level, "code": self.code, "text": self.text, "feature": self.feature}
+        d = {"level": self.level, "code": self.code}
+        if self.params is not None:
+            d["params"] = self.params
+        else:
+            d["text"] = self._text
+        if self.feature is not None:
+            d["feature"] = self.feature
+        return d
 
     @classmethod
     def from_dict(cls, d):
-        return cls(d["level"], d["code"], d["text"], d.get("feature"))
+        return cls(d["level"], d["code"], text=d.get("text"), params=d.get("params"), feature=d.get("feature"))
 
     def __repr__(self):
-        return "Message(%s %s: %s)" % (self.level, self.code, self.text)
+        return "Message(%s %s: %s)" % (self.level, self.code,
+                                       self._text if self.params is None else self.params)
 
 
 class Blank(object):
@@ -268,9 +301,8 @@ def from_echo(echo, regions_by_ref, source=None):
             regs = region_of(f[2], "pocket %s" % fid)
             regs = [r for r in regs if r.area > 1.0]
             if not regs and not has_errors:
-                messages.append(Message("error", "FEATURE_EMPTY",
-                                        "карман %s после скруглений не имеет площади: стенки сходятся "
-                                        "или скругление больше самого кармана" % fid, str(fid)))
+                messages.append(Message("error", "design.msg.feature_empty",
+                                        params={"fid": fid}, feature=str(fid)))
             pockets.append(Pocket(fid, regs, f[3], f[4], ref=f[2]))
         elif kind == "hole":
             if len(f) < 5:

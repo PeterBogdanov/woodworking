@@ -12,6 +12,7 @@ OpenSCAD выводит один или несколько ``<path d="M x,y L x,
 import math
 import re
 
+from .. import i18n
 from ..geometry.region import Region
 
 _TOK = re.compile(r"([MmLlHhVvZzAaCcQqSsTt])|(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)")
@@ -46,7 +47,7 @@ def point_in_ring(p, ring):
     return inside
 
 
-def parse_rings(text, flip_y=True, min_pts=3):
+def parse_rings(text, flip_y=True, min_pts=3, lang=None):
     """Все замкнутые кольца из всех <path> файла, в координатах модели."""
     rings = []
     for d in _PATH_D.findall(text):
@@ -75,7 +76,7 @@ def parse_rings(text, flip_y=True, min_pts=3):
                     cmd = None
                     continue
                 if c in "AaCcQqSsTt":
-                    raise SvgError("в SVG команда %r: кривые не поддерживаются" % c)
+                    raise SvgError(i18n.t("errors.scad.svg.curves", lang, cmd=c))
                 cmd = c
                 nums = []
                 continue
@@ -142,6 +143,6 @@ def group_regions(rings):
     return sorted(regions.values(), key=lambda r: -r.area)
 
 
-def load_regions(path):
+def load_regions(path, lang=None):
     with open(path, encoding="utf-8") as f:
-        return group_regions(parse_rings(f.read()))
+        return group_regions(parse_rings(f.read(), lang=lang))

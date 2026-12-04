@@ -22,6 +22,8 @@ import shapely
 from shapely.geometry import Polygon
 import shapely.validation
 
+from . import i18n
+
 
 # =============================================================================
 # 1. Pydantic-схема ответа LLM и структуры данных
@@ -142,14 +144,14 @@ def rotate_image(img: np.ndarray, deg: int) -> np.ndarray:
         return cv2.warpAffine(img, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
-def load_image(image_path: str, rotate_deg: int = 0) -> np.ndarray:
+def load_image(image_path: str, rotate_deg: int = 0, lang: str = None) -> np.ndarray:
     """Загрузка изображения, учёт EXIF и поворот по rotate_deg."""
     if not os.path.isfile(image_path):
-        raise FileNotFoundError(f"Файл изображения не найден: {image_path}")
+        raise FileNotFoundError(i18n.t("errors.trace.image_not_found", lang, path=image_path))
 
     img = cv2.imread(image_path)
     if img is None:
-        raise ValueError(f"Не удалось прочитать изображение через OpenCV: {image_path}")
+        raise ValueError(i18n.t("errors.trace.image_read", lang, path=image_path))
 
     # В OpenCV 4+ IMREAD_COLOR обычно уже применяет EXIF orientation.
     # Дополнительно поворачиваем по spec.rotate_deg:
@@ -236,7 +238,7 @@ def filter_junk_and_lines(ink: np.ndarray, norm: np.ndarray, debug: bool = False
     return filtered
 
 
-def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False) -> Tuple[np.ndarray, np.ndarray, List[str]]:
+def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False, lang: str = None) -> Tuple[np.ndarray, np.ndarray, List[str]]:
     """Замыкание контура, flood-fill снаружи и выделение наружного контура доски."""
     h, w = filtered_ink.shape[:2]
     warnings = []
@@ -255,7 +257,7 @@ def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False) -> Tuple[n
     # Поиск контуров
     contours, _ = cv2.findContours(enclosed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not contours:
-        raise ValueError("Не найден ни один замкнутый контур на изображении.")
+        raise ValueError(i18n.t("errors.trace.no_contour", lang))
 
     valid = []
     for c in contours:
@@ -278,8 +280,8 @@ def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False) -> Tuple[n
             if cv2.contourArea(c) > 2000:
                 bx, by, bw, bh = cv2.boundingRect(c)
                 if bx <= 2 or by <= 2 or bx + bw >= w - 2 or by + bh >= h - 2:
-                    raise ValueError("Контур доски касается границы изображения (недопустимо).")
-        raise ValueError("Не найден подходящий замкнутый контур доски (все контуры отфильтрованы).")
+                    raise ValueError(i18n.t("errors.trace.contour_touches_border", lang))
+        raise ValueError(i18n.t("errors.trace.no_valid_contour", lang))
 
     # Берём наибольший
     outline = max(valid, key=cv2.contourArea)
@@ -292,7 +294,7 @@ def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False) -> Tuple[n
 
 
 def find_pocket(clean_ink: np.ndarray, outline_contour: np.ndarray, outline_mask: np.ndarray,
-                debug: bool = False) -> Tuple[Optional[np.ndarray], List[str]]:
+                debug: bool = False, lang: str = None) -> Tuple[Optional[np.ndarray], List[str]]:
     """Выделение кармана по локальной плотности штриховки внутри контура доски."""
     h, w = clean_ink.shape[:2]
     warnings = []
@@ -347,10 +349,10 @@ def find_pocket(clean_ink: np.ndarray, outline_contour: np.ndarray, outline_mask
     valid_fb = [c for c in fb_conts if 0.03 * outline_area < cv2.contourArea(c) < 0.85 * outline_area]
     if valid_fb:
         pocket = max(valid_fb, key=cv2.contourArea)
-        warnings.append("Карман выделен через резервный поиск замкнутой внутренней петли.")
+        warnings.append(i18n.t("trace.warn.pocket_fallback", lang))
         return pocket, warnings
 
-    warnings.append("Карман не обнаружен на эскизе.")
+    warnings.append(i18n.t("trace.warn.pocket_not_found", lang))
     return None, warnings
 
 
@@ -436,12 +438,12 @@ def clean_and_simplify_contour(pts_mm: np.ndarray, rdp_tolerance: float = 0.3,
 
 
 def transform_contours(outline_c: np.ndarray, pocket_c: Optional[np.ndarray],
-                       spec: SketchSpec) -> Tuple[List[List[float]], List[List[float]], float, float, List[str]]:
+                       spec: SketchSpec, lang: str = None) -> Tuple[List[List[float]], List[List[float]], float, float, List[str]]:
     """Масштабирование к spec.size_mm, отражение Y и центрирование (0,0) по контракту leaf.scad."""
     warnings = []
     bx, by, bw, bh = cv2.boundingRect(outline_c)
     if bw <= 0 or bh <= 0:
-        raise ValueError("Некорректный размер ограничивающего прямоугольника контура.")
+        raise ValueError(i18n.t("errors.trace.bad_bbox", lang))
 
     target_w, target_h = float(spec.size_mm[0]), float(spec.size_mm[1])
     scale_x = target_w / float(bw)
@@ -450,8 +452,7 @@ def transform_contours(outline_c: np.ndarray, pocket_c: Optional[np.ndarray],
     diff = abs(scale_x - scale_y) / max(scale_x, scale_y)
     if diff > 0.03:
         warnings.append(
-            f"Соотношение сторон контура отличается от заявленного {target_w:.1f}x{target_h:.1f} на {diff * 100:.1f}%. "
-            f"Используется равномерный масштаб по большей стороне."
+            i18n.t("trace.warn.aspect_ratio", lang, target_w=target_w, target_h=target_h, diff=diff * 100.0)
         )
 
     # Равномерный масштаб по большей стороне
@@ -491,7 +492,7 @@ def transform_contours(outline_c: np.ndarray, pocket_c: Optional[np.ndarray],
 
 
 def validate_contours(outline_pts: List[List[float]], pocket_pts: List[List[float]],
-                      spec: SketchSpec, blank_x: float, blank_y: float) -> Tuple[Dict[str, Any], List[str], List[str]]:
+                      spec: SketchSpec, blank_x: float, blank_y: float, lang: str = None) -> Tuple[Dict[str, Any], List[str], List[str]]:
     """Валидация геометрии: зазор кармана до края, вписывание в заготовку, площадь."""
     warnings = []
     errors = []
@@ -512,8 +513,7 @@ def validate_contours(outline_pts: List[List[float]], pocket_pts: List[List[floa
     # Проверка заготовки
     if actual_w + 20.0 > blank_x or actual_h + 20.0 > blank_y:
         errors.append(
-            f"Контур ({actual_w:.1f} x {actual_h:.1f} мм) не помещается в заготовку "
-            f"{blank_x:.1f} x {blank_y:.1f} мм с полями 10 мм."
+            i18n.t("errors.trace.blank_fit", lang, w=actual_w, h=actual_h, blank_x=blank_x, blank_y=blank_y)
         )
 
     if pocket_pts:
@@ -526,7 +526,7 @@ def validate_contours(outline_pts: List[List[float]], pocket_pts: List[List[floa
 
         # Проверка, что карман внутри контура
         if not outline_poly.contains(pocket_poly):
-            warnings.append("Часть кармана выходит за пределы наружного контура!")
+            warnings.append(i18n.t("trace.warn.pocket_outside", lang))
 
         # Измерение минимального расстояния до наружного контура
         measured_wall = outline_poly.exterior.distance(pocket_poly)
@@ -534,8 +534,7 @@ def validate_contours(outline_pts: List[List[float]], pocket_pts: List[List[floa
 
         if measured_wall < spec.min_wall_mm:
             warnings.append(
-                f"Минимальная стенка до края {measured_wall:.2f} мм меньше заданной "
-                f"min_wall_mm ({spec.min_wall_mm:.2f} мм)."
+                i18n.t("trace.warn.wall_thin", lang, wall=measured_wall, min=spec.min_wall_mm)
             )
     else:
         metrics["pocket_area_cm2"] = 0.0
@@ -814,7 +813,7 @@ def _read_image_b64(image_path: str) -> Tuple[str, str]:
     return mime, b64
 
 
-def _spec_from_content(content: str) -> SketchSpec:
+def _spec_from_content(content: str, lang: str = None) -> SketchSpec:
     """Парсит сырой ответ LLM (JSON) в SketchSpec; бросает исключение при ошибке."""
     content = re.sub(r"^```[a-zA-Z]*\s*", "", content.strip())
     content = re.sub(r"\s*```$", "", content)
@@ -831,9 +830,9 @@ def _spec_from_content(content: str) -> SketchSpec:
 
     assumptions = list(parsed.assumptions)
     if not parsed.thickness_mm:
-        assumptions.append("Толщина не указана на эскизе; принято значение по умолчанию 22 мм.")
+        assumptions.append(i18n.t("trace.assume.thickness", lang))
     if not parsed.pocket_depth_mm:
-        assumptions.append("Глубина кармана не указана на эскизе; принято значение по умолчанию 12 мм.")
+        assumptions.append(i18n.t("trace.assume.pocket_depth", lang))
 
     return SketchSpec(
         rotate_deg=parsed.rotate_deg,
@@ -848,11 +847,11 @@ def _spec_from_content(content: str) -> SketchSpec:
     )
 
 
-def call_deepseek_for_spec(image_path: str, api_key: Optional[str] = None) -> SketchSpec:
+def call_deepseek_for_spec(image_path: str, api_key: Optional[str] = None, lang: str = None) -> SketchSpec:
     """DeepSeek-flash читает размеры и текстовые метки эскиза."""
     key = api_key or os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("MOONSHOT_API_KEY")
     if not key:
-        return SketchSpec(assumptions=["DEEPSEEK_API_KEY не задан; использованы размеры по умолчанию."])
+        return SketchSpec(assumptions=[i18n.t("trace.assume.no_api_key", lang)])
 
     from openai import OpenAI
 
@@ -881,7 +880,7 @@ def call_deepseek_for_spec(image_path: str, api_key: Optional[str] = None) -> Sk
             u = resp.usage
             print(f"   [DeepSeek] токены: prompt={u.prompt_tokens}, completion={u.completion_tokens}, всего={u.total_tokens}")
         try:
-            return _spec_from_content(content)
+            return _spec_from_content(content, lang)
         except Exception as err:
             if attempt == 0:
                 messages.append({"role": "assistant", "content": content})
@@ -890,12 +889,12 @@ def call_deepseek_for_spec(image_path: str, api_key: Optional[str] = None) -> Sk
                     "content": f"JSON failed schema validation: {err}. Please fix and return ONLY valid JSON.",
                 })
             else:
-                return SketchSpec(assumptions=[f"Ошибка валидации ответа LLM ({err}); применены параметры по умолчанию."])
+                return SketchSpec(assumptions=[i18n.t("trace.assume.llm_validation_error", lang, err=err)])
 
-    return SketchSpec(assumptions=["Не удалось получить валидный JSON от LLM; применены параметры по умолчанию."])
+    return SketchSpec(assumptions=[i18n.t("trace.assume.llm_invalid_json", lang)])
 
 
-def call_ollama_for_spec(image_path: str) -> SketchSpec:
+def call_ollama_for_spec(image_path: str, lang: str = None) -> SketchSpec:
     """Локальная vision-модель (Ollama) читает размеры эскиза. Бросает исключение при сбое."""
     import urllib.request
 
@@ -922,33 +921,33 @@ def call_ollama_for_spec(image_path: str) -> SketchSpec:
     pc, ec = result.get("prompt_eval_count"), result.get("eval_count")
     print(f"   [Ollama {OLLAMA_VISION_MODEL}] токены: prompt={pc}, completion={ec}, всего={(pc or 0) + (ec or 0)}")
     content = result["message"]["content"].strip()
-    return _spec_from_content(content)
+    return _spec_from_content(content, lang)
 
 
 def call_llm_for_spec(image_path: str, api_key: Optional[str] = None,
-                      backend: str = "auto") -> SketchSpec:
+                      backend: str = "auto", lang: str = None) -> SketchSpec:
     """Чтение размеров эскиза: локальная vision-модель и/или DeepSeek.
 
     backend: "auto" (Ollama, при неудаче — DeepSeek), "ollama", "deepseek".
     """
     if backend == "deepseek":
-        return call_deepseek_for_spec(image_path, api_key)
+        return call_deepseek_for_spec(image_path, api_key, lang)
 
     if backend == "ollama":
         try:
-            return call_ollama_for_spec(image_path)
+            return call_ollama_for_spec(image_path, lang)
         except Exception as e:
-            return SketchSpec(assumptions=[f"Локальная vision-модель недоступна ({e}); применены параметры по умолчанию."])
+            return SketchSpec(assumptions=[i18n.t("trace.assume.ollama_unavailable", lang, err=e)])
 
     # auto: сначала локальная модель, fallback на DeepSeek
     try:
-        return call_ollama_for_spec(image_path)
+        return call_ollama_for_spec(image_path, lang)
     except Exception as e:
         key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("MOONSHOT_API_KEY")
         if key:
-            print(f"   Внимание: локальная vision-модель недоступна ({e}); пробую DeepSeek...")
-            return call_deepseek_for_spec(image_path, api_key)
-        return SketchSpec(assumptions=[f"Локальная vision-модель недоступна ({e}), ключ DeepSeek не задан; параметры по умолчанию."])
+            print(i18n.t("trace.cli.ollama_fallback", lang, err=e))
+            return call_deepseek_for_spec(image_path, api_key, lang)
+        return SketchSpec(assumptions=[i18n.t("trace.assume.ollama_and_no_key", lang, err=e)])
 
 
 # =============================================================================
@@ -956,7 +955,7 @@ def call_llm_for_spec(image_path: str, api_key: Optional[str] = None,
 # =============================================================================
 
 def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
-                 out_dir: Optional[str] = None, debug: bool = False) -> TraceResult:
+                 out_dir: Optional[str] = None, debug: bool = False, lang: str = None) -> TraceResult:
     """Детерминированная трассировка эскиза доски.
 
     Функция выполняет полный конвейер:
@@ -982,7 +981,7 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
 
     # 1. Загрузка и поворот
     try:
-        img_upright = load_image(image_path, spec.rotate_deg)
+        img_upright = load_image(image_path, spec.rotate_deg, lang)
     except Exception as e:
         result.success = False
         result.errors.append(str(e))
@@ -1001,7 +1000,7 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
 
     # 4. Наружный контур
     try:
-        outline_c, outline_mask, w_out = find_outer_outline(filtered_ink, debug=debug)
+        outline_c, outline_mask, w_out = find_outer_outline(filtered_ink, debug=debug, lang=lang)
         result.warnings.extend(w_out)
     except Exception as e:
         result.success = False
@@ -1015,12 +1014,12 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
         return result
 
     # 5. Карман
-    pocket_c, w_pock = find_pocket(filtered_ink, outline_c, outline_mask, debug=debug)
+    pocket_c, w_pock = find_pocket(filtered_ink, outline_c, outline_mask, debug=debug, lang=lang)
     result.warnings.extend(w_pock)
 
     # 6. Масштабирование, сглаживание, RDP-упрощение
     try:
-        outline_pts, pocket_pts, scale_px, scale_mm, w_trans = transform_contours(outline_c, pocket_c, spec)
+        outline_pts, pocket_pts, scale_px, scale_mm, w_trans = transform_contours(outline_c, pocket_c, spec, lang)
         result.outline_pts = outline_pts
         result.pocket_pts = pocket_pts
         result.scale_px_per_mm = scale_px
@@ -1034,7 +1033,7 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
     # 7. Валидация геометрии
     blank_x = math.ceil((spec.size_mm[0] + 40.0) / 10.0) * 10.0
     blank_y = math.ceil((spec.size_mm[1] + 40.0) / 10.0) * 10.0
-    metrics, w_val, e_val = validate_contours(outline_pts, pocket_pts, spec, blank_x, blank_y)
+    metrics, w_val, e_val = validate_contours(outline_pts, pocket_pts, spec, blank_x, blank_y, lang)
     result.metrics = metrics
     result.warnings.extend(w_val)
     result.errors.extend(e_val)
@@ -1101,6 +1100,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    lang = i18n.resolve_lang(env_lang=os.environ.get("LANG"))
 
     # Если какие-то флаги опущены, запрашиваем LLM
     spec = None
@@ -1108,12 +1108,13 @@ def main(argv=None):
                       args.pocket_depth is not None and args.rotate is not None)
 
     if not flags_complete:
-        print(f"-> Чтение размеров эскиза (backend={args.llm}) с {args.image}...")
+        print(i18n.t("trace.cli.reading", lang, backend=args.llm, image=args.image))
         try:
-            spec = call_llm_for_spec(args.image, backend=args.llm)
-            print(f"   LLM ответил: поворот {spec.rotate_deg}°, габариты {spec.size_mm} мм, единицы {spec.units_detected}")
+            spec = call_llm_for_spec(args.image, backend=args.llm, lang=lang)
+            print(i18n.t("trace.cli.llm_reply", lang, rotate=spec.rotate_deg,
+                         size=spec.size_mm, units=spec.units_detected))
         except Exception as e:
-            print(f"   Внимание: ошибка вызова LLM ({e}), используем значения по умолчанию.")
+            print(i18n.t("trace.cli.llm_error", lang, err=e))
 
     if spec is None:
         spec = SketchSpec()
@@ -1138,30 +1139,33 @@ def main(argv=None):
             val = float(parts[0])
             spec.size_mm = [val, val]
 
-    print(f"-> Трассировка {args.image}...")
-    print(f"   Параметры: поворот={spec.rotate_deg}°, размер={spec.size_mm} мм, толщина={spec.thickness_mm} мм, глубина кармана={spec.pocket_depth_mm} мм")
+    print(i18n.t("trace.cli.tracing", lang, image=args.image))
+    print(i18n.t("trace.cli.params", lang, rotate=spec.rotate_deg, size=spec.size_mm,
+                 thickness=spec.thickness_mm, pocket_depth=spec.pocket_depth_mm))
 
-    res = trace_sketch(args.image, spec=spec, out_dir=args.out, debug=args.debug)
+    res = trace_sketch(args.image, spec=spec, out_dir=args.out, debug=args.debug, lang=lang)
 
     if res.success:
-        print("✓ Трассировка успешно завершена!")
-        print(f"   Точек контура: {len(res.outline_pts)}, точек кармана: {len(res.pocket_pts)}")
-        print(f"   Масштаб: {res.scale_px_per_mm:.2f} px/мм ({res.scale_mm_per_px:.4f} мм/px)")
+        print(i18n.t("trace.cli.success", lang))
+        outline = i18n.t("trace.points", lang, n=len(res.outline_pts))
+        pocket = i18n.t("trace.points", lang, n=len(res.pocket_pts))
+        print(i18n.t("trace.cli.points", lang, outline=outline, pocket=pocket))
+        print(i18n.t("trace.cli.scale", lang, px_per_mm=res.scale_px_per_mm, mm_per_px=res.scale_mm_per_px))
         if res.metrics.get("measured_min_wall_mm") is not None:
-            print(f"   Минимальная стенка: {res.metrics['measured_min_wall_mm']} мм")
-        print(f"   Сохранено -> {res.scad_path}")
-        print(f"   Отчёт     -> {res.json_path}")
-        print(f"   Превью    -> {res.debug_path}")
+            print(i18n.t("trace.cli.min_wall", lang, wall=res.metrics['measured_min_wall_mm']))
+        print(i18n.t("trace.cli.saved_scad", lang, path=res.scad_path))
+        print(i18n.t("trace.cli.saved_json", lang, path=res.json_path))
+        print(i18n.t("trace.cli.saved_debug", lang, path=res.debug_path))
         if res.warnings:
             for w in res.warnings:
-                print(f"   [Предупреждение] {w}")
+                print(i18n.t("trace.cli.warning", lang, warning=w))
         return 0
     else:
-        print("✗ Ошибка трассировки:")
+        print(i18n.t("trace.cli.error_header", lang))
         for err in res.errors:
-            print(f"   [Ошибка] {err}")
+            print(i18n.t("trace.cli.error", lang, error=err))
         if res.debug_path:
-            print(f"   Диагностическое изображение: {res.debug_path}")
+            print(i18n.t("trace.cli.debug_image", lang, path=res.debug_path))
         return 1
 
 

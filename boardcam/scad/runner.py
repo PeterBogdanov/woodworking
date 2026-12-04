@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import tempfile
 
+from .. import i18n
 from .echo import parse_echo, EchoError
 from .svg import parse_rings, group_regions, SvgError
 
@@ -56,10 +57,10 @@ MISSING_TEXT = ("OpenSCAD не найден. Установите его (macOS:
 
 
 class OpenScad(object):
-    def __init__(self, path=None):
+    def __init__(self, path=None, lang=None):
         self.path = path or find_openscad()
         if not self.path:
-            raise OpenScadMissing(MISSING_TEXT)
+            raise OpenScadMissing(i18n.t("scad.missing", lang))
         self.version = self._version()
         self.manifold = "Manifold" in self._help()
 
@@ -111,15 +112,16 @@ def to_scad_value(v):
     return str(v)
 
 
-def merged_params(script, preset=None, overrides=None):
+def merged_params(script, preset=None, overrides=None, lang=None):
     """Значения набора preset из <script>.json плюс overrides -> {имя: строка}."""
     params = {}
     if preset:
         sets = read_presets(os.path.splitext(script)[0] + ".json")
         if preset not in sets:
-            raise OpenScadError("в %s нет набора параметров %r (есть: %s)"
-                                % (os.path.basename(os.path.splitext(script)[0] + ".json"), preset,
-                                   ", ".join(sorted(sets)) or "ни одного"))
+            have = ", ".join(sorted(sets)) or i18n.t("common.none", lang)
+            raise OpenScadError(i18n.t("errors.scad.preset_missing", lang,
+                                       name=os.path.basename(os.path.splitext(script)[0] + ".json"),
+                                       preset=preset, have=have))
         params.update({k: str(v) for k, v in sets[preset].items()})
     for k, v in (overrides or {}).items():
         params[str(k)] = to_scad_value(v)
@@ -147,10 +149,10 @@ def _hash(script, params, version):
     return h.hexdigest()[:24]
 
 
-def build(script, params, cache_dir, openscad=None, want_stl=True, jobs=None):
+def build(script, params, cache_dir, openscad=None, want_stl=True, jobs=None, lang=None):
     """Отрисовать фигуру: echo (описание), SVG областей, STL. Возвращает BuildResult."""
     import time
-    osc = openscad or OpenScad()
+    osc = openscad or OpenScad(lang=lang)
     res = BuildResult()
     key = _hash(script, params, osc.version)
     res.cache_key = key
@@ -166,7 +168,7 @@ def build(script, params, cache_dir, openscad=None, want_stl=True, jobs=None):
             empty = {e.get("ref") for e in res.errors}
             for ref in m.get("refs", []):
                 svg = os.path.join(cdir, _svg_name(ref))
-                res.regions[ref] = [] if (ref in empty or not os.path.isfile(svg)) else _load_regions(svg)
+                res.regions[ref] = [] if (ref in empty or not os.path.isfile(svg)) else _load_regions(svg, lang)
             if m.get("stl"):
                 res.stl_path = os.path.join(cdir, "model.stl")
             res.cached = True
@@ -184,12 +186,12 @@ def build(script, params, cache_dir, openscad=None, want_stl=True, jobs=None):
     code, out = run(osc.cmd(script, os.path.join(cdir, "outline.svg"), preset_file, export="outline"))
     res.timings["echo"] = time.time() - t0
     try:
-        echo, other = parse_echo(out)
+        echo, other = parse_echo(out, lang)
     except EchoError as e:
-        raise OpenScadError("описание фигуры не читается: %s" % e)
+        raise OpenScadError(i18n.t("errors.scad.echo_unreadable", lang, err=str(e)))
     res.log = other
     if echo is None:
-        raise OpenScadError("фигура не напечатала boardcam_design; вывод OpenSCAD:\n%s" % out[-2000:])
+        raise OpenScadError(i18n.t("errors.scad.no_design", lang, output=out[-2000:]))
     res.echo = echo
     from ..design.model import geometry_refs
     refs = geometry_refs(echo)
@@ -221,19 +223,19 @@ def build(script, params, cache_dir, openscad=None, want_stl=True, jobs=None):
                 res.errors.append({"ref": ref, "code": "FEATURE_EMPTY", "text": tail})
                 res.regions[ref] = []
             else:
-                raise OpenScadError("OpenSCAD не смог отрисовать %r: %s" % (ref, tail))
+                raise OpenScadError(i18n.t("errors.scad.render_failed", lang, ref=ref, tail=tail))
     if code == 0 and "outline" in refs:
         pass
     for ref in refs:
         if ref in res.regions:
             continue
-        res.regions[ref] = _load_regions(os.path.join(cdir, _svg_name(ref)))
+        res.regions[ref] = _load_regions(os.path.join(cdir, _svg_name(ref)), lang)
     res.timings["svg"] = time.time() - t0
     if stl_proc is not None:
         o, e = stl_proc.communicate()
         res.timings["stl"] = time.time() - t0
         if stl_proc.returncode != 0:
-            raise OpenScadError("OpenSCAD не смог отрисовать 3-D модель: %s" % (o + e).strip()[-800:])
+            raise OpenScadError(i18n.t("errors.scad.stl_failed", lang, output=(o + e).strip()[-800:]))
         res.stl_path = os.path.join(cdir, "model.stl")
     _save_meta(meta, res, refs, want_stl)
     return res
@@ -243,12 +245,12 @@ def _svg_name(ref):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", ref) + ".svg"
 
 
-def _load_regions(path):
+def _load_regions(path, lang=None):
     try:
         with open(path, encoding="utf-8") as f:
-            return group_regions(parse_rings(f.read()))
+            return group_regions(parse_rings(f.read(), lang=lang))
     except SvgError as e:
-        raise OpenScadError("SVG %s: %s" % (os.path.basename(path), e))
+        raise OpenScadError(i18n.t("errors.scad.svg_parse", lang, file=os.path.basename(path), err=str(e)))
 
 
 def _save_meta(path, res, refs, stl):

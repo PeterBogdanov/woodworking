@@ -19,6 +19,8 @@ import math
 import struct
 from array import array
 
+from .. import i18n
+
 MAGIC = b"BCHM"
 
 
@@ -277,10 +279,11 @@ def compare(design_hm, machined_hm, outline, pockets, finish_r, gouge_tol, pitch
     return res
 
 
-def verify_run(rep, design, plan, pockets, files, res, stl_path):
+def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
     """Секция отчёта КОНТРОЛЬ ПО КАРТЕ ВЫСОТ. Зарез -> вердикт «есть замечания»."""
     from ..scad.stl import load_stl
     import time
+    lang = lang or rep.lang
     cfg = plan.cfg
     t0 = time.time()
     tris = load_stl(stl_path)
@@ -298,32 +301,31 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path):
     res.heightmap = mmap
     res.heightmap_cmp = cmp
     a = cfg.heightmap_pitch ** 2 / 100.0      # см2 на ячейку
-    rep.section("КОНТРОЛЬ ПО КАРТЕ ВЫСОТ (STL фигуры против траекторий, шаг %.1f мм, допуск %.2f мм; %d треуг., %.1f с)"
-                % (cfg.heightmap_pitch, cfg.gouge_tol, len(tris), time.time() - t0))
-    rep.line("  ячеек внутри контура ....... %d (%.0f см2)" % (cmp.cells, cmp.cells * a))
+    rep.section(i18n.t("report.hm.header", lang, pitch=cfg.heightmap_pitch, tol=cfg.gouge_tol,
+                       tris=len(tris), sec=time.time() - t0))
+    rep.line(i18n.t("report.hm.cells", lang, n=cmp.cells, area=cmp.cells * a))
     if cmp.gouge_cells:
-        rep.line("  !!! ЗАРЕЗ: %d ячеек (%.1f см2) ниже замысла, максимум %.2f мм у X%.1f Y%.1f%s"
-                 % (cmp.gouge_cells, cmp.gouge_cells * a, cmp.gouge_max, cmp.gouge_where[0], cmp.gouge_where[1],
-                    ", из них вне карманов %d" % cmp.gouge_outside_pockets if cmp.gouge_outside_pockets else ""))
+        outside = i18n.t("report.hm.gouge_outside", lang, n=cmp.gouge_outside_pockets) if cmp.gouge_outside_pockets else ""
+        rep.line(i18n.t("report.hm.gouge", lang, n=cmp.gouge_cells, area=cmp.gouge_cells * a,
+                        max=cmp.gouge_max, x=cmp.gouge_where[0], y=cmp.gouge_where[1], outside=outside))
         rep.ok = False
     else:
-        rep.line("  зарезов нет ................ обработка нигде не глубже замысла более чем на %.2f мм OK" % cfg.gouge_tol)
+        rep.line(i18n.t("report.hm.no_gouge", lang, tol=cfg.gouge_tol))
+    hole = i18n.t("report.status.hole", lang)
     for pk in pockets:
         st = cmp.per_pocket[pk.fid]
         if st["gap_cells"]:
-            rep.line("  карман %-3s: !!! ДЫРА В ТРАЕКТОРИИ - %d ячеек (%.1f см2) фреза могла снять и не сняла, до %.2f мм"
-                     % (pk.fid, st["gap_cells"], st["gap_cells"] * a, st["gap_max"]))
+            rep.line(i18n.t("report.hm.gap", lang, fid=pk.fid, n=st["gap_cells"],
+                            area=st["gap_cells"] * a, max=st["gap_max"], hole=hole))
             rep.ok = False
         if st["cannot_cells"]:
-            rep.line("  карман %-3s: фреза не входит - остаток %.1f см2 до %.2f мм (рожки/узкие места, снять вручную)"
-                     % (pk.fid, st["cannot_cells"] * a, st["cannot_max"]))
+            rep.line(i18n.t("report.hm.cannot", lang, fid=pk.fid,
+                            area=st["cannot_cells"] * a, max=st["cannot_max"]))
         if not st["gap_cells"] and not st["cannot_cells"]:
-            rep.line("  карман %-3s: снято всё, что задумано OK" % pk.fid)
+            rep.line(i18n.t("report.hm.all_cut", lang, fid=pk.fid))
     if cmp.edge_cells:
-        rep.line("  полоса у стенок ............ %.1f см2 до %.2f мм не снято: контуры карманов из STL сужены на %.2f мм, "
-                 "чтобы не зарезать стенки - снять вручную" % (cmp.edge_cells * a, cmp.edge_max, edge_band))
+        rep.line(i18n.t("report.hm.edge", lang, area=cmp.edge_cells * a, max=cmp.edge_max, band=edge_band))
     if cmp.leftover_outside:
-        rep.line("  вне карманов не снято %d ячеек (до %.2f мм): замысел ниже верха, а операции на это нет"
-                 % (cmp.leftover_outside, cmp.leftover_outside_max))
+        rep.line(i18n.t("report.hm.outside", lang, n=cmp.leftover_outside, max=cmp.leftover_outside_max))
         rep.ok = False
     return cmp

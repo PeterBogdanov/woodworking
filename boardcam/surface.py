@@ -23,6 +23,7 @@ import math
 import os
 import sys
 
+from . import i18n
 from .cam.gcode import GCode
 from .post.masso import render
 from .jobs.run import project_root
@@ -50,7 +51,7 @@ def _load_machine(root):
     return _load_json(os.path.join(root, "data", "machine.json"), {})
 
 
-def _get_tool(tools, tool_id):
+def _get_tool(tools, tool_id, lang=None):
     if not tools:
         # заглушка когда библиотека пустая
         return {"id": "dummy", "name": "12mm flat endmill",
@@ -62,7 +63,7 @@ def _get_tool(tools, tool_id):
     for t in tools:
         if t.get("id") == tool_id:
             return t
-    sys.exit("Фреза '%s' не найдена в data/tools.json" % tool_id)
+    sys.exit(i18n.t("cli.surface.tool_not_found", lang, tool=tool_id))
 
 
 # ── Простой объект-заглушка чтобы masso.render мог читать blank.size_x ──────
@@ -77,7 +78,7 @@ class _Blank:
 
 # ── Генерация G-code ─────────────────────────────────────────────────────────
 
-def generate(width, height, depth, step, overlap, tool, machine):
+def generate(width, height, depth, step, overlap, tool, machine, lang=None):
     """Возвращает объект GCode с телом торцовки."""
     dia    = float(tool["dia"])
     feed   = float(tool["feed"])
@@ -88,12 +89,14 @@ def generate(width, height, depth, step, overlap, tool, machine):
 
     row_step = dia * (1.0 - overlap)        # шаг строки по Y
     n_layers = math.ceil(depth / step)      # кол-во слоёв
+    n_rows = math.ceil(height / row_step) + 1
 
     g = GCode()
-    g.c("(Торцовка %.0f x %.0f мм, глубина %.2f мм, фреза D%.1f)" %
-        (width, height, depth, dia))
-    g.c("(Слоёв: %d x %.2f мм, строк: %d, шаг %.2f мм)" %
-        (n_layers, step, math.ceil(height / row_step) + 1, row_step))
+    g.c("( " + i18n.t("gcode.surface.header", lang, w=width, h=height, d=depth, dia=dia) + " )")
+    layers = i18n.t("gcode.surface.layers", lang, count=n_layers, n=n_layers)
+    rows = i18n.t("gcode.surface.rows", lang, count=n_rows, n=n_rows)
+    g.c("( " + i18n.t("gcode.surface.layers_rows", lang, layers=layers, step=step,
+                      rows=rows, row_step=row_step) + " )")
 
     # Поднять перед началом
     g.go(z=z_safe, move="G0")
@@ -104,7 +107,7 @@ def generate(width, height, depth, step, overlap, tool, machine):
         if z < -depth:
             z = -depth
 
-        g.c("( --- слой %d / %d  Z=%.3f --- )" % (layer + 1, n_layers, z))
+        g.c("( --- " + i18n.t("gcode.surface.layer", lang, layer=layer + 1, n=n_layers, z=z) + " --- )")
 
         # Строки: Y от 0 до height с шагом row_step, + финальная строка на Y=height
         y_values = []
@@ -139,7 +142,7 @@ def generate(width, height, depth, step, overlap, tool, machine):
     return g, z_safe
 
 
-def surface_preview_svg(width, height, segs, tool):
+def surface_preview_svg(width, height, segs, tool, lang=None):
     """SVG-превью торцовки: заготовка + траектория фрезы (режущие ходы)."""
     w = float(width)
     h = float(height)
@@ -166,10 +169,11 @@ def surface_preview_svg(width, height, segs, tool):
     if d:
         o.append('<path d="%s" fill="none" stroke="#888" stroke-width="1.2" opacity="0.85"/>' % " ".join(d))
     o.append('<text x="12" y="20" font-family="monospace" font-size="13" fill="#222">'
-             'Торцовка %s — фреза D%.1f мм, %d режущих ходов</text>'
-             % (tool.get("name", ""), float(tool.get("dia", 0.0)), len(d)))
+             + i18n.t("preview.surface.title", lang, name=tool.get("name", ""),
+                      dia=float(tool.get("dia", 0.0)), count=len(d), n=len(d))
+             + '</text>')
     o.append('<text x="12" y="38" font-family="monospace" font-size="11" fill="#666">'
-             'X0Y0 = левый ближний угол (внизу слева), ход змейкой слева направо</text>')
+             + i18n.t("preview.surface.origin", lang) + '</text>')
     o.append('</svg>')
     return "\n".join(o)
 
@@ -177,6 +181,7 @@ def surface_preview_svg(width, height, segs, tool):
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
 def main():
+    lang = i18n.resolve_lang(env_lang=os.environ.get("LANG"))
     p = argparse.ArgumentParser(
         description="Генерация G-code торцовки прямоугольной заготовки",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -194,17 +199,17 @@ def main():
     root    = project_root()
     tools   = _load_tools(root)
     machine = _load_machine(root)
-    tool    = _get_tool(tools, args.tool)
+    tool    = _get_tool(tools, args.tool, lang)
 
-    print("Фреза   : %s  D=%.1f мм  feed=%d  plunge=%d" %
-          (tool["name"], tool["dia"], tool["feed"], tool["plunge"]))
-    print("Заготовка: %.0f x %.0f мм, срезать %.2f мм (шаг %.2f мм)" %
-          (args.width, args.height, args.depth, args.step))
+    print(i18n.t("cli.surface.tool", lang, name=tool["name"], dia=tool["dia"],
+                 feed=tool["feed"], plunge=tool["plunge"]))
+    print(i18n.t("cli.surface.blank", lang, w=args.width, h=args.height,
+                 d=args.depth, step=args.step))
 
     gcode, z_safe = generate(
         width=args.width, height=args.height,
         depth=args.depth, step=args.step,
-        overlap=args.overlap, tool=tool, machine=machine,
+        overlap=args.overlap, tool=tool, machine=machine, lang=lang,
     )
 
     blank = _Blank(args.width, args.height, args.depth)
@@ -216,13 +221,13 @@ def main():
         "preset":   None,
         "job":      "surface",
         "stamp":    "-",
-        "zero":     "X0 Y0 = ЛЕВЫЙ БЛИЖНИЙ УГОЛ заготовки, Z0 = верх",
+        "zero":     i18n.t("machine.zero_corner", lang),
         "openscad_version": "-",
         "material": "-",
     }
 
-    title = "Торцовка %.0f x %.0f мм, глубина %.1f мм" % (args.width, args.height, args.depth)
-    nc_text = render(title, tool, ctx, gcode)
+    title = i18n.t("surface.title", lang, w=args.width, h=args.height, d=args.depth)
+    nc_text = render(title, tool, ctx, gcode, lang=lang)
 
     out = args.out
     if not os.path.isabs(out):
@@ -233,12 +238,12 @@ def main():
         f.write(nc_text)
 
     lines = nc_text.count("\n")
-    print("Записано: %s  (%d строк G-code)" % (out, lines))
+    print(i18n.t("cli.surface.written", lang, count=lines, out=out, lines=lines))
 
     svg_out = os.path.splitext(out)[0] + ".preview.svg"
     with open(svg_out, "w", encoding="utf-8") as f:
-        f.write(surface_preview_svg(args.width, args.height, gcode.segs, tool))
-    print("Превью:   %s" % svg_out)
+        f.write(surface_preview_svg(args.width, args.height, gcode.segs, tool, lang=lang))
+    print(i18n.t("cli.surface.preview", lang, path=svg_out))
 
 
 if __name__ == "__main__":

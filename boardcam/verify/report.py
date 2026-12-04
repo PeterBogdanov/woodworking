@@ -1,16 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Текстовый отчёт прогона. Строки-вердикты - контракт (их ищут люди и страница):
-   ИТОГ: ГЕОМЕТРИЯ И ТРАЕКТОРИИ В ПОРЯДКЕ  /  ИТОГ: ЕСТЬ ЗАМЕЧАНИЯ - СМ. ВЫШЕ
-"""
+"""Текстовый отчёт прогона. Вердикты — стабильные машинные ключи ("ok"/"bad");
+локализованный текст берётся из locales/<lang>.json по языку."""
 
-VERDICT_OK = "ГЕОМЕТРИЯ И ТРАЕКТОРИИ В ПОРЯДКЕ"
-VERDICT_BAD = "ЕСТЬ ЗАМЕЧАНИЯ - СМ. ВЫШЕ"
+from .. import i18n
+
+VERDICT_OK = "ok"     # стабильный ключ (API, design.json, прогоны)
+VERDICT_BAD = "bad"
 
 
 class Report(object):
-    def __init__(self):
+    def __init__(self, lang=None):
         self.lines = []
         self.ok = True
+        self.lang = lang or i18n.DEFAULT_LANG
 
     def section(self, title):
         if self.lines:
@@ -30,9 +32,15 @@ class Report(object):
 
     def finish(self):
         self.lines.append("")
-        self.lines.append("ИТОГ: %s" % (VERDICT_OK if self.ok else VERDICT_BAD))
+        self.lines.append(i18n.t("report.verdict.line", self.lang, verdict=self.verdict_text))
         return "\n".join(self.lines) + "\n"
 
     @property
     def verdict(self):
+        """Стабильный машинный ключ вердикта ("ok"/"bad")."""
         return VERDICT_OK if self.ok else VERDICT_BAD
+
+    @property
+    def verdict_text(self):
+        """Локализованный текст вердикта."""
+        return i18n.t("report.verdict.ok" if self.ok else "report.verdict.bad", self.lang)

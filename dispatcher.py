@@ -12,9 +12,16 @@ AI Task Dispatcher — woodworking project
   python dispatcher.py "задача" --deepseek   # принудительно в DeepSeek
   python dispatcher.py "задача" --strong     # принудительно DeepSeek v4-pro
   python dispatcher.py "задача" --verify     # Ollama → проверка DeepSeek
+  python dispatcher.py --report              # сводка по токенам/моделям
+
+Учёт использования (кто что делал и сколько токенов):
+  Каждый вызов модели дописывается строкой в out/usage.jsonl,
+  а агрегированные итоги по моделям — в out/usage_summary.json.
 """
 
 import argparse
+import datetime
+import hashlib
 import json
 import os
 import sys
@@ -57,6 +64,83 @@ COMPLEX_KEYWORDS = [
     "interface", "design", "unknown error",
 ]
 
+# ── Учёт использования (кто + токены) ────────────────────────────────────────
+REPO_ROOT     = os.path.dirname(os.path.abspath(__file__))
+USAGE_LOG     = os.path.join(REPO_ROOT, "out", "usage.jsonl")
+USAGE_SUMMARY = os.path.join(REPO_ROOT, "out", "usage_summary.json")
+
+
+def _usage_record(task, model, provider, route, kind, usage):
+    """Строка журнала: кто (model) что (task) сделал и сколько токенов потратил."""
+    return {
+        "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "task": task,
+        "task_id": hashlib.sha256(task.encode("utf-8")).hexdigest()[:8],
+        "model": model,
+        "provider": provider,   # "ollama" | "deepseek"
+        "route": route,         # "default" | "forced-ollama" | "forced-deepseek" | "fallback" | "verify"
+        "kind": kind,           # "answer" | "verify"
+        "prompt_tokens": int(usage.get("prompt_tokens", 0) or 0),
+        "completion_tokens": int(usage.get("completion_tokens", 0) or 0),
+        "total_tokens": int(usage.get("total_tokens", 0) or 0),
+    }
+
+
+def log_usage(record: dict) -> None:
+    """Дописывает запись в JSONL и обновляет агрегированную сводку."""
+    os.makedirs(os.path.dirname(USAGE_LOG), exist_ok=True)
+    with open(USAGE_LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    summary = {}
+    if os.path.exists(USAGE_SUMMARY):
+        try:
+            with open(USAGE_SUMMARY, encoding="utf-8") as f:
+                summary = json.load(f)
+        except Exception:
+            summary = {}
+
+    model = record["model"]
+    m = summary.setdefault("models", {}).setdefault(model, {
+        "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+    })
+    m["calls"] += 1
+    m["prompt_tokens"]     += record["prompt_tokens"]
+    m["completion_tokens"] += record["completion_tokens"]
+    m["total_tokens"]      += record["total_tokens"]
+
+    t = summary.setdefault("total", {
+        "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+    })
+    t["calls"] += 1
+    t["prompt_tokens"]     += record["prompt_tokens"]
+    t["completion_tokens"] += record["completion_tokens"]
+    t["total_tokens"]      += record["total_tokens"]
+
+    with open(USAGE_SUMMARY, "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
+
+
+def print_usage_report() -> None:
+    """Печатает накопленную сводку по моделям."""
+    if not os.path.exists(USAGE_SUMMARY):
+        print("Записей об использовании пока нет.")
+        return
+    with open(USAGE_SUMMARY, encoding="utf-8") as f:
+        summary = json.load(f)
+
+    print(f"\n{'='*62}")
+    print("СВОДКА ПО МОДЕЛЯМ (накоплено)")
+    print(f"{'='*62}")
+    print(f"{'МОДЕЛЬ':<24} {'ВЫЗОВЫ':>7} {'PROMPT':>10} {'COMPL':>10} {'ВСЕГО':>10}")
+    for model, m in sorted(summary.get("models", {}).items()):
+        print(f"{model:<24} {m['calls']:>7} {m['prompt_tokens']:>10} "
+              f"{m['completion_tokens']:>10} {m['total_tokens']:>10}")
+    t = summary.get("total", {})
+    print("-" * 62)
+    print(f"{'ИТОГО':<24} {t.get('calls', 0):>7} {t.get('prompt_tokens', 0):>10} "
+          f"{t.get('completion_tokens', 0):>10} {t.get('total_tokens', 0):>10}")
+
 # ── HTTP helpers ─────────────────────────────────────────────────────────────
 def _post(url: str, payload: dict, headers=None) -> dict:
     data = json.dumps(payload).encode()
@@ -68,7 +152,8 @@ def _post(url: str, payload: dict, headers=None) -> dict:
         return json.loads(resp.read())
 
 # ── Ollama ───────────────────────────────────────────────────────────────────
-def ask_ollama(prompt: str, system: str = "") -> str:
+def ask_ollama(prompt: str, system: str = ""):
+    """Возвращает кортеж (текст, usage-словарь с токенами)."""
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
@@ -77,13 +162,15 @@ def ask_ollama(prompt: str, system: str = "") -> str:
     print(f"[Ollama → {OLLAMA_MODEL}] отправляю...", flush=True)
     result = _post(f"{OLLAMA_HOST}/api/chat",
                    {"model": OLLAMA_MODEL, "messages": messages, "stream": False})
-    pc, ec = result.get("prompt_eval_count"), result.get("eval_count")
-    if pc is not None or ec is not None:
-        print(f"[Ollama] токены: prompt={pc}, completion={ec}, всего={(pc or 0) + (ec or 0)}", flush=True)
-    return result["message"]["content"]
+    pc = result.get("prompt_eval_count") or 0
+    ec = result.get("eval_count") or 0
+    usage = {"prompt_tokens": pc, "completion_tokens": ec, "total_tokens": pc + ec}
+    print(f"[Ollama] токены: prompt={pc}, completion={ec}, всего={pc + ec}", flush=True)
+    return result["message"]["content"], usage
 
 # ── DeepSeek ─────────────────────────────────────────────────────────────────
-def ask_deepseek(prompt: str, system: str = "", model: str = DEEPSEEK_CHEAP) -> str:
+def ask_deepseek(prompt: str, system: str = "", model: str = DEEPSEEK_CHEAP):
+    """Возвращает кортеж (текст, usage-словарь с токенами)."""
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
@@ -94,8 +181,14 @@ def ask_deepseek(prompt: str, system: str = "", model: str = DEEPSEEK_CHEAP) -> 
                    {"model": model, "messages": messages},
                    headers={"Authorization": f"Bearer {DEEPSEEK_API_KEY}"})
     u = result.get("usage") or {}
-    print(f"[DeepSeek {model}] токены: prompt={u.get('prompt_tokens')}, completion={u.get('completion_tokens')}, всего={u.get('total_tokens')}", flush=True)
-    return result["choices"][0]["message"]["content"]
+    usage = {
+        "prompt_tokens": u.get("prompt_tokens") or 0,
+        "completion_tokens": u.get("completion_tokens") or 0,
+        "total_tokens": u.get("total_tokens") or 0,
+    }
+    print(f"[DeepSeek {model}] токены: prompt={usage['prompt_tokens']}, "
+          f"completion={usage['completion_tokens']}, всего={usage['total_tokens']}", flush=True)
+    return result["choices"][0]["message"]["content"], usage
 
 # ── Маршрутизатор ────────────────────────────────────────────────────────────
 def is_complex(task: str) -> bool:
@@ -109,6 +202,7 @@ def dispatch(task: str, force=None, verify: bool = False) -> None:
 
     # Ollama по умолчанию; DeepSeek — только явно (--deepseek/--strong) или при неудаче Ollama.
     route = "deepseek" if force == "deepseek" else "ollama"
+    fell_back = False
 
     system = (
         "Ты — помощник в проекте деревообработки (boardcam). "
@@ -117,10 +211,15 @@ def dispatch(task: str, force=None, verify: bool = False) -> None:
 
     if route == "ollama":
         try:
-            answer = ask_ollama(task, system)
+            answer, usage = ask_ollama(task, system)
+            log_usage(_usage_record(
+                task, OLLAMA_MODEL, "ollama",
+                "forced-ollama" if force == "ollama" else "default",
+                "answer", usage))
         except Exception as e:
             print(f"[Ollama недоступна: {e}] → переключаюсь на DeepSeek")
             route = "deepseek"
+            fell_back = True
 
     if route == "ollama":
         print(f"\n── Ответ Ollama ──────────────────────────────────────────")
@@ -134,16 +233,22 @@ def dispatch(task: str, force=None, verify: bool = False) -> None:
                 "Проверь ответ: есть ли ошибки, неточности, что улучшить? "
                 "Если ответ верный — скажи 'OK'. Иначе — укажи что исправить."
             )
-            verdict = ask_deepseek(verify_prompt, model=DEEPSEEK_CHEAP)
+            verdict, usage = ask_deepseek(verify_prompt, model=DEEPSEEK_CHEAP)
+            log_usage(_usage_record(task, DEEPSEEK_CHEAP, "deepseek", "verify", "verify", usage))
             print(verdict)
 
     else:  # deepseek (явный выбор или fallback после неудачи Ollama)
         model = DEEPSEEK_STRONG if is_complex(task) else DEEPSEEK_CHEAP
-        answer = ask_deepseek(task, system, model=model)
+        answer, usage = ask_deepseek(task, system, model=model)
+        log_usage(_usage_record(
+            task, model, "deepseek",
+            "fallback" if fell_back else "forced-deepseek",
+            "answer", usage))
         print(f"\n── Ответ DeepSeek ({model}) ──────────────────────────────")
         print(answer)
 
     print(f"\n{'='*60}\n")
+    print_usage_report()
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 def main():
@@ -155,7 +260,31 @@ def main():
                         help="Ollama выполняет, DeepSeek проверяет")
     parser.add_argument("--strong",   action="store_true",
                         help="Принудительно DeepSeek v4-pro")
+    parser.add_argument("--report",   action="store_true",
+                        help="Показать сводку по токенам/моделям и выйти")
+    parser.add_argument("--log",      action="store_true",
+                        help="Дописать запись в журнал (внешний агент/харнес) и выйти")
+    parser.add_argument("--model",    help="Модель для записи --log (по умолчанию deepseek-v4-pro)")
+    parser.add_argument("--prompt",   type=int, default=0, help="prompt-токены для --log")
+    parser.add_argument("--completion", type=int, default=0, help="completion-токены для --log")
     args = parser.parse_args()
+
+    if args.report:
+        print_usage_report()
+        sys.exit(0)
+
+    if args.log:
+        task = args.task or sys.stdin.read().strip()
+        if not task:
+            parser.print_help()
+            sys.exit(1)
+        model = args.model or "deepseek-v4-pro"
+        usage = {"prompt_tokens": args.prompt, "completion_tokens": args.completion,
+                 "total_tokens": args.prompt + args.completion}
+        log_usage(_usage_record(task, model, "harness", "manual", "answer", usage))
+        print(f"[harness] запись добавлена: {model} ({args.prompt}+{args.completion} токенов)")
+        print_usage_report()
+        sys.exit(0)
 
     task = args.task or sys.stdin.read().strip()
     if not task:

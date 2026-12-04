@@ -15,6 +15,7 @@
 import math
 from collections import Counter
 
+from .. import i18n
 from ..geometry.polyline import simplify_ring, poly_area, dist_to_poly
 from ..geometry.offset import offset_ring
 from ..geometry.region import Region
@@ -165,12 +166,12 @@ def _region_from_cells(cells, nx, ny, x0, y0, pitch, tol, shrink=0.0):
 def from_mesh(stl_path, pitch=0.5, blank=None, level_tol=0.15, min_area_cm2=1.0, library=None):
     tris = load_stl(stl_path)
     if not tris:
-        raise ValueError("STL пуст")
+        raise ValueError(i18n.t("errors.mesh.empty"))
     bx0, by0, bz0, bx1, by1, bz1 = bounds(tris)
     cx, cy = 0.5 * (bx0 + bx1), 0.5 * (by0 + by1)
     top = bz1
-    msgs = [Message("info", "MESH_ORIGIN", "STL: начало координат перенесено в центр габарита (сдвиг %.2f, %.2f), "
-                    "Z0 = верх модели (%.2f)" % (cx, cy, top))]
+    msgs = [Message("info", "design.msg.mesh_origin",
+                    params={"cx": cx, "cy": cy, "top": top})]
     tris = [tuple((p[0] - cx, p[1] - cy, p[2] - top) for p in t) for t in tris]
     thick = top - bz0
     sx, sy = (bx1 - bx0) + 2 * pitch, (by1 - by0) + 2 * pitch
@@ -179,13 +180,13 @@ def from_mesh(stl_path, pitch=0.5, blank=None, level_tol=0.15, min_area_cm2=1.0,
     have = [v > NO_MATERIAL / 2 for v in z]
     n_have = sum(have)
     if not n_have:
-        raise ValueError("STL не даёт поверхности сверху")
+        raise ValueError(i18n.t("errors.mesh.no_surface"))
     # контур детали
     outline_cells = [k for k in range(nx * ny) if have[k]]
     comps = _components(bytearray(have), nx, ny)
     comps.sort(key=len, reverse=True)
     if len(comps) > 1:
-        msgs.append(Message("warn", "MESH_PARTS", "в STL %d отдельных тел сверху; взято самое большое" % len(comps)))
+        msgs.append(Message("warn", "design.msg.mesh_parts", params={"n": len(comps)}))
     # контур детали - наружу на полшага + допуск упрощения: деталь выйдет чуть больше,
     # но контурная фреза не зайдёт в неё; карманы - на столько же внутрь
     bias = 0.5 * pitch + 0.6 * pitch
@@ -236,32 +237,31 @@ def from_mesh(stl_path, pitch=0.5, blank=None, level_tol=0.15, min_area_cm2=1.0,
                         if abs(h - h_exp) > 0.3 + pitch:
                             bad += 1
                 if bad > 0.2 * max(1, len(band[::max(1, len(band) // 400)])):
-                    msgs.append(Message("warn", "MESH_NOT_FILLET",
-                                        "карман %d: наклонная поверхность у стенок не похожа на скругление R%.1f "
-                                        "(деталь не 2.5-D или радиус переменный)" % (fid, rc), str(fid)))
+                    msgs.append(Message("warn", "design.msg.mesh_not_fillet",
+                                        params={"fid": fid, "r": rc}, feature=str(fid)))
         if library is not None and rc > 0:
             bowls = [t for t in library.tools if t.get("type") == "bowl" and t.get("corner_r")]
             if bowls:
                 near = min(bowls, key=lambda t: abs(float(t["corner_r"]) - rc))
                 if abs(float(near["corner_r"]) - rc) <= 1.0:
-                    msgs.append(Message("info", "MESH_FILLET", "карман %d: радиус дна оценён как %.2f, принят R%.2f "
-                                        "фрезы %s" % (fid, rc, float(near["corner_r"]), near["id"]), str(fid)))
+                    msgs.append(Message("info", "design.msg.mesh_fillet",
+                                        params={"fid": fid, "r": rc, "tool_r": float(near["corner_r"]),
+                                                "tool": near["id"]}, feature=str(fid)))
                     rc = float(near["corner_r"])
         else:
-            msgs.append(Message("info", "MESH_FILLET", "карман %d: радиус дна оценён по полосе у стенки как %.2f мм"
-                                % (fid, rc), str(fid)))
+            msgs.append(Message("info", "design.msg.mesh_fillet_band",
+                                params={"fid": fid, "r": rc}, feature=str(fid)))
         pockets.append(Pocket(fid, [region], round(depth, 2), round(rc, 3), ref=["mesh", fid]))
     if not pockets:
-        msgs.append(Message("warn", "MESH_NO_POCKETS", "в STL не найдено карманов глубже %.2f мм" % level_tol))
+        msgs.append(Message("warn", "design.msg.mesh_no_pockets", params={"depth": level_tol}))
     if blank is None:
         bsx = math.ceil(((bx1 - bx0) + 24.0) / 5.0) * 5.0
         bsy = math.ceil(((by1 - by0) + 24.0) / 5.0) * 5.0
         blank = Blank(bsx, bsy, round(thick, 2))
-        msgs.append(Message("info", "MESH_BLANK", "заготовка принята %.0f x %.0f x %.1f (габарит + 12 мм на сторону)"
-                            % (bsx, bsy, thick)))
-    msgs.append(Message("info", "MESH_RES", "шаг карты %.2f мм: контуры точны до ~%.2f мм, дуги - ломаные; контур детали "
-                        "сдвинут наружу, контуры карманов - внутрь на %.2f мм, чтобы не зарезать стенки"
-                        % (pitch, 0.6 * pitch, bias)))
+        msgs.append(Message("info", "design.msg.mesh_blank",
+                            params={"bx": bsx, "by": bsy, "thick": thick}))
+    msgs.append(Message("info", "design.msg.mesh_resolution",
+                        params={"pitch": pitch, "tol": 0.6 * pitch, "bias": bias}))
     d = Design("mesh", None, blank, round(thick, 2), outline, pockets, [], [],
                {"cells": n_have, "edge_band": round(2 * bias + 0.5, 3)},   # контур из STL точен до ~2*bias
                msgs, {"stl": stl_path, "pitch": pitch, "shift": [cx, cy, top]})

@@ -5,16 +5,23 @@ import json
 import os
 import re
 
+from .. import i18n
+
 _NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 
 
 class JobError(ValueError):
-    pass
+    """Ошибка валидации задания: несёт i18n-ключ и параметры (не готовый текст)."""
+
+    def __init__(self, code, params=None):
+        self.code = code
+        self.params = dict(params) if params else None
+        super().__init__(i18n.t(code, i18n.DEFAULT_LANG, **(self.params or {})))
 
 
 def validate_job(j, name=None):
     if not isinstance(j, dict):
-        raise JobError("задание должно быть JSON-объектом")
+        raise JobError("errors.job.not_object")
     out = {
         "schema": j.get("schema", 1),
         "name": j.get("name") or name or "job",
@@ -28,25 +35,25 @@ def validate_job(j, name=None):
         "notes": j.get("notes") or "",
     }
     if out["schema"] != 1:
-        raise JobError("схема задания %r не поддерживается" % out["schema"])
+        raise JobError("errors.job.bad_schema", {"schema": out["schema"]})
     if out["mesh"]:
         if not isinstance(out["mesh"], str) or ".." in out["mesh"].split("/") or out["mesh"].startswith("/"):
-            raise JobError("mesh: путь к STL относительно корня проекта, без '..'")
+            raise JobError("errors.job.mesh_path")
     elif not out["shape"] or not _NAME.match(str(out["shape"])):
-        raise JobError("в задании нет допустимого имени фигуры (shape) или файла mesh")
+        raise JobError("errors.job.no_shape")
     if not _NAME.match(str(out["name"])):
-        raise JobError("имя задания %r: буквы, цифры, точка, дефис, подчёркивание" % out["name"])
+        raise JobError("errors.job.bad_name", {"name": out["name"]})
     if out["preset"] is not None and not isinstance(out["preset"], str):
-        raise JobError("preset должен быть строкой")
+        raise JobError("errors.job.preset")
     if not isinstance(out["overrides"], dict) or not isinstance(out["tools"], dict) or not isinstance(out["options"], dict):
-        raise JobError("overrides, tools и options должны быть объектами")
+        raise JobError("errors.job.fields")
     for k, v in out["tools"].items():
         if v is not None and not isinstance(v, str):
-            raise JobError("tools.%s должен быть id фрезы (строкой)" % k)
+            raise JobError("errors.job.tool_id", {"key": k})
     if out["options"].get("flatten", "auto") not in ("auto", "on", "off"):
-        raise JobError("options.flatten: auto | on | off")
+        raise JobError("errors.job.flatten")
     if out["options"].get("profile_mode", "auto") not in ("auto", "full", "flip"):
-        raise JobError("options.profile_mode: auto | full | flip")
+        raise JobError("errors.job.profile_mode")
     return out
 
 
@@ -55,7 +62,7 @@ def load_job(path):
         try:
             j = json.load(f)
         except ValueError as e:
-            raise JobError("%s: не JSON (%s)" % (path, e))
+            raise JobError("errors.job.not_json", {"path": path, "err": str(e)})
     return validate_job(j, os.path.splitext(os.path.basename(path))[0])
 
 
@@ -79,5 +86,5 @@ def list_jobs(jobs_dir):
             try:
                 out.append(load_job(os.path.join(jobs_dir, fn)))
             except JobError as e:
-                out.append({"name": fn[:-5], "error": str(e)})
+                out.append({"name": fn[:-5], "error": {"code": e.code, "params": e.params or {}}})
     return out

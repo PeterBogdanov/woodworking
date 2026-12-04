@@ -7,6 +7,8 @@
 import json
 import os
 
+from .. import i18n
+
 TOOL_TYPES = ("flat", "bowl", "ball", "vee", "surfacing")
 ROLES = ("rough", "finish", "profile", "groove", "surface")
 TOOL_REQUIRED = ("id", "name", "type", "dia", "loc", "rpm", "rpm_max", "feed", "plunge", "ramp",
@@ -21,16 +23,21 @@ class LibraryError(ValueError):
     pass
 
 
+def _err(code, **params):
+    """Ошибка библиотеки как i18n-ключ + параметры (резолвится на месте или фронтом)."""
+    return {"code": code, "params": params}
+
+
 def _num(rec, key, what, errors, required):
     if key not in rec:
         if required:
-            errors.append("%s: нет поля %r" % (what, key))
+            errors.append(_err("errors.library.missing_field", what=what, field=key))
         return
     v = rec[key]
     if isinstance(v, bool) or not isinstance(v, (int, float)):
-        errors.append("%s: поле %r должно быть числом, а не %r" % (what, key, v))
+        errors.append(_err("errors.library.not_number", what=what, field=key, value=v))
     elif v < 0:
-        errors.append("%s: поле %r отрицательное" % (what, key))
+        errors.append(_err("errors.library.negative", what=what, field=key))
 
 
 def validate_tool(rec):
@@ -38,32 +45,35 @@ def validate_tool(rec):
     what = "фреза %r" % rec.get("id", "?")
     for k in TOOL_REQUIRED:
         if k not in rec:
-            errors.append("%s: нет поля %r" % (what, k))
+            errors.append(_err("errors.library.missing_field", what=what, field=k))
     if errors:
         return errors
     if not isinstance(rec["id"], str) or not rec["id"].strip():
-        errors.append("фреза: пустой id")
+        errors.append(_err("errors.library.tool_empty_id"))
     if rec["type"] not in TOOL_TYPES:
-        errors.append("%s: тип %r, допустимы %s" % (what, rec["type"], "/".join(TOOL_TYPES)))
+        errors.append(_err("errors.library.bad_type", what=what, value=rec["type"],
+                           allowed="/".join(TOOL_TYPES)))
     for k in TOOL_NUMERIC:
         _num(rec, k, what, errors, required=(k in TOOL_REQUIRED))
     if not isinstance(rec["roles"], list) or not rec["roles"]:
-        errors.append("%s: roles должен быть непустым списком" % what)
+        errors.append(_err("errors.library.roles_list", what=what))
     else:
         for r in rec["roles"]:
             if r not in ROLES:
-                errors.append("%s: роль %r, допустимы %s" % (what, r, "/".join(ROLES)))
+                errors.append(_err("errors.library.bad_role", what=what, role=r,
+                                   allowed="/".join(ROLES)))
     if not errors:
         if rec["type"] == "bowl" and not rec.get("corner_r"):
-            errors.append("%s: у чашечной фрезы нужен corner_r (радиус скругления)" % what)
+            errors.append(_err("errors.library.bowl_corner_r", what=what))
         if rec["type"] == "ball" and not rec.get("corner_r"):
-            errors.append("%s: у шаровой фрезы нужен corner_r (= dia/2)" % what)
+            errors.append(_err("errors.library.ball_corner_r", what=what))
         if rec.get("corner_r", 0) > rec["dia"] / 2.0 + 1e-6:
-            errors.append("%s: corner_r больше радиуса фрезы" % what)
+            errors.append(_err("errors.library.corner_r_too_big", what=what))
         if rec["rpm"] > rec["rpm_max"]:
-            errors.append("%s: rpm %s больше rpm_max %s" % (what, rec["rpm"], rec["rpm_max"]))
+            errors.append(_err("errors.library.rpm_over_max", what=what, rpm=rec["rpm"],
+                               rpm_max=rec["rpm_max"]))
         if rec["doc"] <= 0:
-            errors.append("%s: doc (глубина за проход) должна быть > 0" % what)
+            errors.append(_err("errors.library.doc_positive", what=what))
     return errors
 
 
@@ -72,7 +82,7 @@ def validate_material(rec):
     what = "материал %r" % rec.get("id", "?")
     for k in MATERIAL_REQUIRED:
         if k not in rec:
-            errors.append("%s: нет поля %r" % (what, k))
+            errors.append(_err("errors.library.missing_field", what=what, field=k))
     if errors:
         return errors
     for k in ("feed_scale", "rpm", "dial"):
@@ -80,26 +90,27 @@ def validate_material(rec):
     if "janka" in rec and rec["janka"] is not None:
         _num(rec, "janka", what, errors, False)
     if not errors and not (0.2 <= rec["feed_scale"] <= 3.0):
-        errors.append("%s: feed_scale %s вне разумного 0.2..3" % (what, rec["feed_scale"]))
+        errors.append(_err("errors.library.feed_scale_range", what=what, value=rec["feed_scale"]))
     return errors
 
 
 def validate_machine(rec):
     errors = []
+    what = "станок"
     for k in MACHINE_REQUIRED:
         if k not in rec:
-            errors.append("станок: нет поля %r" % k)
+            errors.append(_err("errors.library.missing_field", what=what, field=k))
     if errors:
         return errors
     f = rec["field"]
     if not (isinstance(f, list) and len(f) == 2 and all(isinstance(x, (int, float)) for x in f)):
-        errors.append("станок: field должен быть [X, Y] в мм")
+        errors.append(_err("errors.library.machine_field"))
     for k in ("z_safe", "z_link", "profile_extra"):
-        _num(rec, k, "станок", errors, True)
+        _num(rec, k, what, errors, True)
     t = rec["tabs"]
     for k in ("count", "len", "h", "ramp"):
         if k not in t:
-            errors.append("станок: tabs без поля %r" % k)
+            errors.append(_err("errors.library.machine_tabs_field", field=k))
     return errors
 
 
@@ -116,18 +127,18 @@ class Library(object):
         for t in self.tools:
             errors += validate_tool(t)
             if t.get("id") in ids:
-                errors.append("фреза %r встречается дважды" % t["id"])
+                errors.append(_err("errors.library.duplicate_tool", id=t["id"]))
             ids.add(t.get("id"))
         ids = set()
         refs = 0
         for m in self.materials:
             errors += validate_material(m)
             if m.get("id") in ids:
-                errors.append("материал %r встречается дважды" % m["id"])
+                errors.append(_err("errors.library.duplicate_material", id=m["id"]))
             ids.add(m.get("id"))
             refs += 1 if m.get("reference") else 0
         if self.materials and refs != 1:
-            errors.append("ровно один материал должен быть отмечен reference: true (сейчас %d)" % refs)
+            errors.append(_err("errors.library.reference_count", count=refs))
         errors += validate_machine(self.machine)
         return errors
 
@@ -171,20 +182,26 @@ class Library(object):
         return t
 
 
+def _resolve(errors):
+    """Список dict-ошибок -> список резолвленных строк (en, для ValueError-сообщения)."""
+    return [i18n.t(e["code"], None, **e.get("params", {})) for e in errors]
+
+
 def load(data_dir):
     def rd(name):
         p = os.path.join(data_dir, name)
         if not os.path.isfile(p):
-            raise LibraryError("нет файла %s" % p)
+            raise LibraryError(i18n.t("errors.library.file_missing", None, path=p))
         with open(p, encoding="utf-8") as f:
             try:
                 return json.load(f)
             except ValueError as e:
-                raise LibraryError("%s: не JSON (%s)" % (p, e))
+                raise LibraryError(i18n.t("errors.library.not_json", None, path=p, err=str(e)))
     lib = Library(rd("tools.json"), rd("materials.json"), rd("machine.json"), data_dir)
     errors = lib.validate()
     if errors:
-        raise LibraryError("библиотека %s:\n  " % data_dir + "\n  ".join(errors))
+        raise LibraryError(i18n.t("errors.library.heading", None, dir=data_dir)
+                           + "\n  " + "\n  ".join(_resolve(errors)))
     return lib
 
 
@@ -192,7 +209,7 @@ def save(lib, data_dir=None):
     data_dir = data_dir or lib.data_dir
     errors = lib.validate()
     if errors:
-        raise LibraryError("\n".join(errors))
+        raise LibraryError("\n".join(_resolve(errors)))
     for name, obj in (("tools.json", lib.tools), ("materials.json", lib.materials), ("machine.json", lib.machine)):
         p = os.path.join(data_dir, name)
         tmp = p + ".tmp"
@@ -211,7 +228,7 @@ def upsert(lib, kind, rec):
         errors = validate_material(rec)
         coll = lib.materials
     else:
-        return ["неизвестный раздел библиотеки %r" % kind]
+        return [_err("errors.library.unknown_kind", kind=kind)]
     if errors:
         return errors
     for i, r in enumerate(coll):
@@ -247,11 +264,11 @@ def references_in_jobs(jobs_dir, kind, rid):
 def remove(lib, kind, rid, jobs_dir=None):
     coll = lib.tools if kind == "tools" else lib.materials if kind == "materials" else None
     if coll is None:
-        return ["неизвестный раздел библиотеки %r" % kind]
+        return [_err("errors.library.unknown_kind", kind=kind)]
     if not any(r["id"] == rid for r in coll):
-        return ["записи %r нет" % rid]
+        return [_err("errors.library.not_found", id=rid)]
     used = references_in_jobs(jobs_dir, kind, rid)
     if used:
-        return ["запись %r используется заданиями: %s" % (rid, ", ".join(used))]
+        return [_err("errors.library.in_use", id=rid, jobs=", ".join(used))]
     coll[:] = [r for r in coll if r["id"] != rid]
     return lib.validate()
