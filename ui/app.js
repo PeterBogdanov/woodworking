@@ -1344,10 +1344,142 @@ function reRenderTranslatables() {
   if (sel) sel.value = BoardcamI18n.getLang();
 }
 
+/* ---------- photo to relief ---------- */
+var reliefInitDone = false;
+function initRelief() {
+  if (reliefInitDone) return;
+  reliefInitDone = true;
+
+  var fileInput = $('#relief-file-input');
+  var dropzone = $('#relief-dropzone');
+  var clearBtn = $('#relief-clear-file');
+  var generateBtn = $('#relief-generate');
+  var imgPreview = $('#relief-img-preview');
+  var statusEl = $('#relief-status');
+  var errorEl = $('#relief-error');
+  var resultCard = $('#relief-result-card');
+  var dataUrl = null;
+
+  function resetImage() {
+    dataUrl = null;
+    fileInput.value = '';
+    imgPreview.hidden = true;
+    clearBtn.hidden = true;
+    generateBtn.disabled = true;
+    setErr(errorEl, '');
+  }
+
+  function handleImageFile(file) {
+    if (!file || !file.type.match(/^image\//)) {
+      setErr(errorEl, t('relief.chooseImage'));
+      return;
+    }
+    setErr(errorEl, '');
+    var img = new Image();
+    img.onload = function () {
+      var maxDim = 512;
+      var w = img.width, h = img.height;
+      if (w > maxDim || h > maxDim) {
+        var scale = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      imgPreview.src = dataUrl;
+      imgPreview.hidden = false;
+      clearBtn.hidden = false;
+      generateBtn.disabled = false;
+    };
+    img.src = URL.createObjectURL(file);
+  }
+
+  dropzone.addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function () {
+    if (fileInput.files && fileInput.files[0]) handleImageFile(fileInput.files[0]);
+  });
+  clearBtn.addEventListener('click', resetImage);
+
+  generateBtn.addEventListener('click', async function () {
+    setErr(errorEl, '');
+    statusEl.textContent = t('relief.generating');
+    generateBtn.disabled = true;
+    try {
+      var payload = {
+        image: dataUrl,
+        width: parseFloat($('#relief-width').value) || 200,
+        height: parseFloat($('#relief-height').value) || 200,
+        max_depth: parseFloat($('#relief-max-depth').value) || 5,
+        stock_thickness: parseFloat($('#relief-stock-thickness').value) || 20,
+        contrast: parseFloat($('#relief-contrast').value) || 1,
+        invert: $('#relief-invert').checked,
+        blur: parseFloat($('#relief-blur').value) || 0,
+        edge_crop: parseInt($('#relief-edge-crop').value) || 0,
+        rough: {
+          dia: parseFloat($('#relief-rough-dia').value) || 6.35,
+          stepover: parseFloat($('#relief-rough-stepover').value) || 3.2,
+          stepdown: parseFloat($('#relief-rough-stepdown').value) || 2,
+          allowance: parseFloat($('#relief-rough-allowance').value) || 0.5,
+          feed: parseInt($('#relief-rough-feed').value) || 2000,
+          plunge: parseInt($('#relief-rough-plunge').value) || 500,
+          rpm: parseInt($('#relief-rough-rpm').value) || 16000
+        },
+        finish: {
+          dia: parseFloat($('#relief-finish-dia').value) || 3.175,
+          stepover: parseFloat($('#relief-finish-stepover').value) || 1,
+          feed: parseInt($('#relief-finish-feed').value) || 1500,
+          plunge: parseInt($('#relief-finish-plunge').value) || 400,
+          rpm: parseInt($('#relief-finish-rpm').value) || 16000
+        }
+      };
+      var res = await api('POST', '/api/relief', payload);
+      statusEl.textContent = t('relief.done');
+      resultCard.hidden = false;
+
+      $('#relief-depth-img').src = 'data:image/png;base64,' + res.depth_png;
+      $('#relief-relief-img').src = 'data:image/png;base64,' + res.relief_png;
+
+      var s = res.summary || {};
+      $('#relief-summary').innerHTML =
+        '<p>' + t('relief.summaryDims', { w: s.width, h: s.height }) + '</p>' +
+        '<p>' + t('relief.summaryMaxDepth', { d: s.max_depth }) + '</p>' +
+        '<p>' + t('relief.summaryTime', { m: s.est_time_min }) + '</p>' +
+        '<p>' + t('relief.summaryLines', { n: s.nc_lines }) + '</p>';
+
+      var warnEl = $('#relief-warnings');
+      var warnings = res.warnings || [];
+      warnEl.innerHTML = warnings.length
+        ? '<p><strong>' + t('relief.warnings') + '</strong></p>' + warnings.map(function (w) { return '<p>' + t(w.code, w.params) + '</p>'; }).join('')
+        : '';
+
+      var errEl = $('#relief-errors');
+      var errors = res.errors || [];
+      errEl.innerHTML = errors.length
+        ? '<p><strong>' + t('relief.errors') + '</strong></p>' + errors.map(function (e) { return '<p>' + t(e.code, e.params) + '</p>'; }).join('')
+        : '';
+
+      $('#relief-download-stl').setAttribute('href', res.download.stl);
+      $('#relief-download-nc').setAttribute('href', res.download.nc);
+      $('#relief-preview').textContent = res.preview + '\n...';
+    } catch (e) {
+      setErr(errorEl, t('relief.error', { msg: e.message }));
+      statusEl.textContent = '';
+    } finally {
+      generateBtn.disabled = !dataUrl;
+    }
+  });
+
+  resetImage();
+}
+
+
 /* ---------- старт ---------- */
 async function init() {
   $all('.tab').forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); }); });
-  initJobs(); initLibrary(); initRuns(); initSurface(); initSketch();
+  initJobs(); initLibrary(); initRuns(); initSurface(); initSketch(); initRelief();
   await Promise.all([loadDoctor(), loadShapes(), loadLibrary()]);
   loadSurfaceTools();
   await loadJobs();
