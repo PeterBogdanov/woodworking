@@ -105,6 +105,34 @@ def finish_pass(g, z, width_mm, height_mm, stepover, z_safe, feed, plunge):
         g.go(z=z_safe, move='G0')
 
 
+def tool_params(rec, role, allowance=0.5):
+    """Запись фрезы из библиотеки (dict) → параметры для generate().
+
+    role: "rough" | "finish". Черновая берёт doc как шаг по глубине (stepdown)
+    и припуск allowance; чистовая — только растр по поверхности. Подачи, обороты
+    и шаг строк берутся из записи фрезы (stepover=0 → авто: dia*0.5 / dia*0.1).
+    """
+    rec = rec or {}
+    dia = float(rec.get("dia", 6.35) or 6.35)
+    if role == "rough":
+        return {
+            "dia": dia,
+            "stepover": float(rec.get("stepover") or dia * 0.5),
+            "stepdown": float(rec.get("doc") or 1.0),
+            "allowance": float(allowance),
+            "feed": float(rec.get("feed", 2000.0) or 2000.0),
+            "plunge": float(rec.get("plunge", 500.0) or 500.0),
+            "rpm": float(rec.get("rpm", 16000.0) or 16000.0),
+        }
+    return {
+        "dia": dia,
+        "stepover": float(rec.get("stepover") or dia * 0.1),
+        "feed": float(rec.get("feed", 2000.0) or 2000.0),
+        "plunge": float(rec.get("plunge", 500.0) or 500.0),
+        "rpm": float(rec.get("rpm", 16000.0) or 16000.0),
+    }
+
+
 def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machine):
     """heights (H,W) float32 (мм, верх = stock_thickness) → GCode тела траектории.
 

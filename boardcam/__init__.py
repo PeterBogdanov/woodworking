@@ -9,7 +9,7 @@
 import os
 import subprocess
 
-VERSION = "4.0.0"   # SemVer: MAJOR.MINOR.PATCH — меняется осознанно при релизе
+VERSION = "4.1.0"   # SemVer: MAJOR.MINOR.PATCH — меняется осознанно при релизе
 
 
 def build_id():
@@ -25,6 +25,6 @@ def build_id():
 
 
 def full_version():
-    """Полная версия для показа: '4.0.0+abc1234' (или '4.0.0', если git недоступен)."""
+    """Полная версия для показа: '4.1.0+abc1234' (или '4.1.0', если git недоступен)."""
     b = build_id()
     return "%s+%s" % (VERSION, b) if b else VERSION
