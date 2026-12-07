@@ -160,6 +160,15 @@ function paramKind(p) {
   if (typeof d === 'number' || (typeof d === 'string' && d.trim() !== '' && isFinite(Number(d)))) return { type: 'number' };
   return { type: 'text' };
 }
+/* Локализованное имя/подсказка параметра фигуры (fallback — имя переменной). */
+function paramLabel(shape, name) {
+  var k = 'param.' + shape + '.' + name;
+  return (BoardcamI18n.has(k)) ? t(k) : name;
+}
+function paramHint(shape, name) {
+  var k = 'param.' + shape + '.' + name + '.hint';
+  return (BoardcamI18n.has(k)) ? t(k) : '';
+}
 
 /* ---------- библиотека (данные) ---------- */
 async function loadLibrary() {
@@ -340,7 +349,7 @@ function renderOverrides() {
       input.value = ''; setOverride(name, '', kind);
     } });
     tb.appendChild(h('tr', {}, [
-      h('td', { text: name, title: p.description || '' }),
+      h('td', { text: paramLabel(j.shape, name), title: paramHint(j.shape, name) }),
       h('td', { class: 'preset-val', text: presetVal === '' ? '—' : presetVal }),
       h('td', {}, input),
       h('td', {}, clearBtn)

@@ -156,6 +156,7 @@ global.BoardcamI18n = {
   ready: function () { return ready; },
   onLangChange: function (fn) { listeners.push(fn); },
   translateStatic: translateStatic,
+  has: function (code) { return resolve(code, current) !== null; },
   languages: function () {
     if (langList.length) return langList.map(function (l) { return { code: l.code, name: l.name }; });
     return Object.keys(catalogs).map(function (c) {
