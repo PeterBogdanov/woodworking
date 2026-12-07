@@ -13,6 +13,7 @@ AI Task Dispatcher — woodworking project
   python dispatcher.py "задача" --strong     # принудительно DeepSeek v4-pro
   python dispatcher.py "задача" --verify     # Ollama → проверка DeepSeek
   python dispatcher.py "задача" --context tray        # подставить контекст context/tray.md
+  python dispatcher.py "задача" --context all         # подставить ВСЕ context/*.md
   python dispatcher.py --contexts            # список доступных контекстов
   python dispatcher.py --report              # сводка по токенам/моделям
 
@@ -167,9 +168,16 @@ def load_context(name):
 
 
 def build_prompt(task, contexts):
-    """Задача + подставленный контекст проекта (для точного ответа)."""
-    parts = [load_context(c) for c in contexts]
-    parts = [p for p in parts if p]
+    """Задача + подставленный контекст проекта. 'all' = все context/*.md."""
+    names = list(contexts or [])
+    if "all" in names:
+        names = [n for n, _ in list_contexts()] + [n for n in names if n != "all"]
+    parts, seen = [], set()
+    for n in names:
+        p = load_context(n)
+        if p and p not in seen:
+            seen.add(p)
+            parts.append(p)
     if not parts:
         return task
     return ("Справочный контекст проекта (используй его для точного ответа):\n\n"
