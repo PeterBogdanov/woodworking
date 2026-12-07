@@ -29,6 +29,7 @@ DeepSeek — контроль, архитектура, сложное и точ�
 python3 dispatcher.py --contexts                                    # список контекстов
 python3 dispatcher.py "вопрос" --context tray                       # один контекст
 python3 dispatcher.py "вопрос" --context selection --context data   # несколько
+python3 dispatcher.py "вопрос" --context all                        # сразу все context/*.md
 python3 dispatcher.py "вопрос" --context cam --verify               # + проверка DeepSeek
 ```
 
