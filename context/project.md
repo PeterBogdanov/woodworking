@@ -1,24 +1,38 @@
-# boardcam — общие сведения
+# boardcam — общие сведения и правила
 
-CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker, контроллер MASSO G3 Touch,
-фрезер Makita RT0701C.
+CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker, MASSO G3 Touch, фрезер Makita RT0701C.
+Стек: Python 3 (stdlib + babel), фронтенд ванильный JS (без бандлера), геометрия через OpenSCAD.
 
-Структура:
-- boardcam/ — библиотека (cam/design/geometry/jobs/library/post/verify/scad/selection/preview)
-- data/machine.json, data/tools.json, data/materials.json — станок/фрезы/материалы
-- shapes/*.scad + shapes/*.json — фигуры и наборы параметров
-- jobs/*.json — задания; ui/ — веб-интерфейс; out/ — результаты
-- boardcam/i18n.py + locales/{en,ru}.json — локализация
+## Маршрутизация моделей (AGENT.md)
+- Ollama (qwen3-coder:30b) — ПО МАКСИМУМУ: рутина, правки по примеру, тесты, документация, простые вопросы.
+- DeepSeek flash — проверка результата Ollama.
+- DeepSeek v4-pro — сложное: новые модули, мультифайловые правки, архитектура, «не работает».
+- Правило: сначала Ollama, DeepSeek — контроль/эскалация. Не знаешь кому — вверх.
 
-Конвейер: фигура OpenSCAD (echo-контракт) → design → план (выбор фрез, отказы/причины) →
-траектории (rough/finish/profile/groove/surface) → постпроцессор MASSO → .nc → отчёт + карта работы.
+## Карта модулей
+- boardcam/cam/ — траектории (ops, pocket, gcode, tabs, settings)
+- boardcam/design/ — модель изделия (model, from_mesh, io)
+- boardcam/geometry/ — полилинии, офсеты, расстояния
+- boardcam/jobs/ — задания и прогон (jobfile, run, jobsheet, package)
+- boardcam/library/ — загрузка/валидация data (store)
+- boardcam/post/ — постпроцессор MASSO (masso)
+- boardcam/preview/ — топ-вид SVG
+- boardcam/scad/ — OpenSCAD (runner, echo, svg, stl)
+- boardcam/selection/ — выбор фрез и отказы (rules, messages)
+- boardcam/verify/ — проверки (lint, heightmap, analytic, report)
+- boardcam/server.py — HTTP API; boardcam/i18n.py + locales/ — локализация
+- ui/ — фронтенд; scripts/check_i18n.py — проверка локалей
 
-Команды:
+## Команды
 - python3 -m boardcam doctor
 - python3 -m boardcam build <shape> [--preset NAME] [--set k=v]
 - python3 -m boardcam plan jobs/<job>.json
 - python3 -m boardcam generate jobs/<job>.json
-- python3 scripts/check_i18n.py
-- python3 -m pytest tests/
+- python3 scripts/check_i18n.py ; python3 -m pytest tests/
+- python3 dispatcher.py "задача" --context <тема>
 
-Язык CLI: LANG=ru_RU.UTF-8 / LANG=en_US.UTF-8.
+## Конвенции
+- Одна задача — один коммит; коммит-сообщение на английском.
+- После правки — тесты; если тестов на это место нет — добавить.
+- Пользовательские сообщения — через i18n (ключ + params), не хардкод.
+- Язык CLI: LANG=ru_RU.UTF-8 / LANG=en_US.UTF-8.
