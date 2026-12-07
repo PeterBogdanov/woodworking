@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Плоское превью сверху (SVG): заготовка, контур, карманы, траектории по ролям."""
 
-from .. import VERSION, i18n
+from .. import VERSION, full_version, i18n
 
 COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'surface': '#999'}
 
@@ -41,7 +41,7 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None):
         d = "M " + " L ".join("%.2f,%.2f" % T(p) for p in pts[::step])
         o.append('<path d="%s" fill="none" stroke="%s" stroke-width="0.5" opacity="0.8"/>' % (d, COLORS.get(kind, '#000')))
     o.append('<text x="14" y="22" font-family="monospace" font-size="13" fill="#222">%s</text>'
-             % i18n.t("preview.title", lang, version=VERSION,
+             % i18n.t("preview.title", lang, version=full_version(),
                       title=title or "%s / %s" % (design.shape, design.source.get("preset") or "")))
     y = 40
     for role, col in COLORS.items():

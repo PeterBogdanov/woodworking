@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Постпроцессор MASSO G3: шапка и преамбула файла. Тело и хвост пишут операции."""
 
-from .. import VERSION, i18n
+from .. import VERSION, full_version, i18n
 
 
 def zero_note(blank, side="top", lang=None):
@@ -19,7 +19,7 @@ def header_lines(title, tool, ctx, lang=None):
     L = []
     L.append("(" + "=" * 68 + ")")
     L.append("( " + title)
-    L.append("( " + i18n.t("gcode.header.units", lang, version=VERSION,
+    L.append("( " + i18n.t("gcode.header.units", lang, version=full_version(),
                           oscad=ctx.get("openscad_version", "?")))
     L.append("( SHAPE    : %s / %s  |  job: %s  |  run: %s" % (ctx.get("shape"), ctx.get("preset") or "-",
                                                              ctx.get("job") or "-", ctx.get("stamp") or "-"))

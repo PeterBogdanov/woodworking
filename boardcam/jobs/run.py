@@ -10,7 +10,7 @@ import os
 import shutil
 import time
 
-from .. import VERSION, i18n
+from .. import VERSION, full_version, i18n
 from ..cam import ops
 from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
@@ -106,7 +106,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         files.append((op.filename, g, tool, op.title, side))
 
     # -------------------------------------------------------------------- отчёт ---
-    rep.section(i18n.t("report.section.product", lang, version=VERSION, osc=ctx["openscad_version"]))
+    rep.section(i18n.t("report.section.product", lang, version=full_version(), osc=ctx["openscad_version"]))
     rep.line(i18n.t("report.product.shape", lang, shape=design.shape,
                     preset=design.source.get("preset") or "-") +
              (i18n.t("report.product.job", lang, job=job_name) if job_name else ""))
@@ -298,7 +298,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         shutil.copyfile(stl_path, os.path.join(tmp_dir, "model.stl"))
     if res.heightmap is not None:
         res.heightmap.save(os.path.join(tmp_dir, "machined.bin"))
-    meta = {"boardcam": VERSION, "stamp": stamp, "job": job_name, "verdict": rep.verdict, "ok": rep.ok,
+    meta = {"boardcam": full_version(), "stamp": stamp, "job": job_name, "verdict": rep.verdict, "ok": rep.ok,
             "files": res.files, "seconds": round(time.time() - t_start, 1),
             "design": design.to_dict(), "plan": plan.to_dict()}
     with open(os.path.join(tmp_dir, "design.json"), "w", encoding="utf-8") as f:
