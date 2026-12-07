@@ -12,6 +12,8 @@ AI Task Dispatcher — woodworking project
   python dispatcher.py "задача" --deepseek   # принудительно в DeepSeek
   python dispatcher.py "задача" --strong     # принудительно DeepSeek v4-pro
   python dispatcher.py "задача" --verify     # Ollama → проверка DeepSeek
+  python dispatcher.py "задача" --context tray        # подставить контекст context/tray.md
+  python dispatcher.py --contexts            # список доступных контекстов
   python dispatcher.py --report              # сводка по токенам/моделям
 
 Учёт использования (кто что делал и сколько токенов):
@@ -141,6 +143,38 @@ def print_usage_report() -> None:
     print(f"{'ИТОГО':<24} {t.get('calls', 0):>7} {t.get('prompt_tokens', 0):>10} "
           f"{t.get('completion_tokens', 0):>10} {t.get('total_tokens', 0):>10}")
 
+# ── Контекст проекта (справочные .md, подставляются в промпт) ──────────────────
+CONTEXT_DIR = os.path.join(REPO_ROOT, "context")
+
+
+def list_contexts():
+    """Доступные контексты: [(имя, путь)] из context/*.md."""
+    out = []
+    if os.path.isdir(CONTEXT_DIR):
+        for fn in sorted(os.listdir(CONTEXT_DIR)):
+            if fn.endswith(".md"):
+                out.append((fn[:-3], os.path.join(CONTEXT_DIR, fn)))
+    return out
+
+
+def load_context(name):
+    """Текст context/<name>.md или None."""
+    for n, p in list_contexts():
+        if n == name:
+            with open(p, encoding="utf-8") as f:
+                return f.read().strip()
+    return None
+
+
+def build_prompt(task, contexts):
+    """Задача + подставленный контекст проекта (для точного ответа)."""
+    parts = [load_context(c) for c in contexts]
+    parts = [p for p in parts if p]
+    if not parts:
+        return task
+    return ("Справочный контекст проекта (используй его для точного ответа):\n\n"
+            + "\n\n".join(parts) + "\n\nЗАДАЧА: " + task)
+
 # ── HTTP helpers ─────────────────────────────────────────────────────────────
 def _post(url: str, payload: dict, headers=None) -> dict:
     data = json.dumps(payload).encode()
@@ -195,7 +229,7 @@ def is_complex(task: str) -> bool:
     low = task.lower()
     return any(kw in low for kw in COMPLEX_KEYWORDS)
 
-def dispatch(task: str, force=None, verify: bool = False) -> None:
+def dispatch(task: str, force=None, verify: bool = False, contexts=None) -> None:
     print(f"\n{'='*60}")
     print(f"ЗАДАЧА: {textwrap.shorten(task, 120)}")
     print(f"{'='*60}\n")
@@ -203,6 +237,8 @@ def dispatch(task: str, force=None, verify: bool = False) -> None:
     # Ollama по умолчанию; DeepSeek — только явно (--deepseek/--strong) или при неудаче Ollama.
     route = "deepseek" if force == "deepseek" else "ollama"
     fell_back = False
+    contexts = contexts or []
+    prompt = build_prompt(task, contexts)
 
     system = (
         "Ты — помощник в проекте деревообработки (boardcam). "
@@ -211,7 +247,7 @@ def dispatch(task: str, force=None, verify: bool = False) -> None:
 
     if route == "ollama":
         try:
-            answer, usage = ask_ollama(task, system)
+            answer, usage = ask_ollama(prompt, system)
             log_usage(_usage_record(
                 task, OLLAMA_MODEL, "ollama",
                 "forced-ollama" if force == "ollama" else "default",
@@ -239,7 +275,7 @@ def dispatch(task: str, force=None, verify: bool = False) -> None:
 
     else:  # deepseek (явный выбор или fallback после неудачи Ollama)
         model = DEEPSEEK_STRONG if is_complex(task) else DEEPSEEK_CHEAP
-        answer, usage = ask_deepseek(task, system, model=model)
+        answer, usage = ask_deepseek(prompt, system, model=model)
         log_usage(_usage_record(
             task, model, "deepseek",
             "fallback" if fell_back else "forced-deepseek",
@@ -267,7 +303,21 @@ def main():
     parser.add_argument("--model",    help="Модель для записи --log (по умолчанию deepseek-v4-pro)")
     parser.add_argument("--prompt",   type=int, default=0, help="prompt-токены для --log")
     parser.add_argument("--completion", type=int, default=0, help="completion-токены для --log")
+    parser.add_argument("--context", action="append", default=[],
+                        help="Добавить контекст context/<name>.md (можно несколько раз)")
+    parser.add_argument("--contexts", action="store_true",
+                        help="Показать доступные контексты и выйти")
     args = parser.parse_args()
+
+    if args.contexts:
+        ctxs = list_contexts()
+        if not ctxs:
+            print("Нет контекстов: папка context/ пуста или отсутствует.")
+        else:
+            print("Доступные контексты (context/*.md):")
+            for n, p in ctxs:
+                print("  %-16s %s" % (n, p))
+        sys.exit(0)
 
     if args.report:
         print_usage_report()
@@ -299,7 +349,7 @@ def main():
         global DEEPSEEK_CHEAP
         DEEPSEEK_CHEAP = DEEPSEEK_STRONG
 
-    dispatch(task, force=force, verify=args.verify)
+    dispatch(task, force=force, verify=args.verify, contexts=args.context)
 
 if __name__ == "__main__":
     main()
