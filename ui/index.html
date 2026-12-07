@@ -371,25 +371,22 @@
       <div class="card">
         <h3 data-i18n="relief.roughTool"></h3>
         <div class="grid2">
-          <label><span data-i18n="relief.dia"></span><input id="relief-rough-dia" type="number" value="6.35" min="0.1" step="0.1"></label>
-          <label><span data-i18n="relief.stepover"></span><input id="relief-rough-stepover" type="number" value="3.2" min="0.1" step="0.1"></label>
-          <label><span data-i18n="relief.stepdown"></span><input id="relief-rough-stepdown" type="number" value="2" min="0.1" step="0.1"></label>
-          <label><span data-i18n="relief.allowance"></span><input id="relief-rough-allowance" type="number" value="0.5" min="0" step="0.1"></label>
-          <label><span data-i18n="relief.feed"></span><input id="relief-rough-feed" type="number" value="2000" min="1"></label>
-          <label><span data-i18n="relief.plunge"></span><input id="relief-rough-plunge" type="number" value="500" min="1"></label>
-          <label><span data-i18n="relief.rpm"></span><input id="relief-rough-rpm" type="number" value="16000" min="1"></label>
+          <label><span data-i18n="relief.tool"></span>
+            <select id="relief-rough-tool"></select>
+          </label>
+          <label><span data-i18n="relief.allowance"></span>
+            <input id="relief-rough-allowance" type="number" value="0.5" min="0" step="0.1">
+          </label>
         </div>
+        <small id="relief-rough-hint" class="hint"></small>
       </div>
 
       <div class="card">
         <h3 data-i18n="relief.finishTool"></h3>
-        <div class="grid2">
-          <label><span data-i18n="relief.dia"></span><input id="relief-finish-dia" type="number" value="3.175" min="0.1" step="0.1"></label>
-          <label><span data-i18n="relief.stepover"></span><input id="relief-finish-stepover" type="number" value="1" min="0.1" step="0.1"></label>
-          <label><span data-i18n="relief.feed"></span><input id="relief-finish-feed" type="number" value="1500" min="1"></label>
-          <label><span data-i18n="relief.plunge"></span><input id="relief-finish-plunge" type="number" value="400" min="1"></label>
-          <label><span data-i18n="relief.rpm"></span><input id="relief-finish-rpm" type="number" value="16000" min="1"></label>
-        </div>
+        <label><span data-i18n="relief.tool"></span>
+          <select id="relief-finish-tool"></select>
+        </label>
+        <small id="relief-finish-hint" class="hint"></small>
       </div>
 
       <div class="btns" style="margin-top:12px">
@@ -406,6 +403,9 @@
         <img id="relief-depth-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
         <h3 data-i18n="relief.reliefPreview"></h3>
         <img id="relief-relief-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
+        <h3 data-i18n="relief.machinedPreview"></h3>
+        <img id="relief-machined-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
+        <p class="hint" data-i18n="relief.machinedHint"></p>
         <h3 data-i18n="relief.summary"></h3>
         <div id="relief-summary"></div>
         <div id="relief-warnings"></div>

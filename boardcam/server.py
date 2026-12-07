@@ -566,7 +566,7 @@ def make_handler(root):
             import time
 
             from .post import grbl
-            from .relief import depth, relief as relmod, toolpath
+            from .relief import depth, relief as relmod, simulate, toolpath
             from .relief.validate import validate
 
             b = self._body()
@@ -589,24 +589,39 @@ def make_handler(root):
             edge_crop = int(num("edge_crop", 0))
             invert = bool(b.get("invert", False))
 
-            def tool(d, defaults):
-                out = {}
-                for k, v in (d or {}).items():
-                    try:
-                        out[k] = float(v)
-                    except (TypeError, ValueError):
-                        continue
-                for k, v in defaults.items():
-                    out.setdefault(k, v)
-                return out
+            lib = self._lib()
 
-            rough = tool(b.get("rough"), {"dia": 6.35, "stepover": 3.2, "stepdown": 2.0,
-                                          "allowance": 0.5, "feed": 2000.0, "plunge": 500.0,
-                                          "rpm": 16000.0})
-            finish = tool(b.get("finish"), {"dia": 3.175, "stepover": 1.0,
-                                            "feed": 1500.0, "plunge": 400.0, "rpm": 16000.0})
+            def resolve_tool(spec, role, allowance=0.5):
+                """spec (dict со строкой id) → (params, rec): параметры фрезы + запись.
 
-            machine = self._lib().machine or {}
+                Фрезы берутся из библиотеки; id — spec["tool"] или сама строка.
+                Если id не задан/не найден — фреза по роли (первая подходящая,
+                иначе любая). Без фрез в библиотеке — ошибка.
+                """
+                tid = None
+                if isinstance(spec, str):
+                    tid = spec
+                elif isinstance(spec, dict):
+                    tid = spec.get("tool")
+                    if "allowance" in spec:
+                        try:
+                            allowance = float(spec["allowance"])
+                        except (TypeError, ValueError):
+                            pass
+                rec = lib.tool(str(tid)) if tid else None
+                if tid and rec is None:
+                    raise ApiError(400, "errors.relief.tool_not_found", {"id": str(tid)})
+                if rec is None:
+                    cands = lib.tools_for(role) or lib.tools
+                    rec = cands[0] if cands else None
+                if rec is None:
+                    raise ApiError(400, "errors.relief.no_tools")
+                return toolpath.tool_params(rec, role, allowance), rec
+
+            rough, rough_rec = resolve_tool(b.get("rough"), "rough", allowance=0.5)
+            finish, finish_rec = resolve_tool(b.get("finish"), "finish")
+
+            machine = lib.machine or {}
 
             hm = depth.compute_heightmap(raw, contrast=contrast, invert=invert,
                                          blur=blur, edge_crop=edge_crop)
@@ -614,6 +629,9 @@ def make_handler(root):
                 raise ApiError(400, "errors.relief.empty")
             heights = relmod.heights_mm(hm, max_depth, stock_thickness)
             stl = relmod.relief_stl(hm, width, height, max_depth, stock_thickness)
+
+            finish_dia = float(finish_rec.get("dia") or finish.get("dia"))
+            machined = simulate.machined_heights(heights, finish_dia, width, height)
 
             gcode = toolpath.generate(heights, width, height, stock_thickness, rough, finish, machine)
             v = validate(gcode.moves, width, height, max_depth, rough)
@@ -626,6 +644,7 @@ def make_handler(root):
 
             depth_png = _png_b64((hm // 257).astype("uint8"))
             relief_png = _hillshade_b64(heights)
+            machined_png = _hillshade_b64(machined)
 
             stamp = time.strftime("%Y%m%d-%H%M%S")
             os.makedirs(out_dir, exist_ok=True)
@@ -636,15 +655,23 @@ def make_handler(root):
             with open(nc_path, "w", encoding="utf-8") as f:
                 f.write(nc)
 
+            def tool_name(rec):
+                return rec.get("title") or rec.get("name") or rec.get("id")
+
             return self._json({
                 "ok": True,
                 "depth_png": depth_png,
                 "relief_png": relief_png,
+                "machined_png": machined_png,
                 "summary": {
                     "width": width,
                     "height": height,
                     "max_depth": max_depth,
                     "stock_thickness": stock_thickness,
+                    "rough_tool": tool_name(rough_rec),
+                    "finish_tool": tool_name(finish_rec),
+                    "finish_dia": round(finish_dia, 2),
+                    "detail_mm": round(finish_dia, 2),
                     "est_time_min": round(est_min, 1),
                     "nc_lines": nc.count("\n"),
                     "nc_bytes": len(nc.encode("utf-8")),

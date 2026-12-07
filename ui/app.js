@@ -111,6 +111,7 @@ function showTab(name) {
   if (name === 'runs') loadRuns();
   if (name === 'library') loadLibrary();
   if (name === 'surface') loadSurfaceTools();
+  if (name === 'relief') loadReliefTools();
   if (name === 'sketch') loadSketchModels();
 }
 
@@ -960,6 +961,38 @@ function loadSurfaceTools() {
   });
 }
 
+function loadReliefTools() {
+  var roughSel = $('#relief-rough-tool');
+  var finishSel = $('#relief-finish-tool');
+  if (!roughSel || !finishSel) return;
+  var tools = (state.library && state.library.tools) || [];
+
+  function fill(sel, role) {
+    clear(sel);
+    var candidates = tools.filter(function (t) { return (t.roles || []).indexOf(role) >= 0; });
+    if (!candidates.length) candidates = tools;
+    if (!candidates.length) {
+      sel.appendChild(h('option', { value: '', text: t('relief.noTools') }));
+      return;
+    }
+    candidates.forEach(function (tool) {
+      sel.appendChild(h('option', { value: tool.id, text: t('relief.toolOption', { title: tool.title || tool.name || tool.id, dia: tool.dia }) }));
+    });
+  }
+  fill(roughSel, 'rough');
+  fill(finishSel, 'finish');
+  updateReliefHints();
+}
+
+function updateReliefHints() {
+  function hint(sel, hintEl) {
+    var tool = findTool(sel && sel.value);
+    hintEl.textContent = tool ? t('relief.toolHint', { dia: tool.dia, rpm: tool.rpm, feed: tool.feed }) : '';
+  }
+  hint($('#relief-rough-tool'), $('#relief-rough-hint'));
+  hint($('#relief-finish-tool'), $('#relief-finish-hint'));
+}
+
 function initSurface() {
   var btn = $('#surf-generate');
   if (!btn) return;
@@ -1402,6 +1435,8 @@ function initRelief() {
     if (fileInput.files && fileInput.files[0]) handleImageFile(fileInput.files[0]);
   });
   clearBtn.addEventListener('click', resetImage);
+  $('#relief-rough-tool').addEventListener('change', updateReliefHints);
+  $('#relief-finish-tool').addEventListener('change', updateReliefHints);
 
   generateBtn.addEventListener('click', async function () {
     setErr(errorEl, '');
@@ -1419,20 +1454,11 @@ function initRelief() {
         blur: parseFloat($('#relief-blur').value) || 0,
         edge_crop: parseInt($('#relief-edge-crop').value) || 0,
         rough: {
-          dia: parseFloat($('#relief-rough-dia').value) || 6.35,
-          stepover: parseFloat($('#relief-rough-stepover').value) || 3.2,
-          stepdown: parseFloat($('#relief-rough-stepdown').value) || 2,
-          allowance: parseFloat($('#relief-rough-allowance').value) || 0.5,
-          feed: parseInt($('#relief-rough-feed').value) || 2000,
-          plunge: parseInt($('#relief-rough-plunge').value) || 500,
-          rpm: parseInt($('#relief-rough-rpm').value) || 16000
+          tool: $('#relief-rough-tool').value,
+          allowance: parseFloat($('#relief-rough-allowance').value) || 0.5
         },
         finish: {
-          dia: parseFloat($('#relief-finish-dia').value) || 3.175,
-          stepover: parseFloat($('#relief-finish-stepover').value) || 1,
-          feed: parseInt($('#relief-finish-feed').value) || 1500,
-          plunge: parseInt($('#relief-finish-plunge').value) || 400,
-          rpm: parseInt($('#relief-finish-rpm').value) || 16000
+          tool: $('#relief-finish-tool').value
         }
       };
       var res = await api('POST', '/api/relief', payload);
@@ -1441,11 +1467,15 @@ function initRelief() {
 
       $('#relief-depth-img').src = 'data:image/png;base64,' + res.depth_png;
       $('#relief-relief-img').src = 'data:image/png;base64,' + res.relief_png;
+      $('#relief-machined-img').src = 'data:image/png;base64,' + res.machined_png;
 
       var s = res.summary || {};
       $('#relief-summary').innerHTML =
         '<p>' + t('relief.summaryDims', { w: s.width, h: s.height }) + '</p>' +
         '<p>' + t('relief.summaryMaxDepth', { d: s.max_depth }) + '</p>' +
+        '<p>' + t('relief.summaryRoughTool', { tool: s.rough_tool }) + '</p>' +
+        '<p>' + t('relief.summaryTool', { tool: s.finish_tool }) + '</p>' +
+        '<p>' + t('relief.summaryDetail', { d: s.detail_mm }) + '</p>' +
         '<p>' + t('relief.summaryTime', { m: s.est_time_min }) + '</p>' +
         '<p>' + t('relief.summaryLines', { n: s.nc_lines }) + '</p>';
 
@@ -1482,6 +1512,7 @@ async function init() {
   initJobs(); initLibrary(); initRuns(); initSurface(); initSketch(); initRelief();
   await Promise.all([loadDoctor(), loadShapes(), loadLibrary()]);
   loadSurfaceTools();
+  loadReliefTools();
   await loadJobs();
   startShapeWatcher();
 }
