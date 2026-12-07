@@ -3,14 +3,15 @@
 AI Task Dispatcher — woodworking project
 Роли по AGENT.md (Ollama ПО МАКСИМУМУ, DeepSeek — контроль):
   - Ollama (qwen3-coder:30b): по умолчанию для всего, бесплатно
-  - DeepSeek (deepseek-flash / deepseek-v4-pro): fallback при сбое Ollama, проверка, сложное — платно
-  - Antigravity: диспетчер (контроль и архитектура)
+  - DeepSeek-V4-Pro 9B GGUF (локальная Ollama, --strong): сложное — бесплатно
+  - DeepSeek API (deepseek-flash / deepseek-v4-pro): платный резерв
+  - lead (оркестратор): контроль и архитектура
 
 Использование:
   python dispatcher.py "задача"              # Ollama; при сбое → DeepSeek
   python dispatcher.py "задача" --ollama     # принудительно в Ollama
   python dispatcher.py "задача" --deepseek   # принудительно в DeepSeek
-  python dispatcher.py "задача" --strong     # принудительно DeepSeek v4-pro
+  python dispatcher.py "задача" --strong     # локальная Ollama DeepSeek-V4-Pro 9B GGUF (think:false)
   python dispatcher.py "задача" --verify     # Ollama → проверка DeepSeek
   python dispatcher.py "задача" --context tray        # подставить контекст context/tray.md
   python dispatcher.py "задача" --context all         # подставить ВСЕ context/*.md
@@ -53,6 +54,7 @@ _load_env_fallback()
 
 OLLAMA_HOST  = os.getenv("OLLAMA_HOST", "http://dst-1600g-dst01.tail8aa093.ts.net:11434")
 OLLAMA_MODEL = "qwen3-coder:30b"
+OLLAMA_STRONG_MODEL = "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF:Q4_K_M"
 
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_HOST    = "https://api.deepseek.com"
@@ -194,21 +196,25 @@ def _post(url: str, payload: dict, headers=None) -> dict:
         return json.loads(resp.read())
 
 # ── Ollama ───────────────────────────────────────────────────────────────────
-def ask_ollama(prompt: str, system: str = ""):
+def ask_ollama(prompt: str, system: str = "", model: str = None, think=None):
     """Возвращает кортеж (текст, usage-словарь с токенами)."""
+    model = model or OLLAMA_MODEL
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
 
-    print(f"[Ollama → {OLLAMA_MODEL}] отправляю...", flush=True)
-    result = _post(f"{OLLAMA_HOST}/api/chat",
-                   {"model": OLLAMA_MODEL, "messages": messages, "stream": False})
+    payload = {"model": model, "messages": messages, "stream": False}
+    if think is not None:
+        payload["think"] = think
+
+    print(f"[Ollama → {model}] отправляю...", flush=True)
+    result = _post(f"{OLLAMA_HOST}/api/chat", payload)
     pc = result.get("prompt_eval_count") or 0
     ec = result.get("eval_count") or 0
     usage = {"prompt_tokens": pc, "completion_tokens": ec, "total_tokens": pc + ec}
     print(f"[Ollama] токены: prompt={pc}, completion={ec}, всего={pc + ec}", flush=True)
-    return result["message"]["content"], usage
+    return (result["message"].get("content") or ""), usage
 
 # ── DeepSeek ─────────────────────────────────────────────────────────────────
 def ask_deepseek(prompt: str, system: str = "", model: str = DEEPSEEK_CHEAP):
@@ -242,8 +248,8 @@ def dispatch(task: str, force=None, verify: bool = False, contexts=None) -> None
     print(f"ЗАДАЧА: {textwrap.shorten(task, 120)}")
     print(f"{'='*60}\n")
 
-    # Ollama по умолчанию; DeepSeek — только явно (--deepseek/--strong) или при неудаче Ollama.
-    route = "deepseek" if force == "deepseek" else "ollama"
+    # Ollama по умолчанию; DeepSeek — только явно (--deepseek) или при неудаче Ollama.
+    route = "strong" if force == "strong" else ("deepseek" if force == "deepseek" else "ollama")
     fell_back = False
     contexts = contexts or []
     prompt = build_prompt(task, contexts)
@@ -265,7 +271,11 @@ def dispatch(task: str, force=None, verify: bool = False, contexts=None) -> None
             route = "deepseek"
             fell_back = True
 
-    if route == "ollama":
+    if route == "strong":
+        answer, usage = ask_ollama(prompt, system, model=OLLAMA_STRONG_MODEL, think=False)
+        log_usage(_usage_record(task, OLLAMA_STRONG_MODEL, "ollama", "forced-strong", "answer", usage))
+
+    if route in ("ollama", "strong"):
         print(f"\n── Ответ Ollama ──────────────────────────────────────────")
         print(answer)
 
@@ -303,7 +313,7 @@ def main():
     parser.add_argument("--verify",   action="store_true",
                         help="Ollama выполняет, DeepSeek проверяет")
     parser.add_argument("--strong",   action="store_true",
-                        help="Принудительно DeepSeek v4-pro")
+                        help="Локальная Ollama DeepSeek-V4-Pro 9B GGUF (think:false)")
     parser.add_argument("--report",   action="store_true",
                         help="Показать сводку по токенам/моделям и выйти")
     parser.add_argument("--log",      action="store_true",
@@ -353,9 +363,7 @@ def main():
     if args.ollama:   force = "ollama"
     if args.deepseek: force = "deepseek"
     if args.strong:
-        force = "deepseek"
-        global DEEPSEEK_CHEAP
-        DEEPSEEK_CHEAP = DEEPSEEK_STRONG
+        force = "strong"
 
     dispatch(task, force=force, verify=args.verify, contexts=args.context)
 

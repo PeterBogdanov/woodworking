@@ -1,7 +1,7 @@
 # Task Allocation Rules Between Models
 
 This file lives in the project root.
-Antigravity reads it before every task, decides who gets it, and controls the result.
+lead reads it before every task, decides who gets it, and controls the result.
 
 ---
 
@@ -11,8 +11,9 @@ Antigravity reads it before every task, decides who gets it, and controls the re
 |------|--------|-----|-----------|
 | **Local** | `qwen3-coder:30b` | `http://dst-1600g-dst01.tail8aa093.ts.net:11434` | Бесплатно |
 | **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Дёшево — для проверки |
-| **DeepSeek strong** | `deepseek-v4-pro` | `https://api.deepseek.com` | Дороже — для сложного |
-| **Dispatcher** | Antigravity | — | Контроль и архитектура |
+| **DeepSeek strong (local)** | `DeepSeek-V4-Pro 9B GGUF` | Ollama `--strong` | Бесплатно — для сложного |
+| **DeepSeek strong (API)** | `deepseek-v4-pro` | `https://api.deepseek.com` | Дороже — резерв |
+| **Оркестратор** | lead | — | Контроль и архитектура |
 
 **Ключи** хранятся в `~/.zshrc` (не в коде):
 ```
@@ -41,13 +42,13 @@ OLLAMA_HOST=http://dst-1600g-dst01.tail8aa093.ts.net:11434
 - Верификация результата Ollama (`--verify`)
 - Задача, с которой Ollama не справилась с первой попытки
 
-### → DeepSeek v4-pro (сложное, дороже)
+### → DeepSeek strong (локальная Ollama DeepSeek-V4-Pro 9B GGUF)
 - Новые модули со сложной логикой
 - Задачи, затрагивающие несколько файлов сразу
 - Вторая неудачная попытка Ollama
 - Ключевые слова: `архитектур`, `рефактор`, `новый модуль`, `совместимост`, `интерфейс`, `не работает`, `ошибка непонятна`
 
-### → Antigravity (диспетчер, только он)
+### → lead (оркестратор, только он)
 - Архитектурные решения: структура модулей, интерфейсы, форматы данных
 - Любое изменение, ломающее совместимость
 - Расследование неясных ошибок
@@ -70,7 +71,7 @@ python3 dispatcher.py "задача" --ollama
 # Принудительно в DeepSeek
 python3 dispatcher.py "задача" --deepseek
 
-# DeepSeek v4-pro (максимум)
+# Локальная Ollama DeepSeek-V4-Pro 9B GGUF (максимум, бесплатно)
 python3 dispatcher.py "задача" --strong
 ```
 
@@ -90,8 +91,8 @@ python3 dispatcher.py "задача" --strong
 ## Эскалация
 
 - Ollama не справилась дважды → передать в DeepSeek flash
-- DeepSeek flash не справился → передать в DeepSeek v4-pro
-- DeepSeek v4-pro не справился или задача архитектурная → возврат к Antigravity
+- DeepSeek flash не справился → передать в DeepSeek strong (локальная GGUF)
+- DeepSeek strong не справился или задача архитектурная → возврат к lead
 - Не знаешь кому → вверх, не вниз
 
 ---
