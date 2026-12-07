@@ -1,0 +1,135 @@
+# -*- coding: utf-8 -*-
+"""Траектории рельефа: черновая (waterline по уровням) + чистовая (растр по поверхности).
+
+Координаты: X ∈ [0, width], Y ∈ [0, height], Z = 0 на верхней поверхности
+заготовки, рез вниз отрицательный (как в boardcam.surface). Шапка/хвост файла
+пишет постпроцессор (boardcam.post); здесь — только тело траектории.
+"""
+
+import math
+
+import numpy as np
+
+from ..cam.gcode import GCode
+
+
+def _surface_z(z, width_mm, height_mm, x, y):
+    """Билинейная интерполяция карты z (H,W) [мм, ≤0] в точке (x, y) мм."""
+    H, W = z.shape
+    gx = x / float(width_mm) * (W - 1)
+    gy = y / float(height_mm) * (H - 1)
+    j0 = min(int(gx), W - 1)
+    j1 = min(j0 + 1, W - 1)
+    i0 = min(int(gy), H - 1)
+    i1 = min(i0 + 1, H - 1)
+    fx = gx - j0
+    fy = gy - i0
+    top = (1.0 - fx) * z[i0, j0] + fx * z[i0, j1]
+    bot = (1.0 - fx) * z[i1, j0] + fx * z[i1, j1]
+    return float((1.0 - fy) * top + fy * bot)
+
+
+def _rows(height_mm, stepover):
+    """Y-позиции строк растра: от 0 до height_mm с шагом stepover, финал = height_mm."""
+    ys = []
+    y = 0.0
+    while y <= height_mm + 1e-9:
+        ys.append(min(y, height_mm))
+        y += stepover
+    if not ys or abs(ys[-1] - height_mm) > 1e-9:
+        ys.append(height_mm)
+    return ys
+
+
+def _xs(width_mm, W):
+    return [width_mm * j / float(W - 1) for j in range(W)]
+
+
+def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
+               stepover, z_safe, feed, plunge):
+    """Черновая waterline: горизонтальные слои по stepdown, припуск finish_allowance.
+
+    Слой zk режет интервалы, где поверхность глубже zk - finish_allowance
+    (т.е. ниже плоскости слоя ещё есть материал). Никогда не режет глубже
+    поверхности + припуск; в самых глубоких точках может оставить до stepdown
+    лишнего материала — его снимает чистовая.
+    """
+    W = z.shape[1]
+    xs = _xs(width_mm, W)
+    max_cut = -float(z.min())
+    to_cut = max_cut - finish_allowance
+    if to_cut <= 1e-9:
+        return 0
+    n_layers = max(1, int(math.ceil(to_cut / stepdown)))
+    segs = 0
+    for layer in range(1, n_layers + 1):
+        zk = -min(layer * stepdown, to_cut)
+        for y in _rows(height_mm, stepover):
+            cut = [_surface_z(z, width_mm, height_mm, xs[j], y) < zk - finish_allowance
+                   for j in range(W)]
+            j = 0
+            while j < W:
+                if not cut[j]:
+                    j += 1
+                    continue
+                j1 = j
+                while j1 + 1 < W and cut[j1 + 1]:
+                    j1 += 1
+                g.go(z=z_safe, move='G0')
+                g.go(x=xs[j], y=y, move='G0')
+                g.go(z=zk, f=plunge)
+                g.go(x=xs[j1], y=y, z=zk, f=feed)
+                segs += 1
+                j = j1 + 1
+        g.go(z=z_safe, move='G0')
+    return segs
+
+
+def finish_pass(g, z, width_mm, height_mm, stepover, z_safe, feed, plunge):
+    """Чистовой растр ball-nose: кончик фрезы следует поверхности, зигзаг вдоль X."""
+    W = z.shape[1]
+    xs = _xs(width_mm, W)
+    rows = _rows(height_mm, stepover)
+    for k, y in enumerate(rows):
+        seq = range(W) if (k % 2 == 0) else range(W - 1, -1, -1)
+        first = True
+        for j in seq:
+            zz = _surface_z(z, width_mm, height_mm, xs[j], y)
+            if first:
+                g.go(z=z_safe, move='G0')
+                g.go(x=xs[j], y=y, move='G0')
+                g.go(z=zz, f=plunge)
+                first = False
+            else:
+                g.go(x=xs[j], y=y, z=zz, f=feed)
+        g.go(z=z_safe, move='G0')
+
+
+def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machine):
+    """heights (H,W) float32 (мм, верх = stock_thickness) → GCode тела траектории.
+
+    rough:  dict(dia, stepover, stepdown, allowance, feed, plunge, rpm)
+    finish: dict(dia, stepover, feed, plunge, rpm)
+    machine: dict(z_safe)  — безопасная высота отвода.
+    """
+    z = np.asarray(heights, dtype=np.float32) - float(stock_thickness)
+    z_safe = float((machine or {}).get("z_safe", 9.0))
+    rough = dict(rough or {})
+    finish = dict(finish or {})
+
+    allowance = float(rough.get("allowance", 0.5))
+    rough_stepdown = float(rough.get("stepdown", 1.0))
+    rough_stepover = float(rough.get("stepover") or rough.get("dia", 6.35) * 0.5)
+    finish_stepover = float(finish.get("stepover") or finish.get("dia", 6.35) * 0.1)
+
+    g = GCode()
+    g.c("( relief roughing: stepdown %.2f mm, allowance %.2f mm, stepover %.2f mm )"
+        % (rough_stepdown, allowance, rough_stepover))
+    rough_pass(g, z, width_mm, height_mm, rough_stepdown, allowance, rough_stepover,
+               z_safe, float(rough.get("feed", 2000.0)), float(rough.get("plunge", 500.0)))
+
+    g.c("( relief finishing: raster stepover %.2f mm )" % finish_stepover)
+    finish_pass(g, z, width_mm, height_mm, finish_stepover, z_safe,
+                float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)))
+    g.c("( relief done )")
+    return g
