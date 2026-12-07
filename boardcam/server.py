@@ -66,6 +66,51 @@ FILE_TYPES = {".nc": "text/plain; charset=utf-8", ".txt": "text/plain; charset=u
               ".json": "application/json; charset=utf-8", ".zip": "application/zip"}
 
 
+def _decode_image(s):
+    import base64
+    if not isinstance(s, str):
+        return None
+    payload = s.split(",", 1)[1] if s.startswith("data:") else s
+    if not payload:
+        return None
+    try:
+        return base64.b64decode(payload)
+    except Exception:
+        return None
+
+
+def _png_b64(arr):
+    import base64
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _hillshade_b64(heights):
+    import base64
+    import io
+    import numpy as np
+    from PIL import Image
+    z = np.asarray(heights, dtype=np.float32)
+    if z.size == 0:
+        return ""
+    gy, gx = np.gradient(z)
+    L = np.array([-0.5, -0.5, 0.75], dtype=np.float32)
+    L = L / np.linalg.norm(L)
+    nx = -gx
+    ny = -gy
+    nz = np.float32(1.0)
+    norm = np.sqrt(nx * nx + ny * ny + nz * nz)
+    shade = (nx * L[0] + ny * L[1] + nz * L[2]) / norm
+    shade = (shade - shade.min()) / (shade.max() - shade.min() + 1e-9)
+    arr = (shade * 255.0).astype("uint8")
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 class ApiError(Exception):
     def __init__(self, status, code, params=None):
         Exception.__init__(self, code)
@@ -181,6 +226,10 @@ def make_handler(root):
                 return self._run_file(parts[1:])
             if method == "GET" and parts == ["api", "preview.svg"]:
                 return self._preview(q)
+            if method == "POST" and parts == ["api", "relief"]:
+                return self._relief()
+            if method == "GET" and parts == ["api", "relief", "download"]:
+                return self._relief_download(q)
             raise ApiError(404, "errors.http.not_found")
 
         def _page(self):
@@ -509,6 +558,122 @@ def make_handler(root):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Disposition", 'attachment; filename="surface.nc"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _relief(self):
+            import time
+
+            from .post import grbl
+            from .relief import depth, relief as relmod, toolpath
+            from .relief.validate import validate
+
+            b = self._body()
+            raw = _decode_image(b.get("image"))
+            if not raw:
+                raise ApiError(400, "errors.relief.no_image")
+
+            def num(key, default):
+                try:
+                    return float(b.get(key, default))
+                except (TypeError, ValueError):
+                    raise ApiError(400, "errors.relief.bad_params", {"k": key})
+
+            width = num("width", 200.0)
+            height = num("height", 200.0)
+            max_depth = num("max_depth", 5.0)
+            stock_thickness = num("stock_thickness", 20.0)
+            contrast = num("contrast", 1.0)
+            blur = num("blur", 0.0)
+            edge_crop = int(num("edge_crop", 0))
+            invert = bool(b.get("invert", False))
+
+            def tool(d, defaults):
+                out = {}
+                for k, v in (d or {}).items():
+                    try:
+                        out[k] = float(v)
+                    except (TypeError, ValueError):
+                        continue
+                for k, v in defaults.items():
+                    out.setdefault(k, v)
+                return out
+
+            rough = tool(b.get("rough"), {"dia": 6.35, "stepover": 3.2, "stepdown": 2.0,
+                                          "allowance": 0.5, "feed": 2000.0, "plunge": 500.0,
+                                          "rpm": 16000.0})
+            finish = tool(b.get("finish"), {"dia": 3.175, "stepover": 1.0,
+                                            "feed": 1500.0, "plunge": 400.0, "rpm": 16000.0})
+
+            machine = self._lib().machine or {}
+
+            hm = depth.compute_heightmap(raw, contrast=contrast, invert=invert,
+                                         blur=blur, edge_crop=edge_crop)
+            if hm.size == 0:
+                raise ApiError(400, "errors.relief.empty")
+            heights = relmod.heights_mm(hm, max_depth, stock_thickness)
+            stl = relmod.relief_stl(hm, width, height, max_depth, stock_thickness)
+
+            gcode = toolpath.generate(heights, width, height, stock_thickness, rough, finish, machine)
+            v = validate(gcode.moves, width, height, max_depth, rough)
+            title = "relief %gx%g depth %g" % (width, height, max_depth)
+            nc = grbl.render(gcode, title=title, z_safe=float(machine.get("z_safe", 9.0)),
+                             rpm=int(rough.get("rpm") or finish.get("rpm")))
+
+            feed = finish.get("feed") or rough.get("feed") or 2000.0
+            est_min = gcode.cut_len / feed
+
+            depth_png = _png_b64((hm // 257).astype("uint8"))
+            relief_png = _hillshade_b64(heights)
+
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            os.makedirs(out_dir, exist_ok=True)
+            stl_path = os.path.join(out_dir, "relief.%s.stl" % stamp)
+            nc_path = os.path.join(out_dir, "relief.%s.nc" % stamp)
+            with open(stl_path, "wb") as f:
+                f.write(stl)
+            with open(nc_path, "w", encoding="utf-8") as f:
+                f.write(nc)
+
+            return self._json({
+                "ok": True,
+                "depth_png": depth_png,
+                "relief_png": relief_png,
+                "summary": {
+                    "width": width,
+                    "height": height,
+                    "max_depth": max_depth,
+                    "stock_thickness": stock_thickness,
+                    "est_time_min": round(est_min, 1),
+                    "nc_lines": nc.count("\n"),
+                    "nc_bytes": len(nc.encode("utf-8")),
+                    "stl_bytes": len(stl),
+                },
+                "errors": v["errors"],
+                "warnings": v["warnings"],
+                "download": {
+                    "stl": "/api/relief/download?kind=stl&stamp=%s" % stamp,
+                    "nc": "/api/relief/download?kind=nc&stamp=%s" % stamp,
+                },
+                "preview": "\n".join(nc.splitlines()[:40]),
+            })
+
+        def _relief_download(self, q):
+            kind = q.get("kind")
+            stamp = q.get("stamp")
+            if kind not in ("stl", "nc") or not stamp or not SAFE.match(stamp):
+                raise ApiError(404, "errors.http.not_found")
+            fn = "relief.%s.%s" % (stamp, kind)
+            p = os.path.join(out_dir, fn)
+            if not os.path.isfile(p):
+                raise ApiError(404, "errors.http.not_found")
+            with open(p, "rb") as f:
+                data = f.read()
+            ctype = "application/octet-stream" if kind == "stl" else "text/plain; charset=utf-8"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", 'attachment; filename="%s"' % fn)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
