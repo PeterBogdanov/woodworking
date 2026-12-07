@@ -1,0 +1,28 @@
+{
+ "schema": 1,
+ "name": "tray-3",
+ "shape": "tray",
+ "mesh": null,
+ "preset": "tray-1x1",
+ "overrides": {
+  "blank_x": 305,
+  "blank_y": 225,
+  "blank_thick": 23,
+  "length": 265,
+  "width": 195,
+  "divider_w": 7,
+  "n_x": 3,
+  "thick": 23,
+  "pocket_r": 20,
+  "rim_w": 7,
+  "n_y": 1,
+  "pocket_depth": 16
+ },
+ "material": "maple",
+ "tools": {},
+ "options": {
+  "flatten": "off",
+  "profile_mode": "full"
+ },
+ "notes": ""
+}

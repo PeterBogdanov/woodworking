@@ -51,7 +51,7 @@ def _load_env_fallback():
 
 _load_env_fallback()
 
-from . import VERSION
+from . import VERSION, full_version
 from . import i18n
 from .library import store
 from .jobs import jobfile
@@ -82,7 +82,7 @@ def make_handler(root):
     shapes_dir = os.path.join(root, "shapes")
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        server_version = "boardcam/" + VERSION
+        server_version = "boardcam/" + full_version()
 
         def log_message(self, *a):
             pass
@@ -188,7 +188,7 @@ def make_handler(root):
             if not os.path.isfile(p):
                 raise ApiError(404, "errors.http.not_found")
             with io.open(p, encoding="utf-8") as f:
-                page = f.read().replace("{{VERSION}}", VERSION)
+                page = f.read().replace("{{VERSION}}", full_version())
             self._send(200, "text/html; charset=utf-8", page)
 
         def _static(self, full, types):
@@ -228,7 +228,7 @@ def make_handler(root):
                 self._lib()
             except Exception as e:  # noqa: BLE001
                 lib_err = str(e)
-            return {"version": VERSION, "openscad": osc, "openscad_missing": None if osc else runner.MISSING_TEXT,
+            return {"version": full_version(), "openscad": osc, "openscad_missing": None if osc else runner.MISSING_TEXT,
                     "library_error": lib_err, "shapes": self._shapes(), "root": root}
 
         def _shapes(self):
@@ -581,7 +581,7 @@ def make_handler(root):
 def serve(root, port=8000):
     handler = make_handler(root)
     httpd = http.server.HTTPServer(("127.0.0.1", port), handler)
-    print("boardcam v%s: http://127.0.0.1:%d/  (Ctrl+C - стоп; корень %s)" % (VERSION, port, root))
+    print("boardcam v%s: http://127.0.0.1:%d/  (Ctrl+C - стоп; корень %s)" % (full_version(), port, root))
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

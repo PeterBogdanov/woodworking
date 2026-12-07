@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Карта работы (job_sheet.md): что положить на станок, в каком порядке, чем и с каким нулём."""
 
-from .. import VERSION, i18n
+from .. import VERSION, full_version, i18n
 
 
 def job_sheet(design, plan, files, verdict, ctx, lang=None):
@@ -10,7 +10,7 @@ def job_sheet(design, plan, files, verdict, ctx, lang=None):
     L = []
     L.append(i18n.t("sheet.title", lang, job=(ctx.get("job") or "%s / %s" % (design.shape, design.source.get("preset")))))
     L.append("")
-    L.append(i18n.t("sheet.meta", lang, version=VERSION, osc=ctx.get("openscad_version", "?"),
+    L.append(i18n.t("sheet.meta", lang, version=full_version(), osc=ctx.get("openscad_version", "?"),
                     stamp=ctx.get("stamp"), verdict=verdict_text))
     L.append("")
     b = design.blank

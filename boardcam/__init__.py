@@ -6,4 +6,25 @@
 для MASSO G3. См. DESIGN.md.
 """
 
-VERSION = "4.0.0"   # патч растёт при каждой функциональной правке; печатается в шапке .nc и в отчёте
+import os
+import subprocess
+
+VERSION = "4.0.0"   # SemVer: MAJOR.MINOR.PATCH — меняется осознанно при релизе
+
+
+def build_id():
+    """Уникальный id сборки из git: короткий хэш ('-dirty', если есть правки)."""
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out = subprocess.check_output(
+            ["git", "describe", "--tags", "--always", "--dirty"],
+            cwd=root, stderr=subprocess.DEVNULL).decode("utf-8").strip()
+        return out
+    except Exception:
+        return ""
+
+
+def full_version():
+    """Полная версия для показа: '4.0.0+abc1234' (или '4.0.0', если git недоступен)."""
+    b = build_id()
+    return "%s+%s" % (VERSION, b) if b else VERSION

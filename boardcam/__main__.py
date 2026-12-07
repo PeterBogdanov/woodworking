@@ -17,7 +17,7 @@ import os
 import sys
 import time
 
-from . import VERSION
+from . import VERSION, full_version
 from . import i18n
 from .jobs import run as runmod
 
@@ -34,7 +34,7 @@ def _lib(root):
 def cmd_doctor(args, lang=None):
     from .scad import runner
     root = _root(args)
-    print(i18n.t("cli.banner", lang, version=VERSION, python=sys.version.split()[0]))
+    print(i18n.t("cli.banner", lang, version=full_version(), python=sys.version.split()[0]))
     print(i18n.t("cli.project_root", lang, root=root))
     p = runner.find_openscad()
     if not p:
