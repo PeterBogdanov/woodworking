@@ -64,6 +64,9 @@ function interpolate(tpl, params, lang) {
 }
 
 function t(code, lang, params) {
+  /* Два способа вызова: t(code, params) — язык текущий (так зовёт весь ui/app.js),
+     и t(code, lang, params) — язык задан явно. Объект во втором аргументе — это params. */
+  if (lang && typeof lang === 'object') { params = lang; lang = null; }
   lang = lang || current;
   var v = resolve(code, lang);
   if (v === null || v === undefined) {
