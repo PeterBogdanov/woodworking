@@ -119,6 +119,7 @@
     "errors.library.corner_r_too_big": "{what}: corner_r больше радиуса фрезы",
     "errors.library.rpm_over_max": "{what}: rpm {rpm} больше rpm_max {rpm_max}",
     "errors.library.doc_positive": "{what}: doc (глубина за проход) должна быть > 0",
+    "errors.library.stepover_positive": "{what}: stepover (шаг между проходами) должен быть > 0 для ролей rough/finish",
     "errors.library.feed_scale_range": "{what}: feed_scale {value} вне разумного 0.2..3",
     "errors.library.machine_field": "станок: field должен быть [X, Y] в мм",
     "errors.library.machine_tabs_field": "станок: tabs без поля {field}",
