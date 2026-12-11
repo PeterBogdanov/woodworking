@@ -1379,6 +1379,56 @@ function initLangSwitcher() {
 }
 
 
+/* ---------- импорт формы из рисунка/фото ---------- */
+var shapeImportInitDone = false;
+function initShapeImport() {
+  if (shapeImportInitDone) return;
+  shapeImportInitDone = true;
+  var card = $('#shape-import');
+  if (!card) return;
+  $('#job-new-shape').addEventListener('click', function () {
+    card.hidden = false;
+    setErr($('#jobs-error'), '');
+    if (card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  $('#import-close').addEventListener('click', function () { card.hidden = true; });
+  $('#import-go').addEventListener('click', importShape);
+}
+
+async function importShape() {
+  var file = $('#import-file').files && $('#import-file').files[0];
+  var status = $('#import-status');
+  if (!file) { status.textContent = t('import.noFile'); return; }
+  var name = ($('#import-name').value || '').trim() || ('shape_' + Date.now());
+  status.textContent = t('import.working');
+  var dataUrl;
+  try {
+    dataUrl = await new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(r.result); };
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+    var res = await api('POST', '/api/shapes/import', {
+      image: dataUrl, name: name,
+      size: $('#import-size').value.trim(),
+      thickness: $('#import-thickness').value,
+      pocket_depth: $('#import-pocket').value,
+      pocket: $('#import-with-pocket').checked,
+      llm: true
+    });
+    await loadShapes();
+    state.job = normalizeJob({ name: res.name, shape: res.name, preset: '', _saved: false });
+    hideResults(); fillEditor(); renderJobList();
+    $('#shape-import').hidden = true;
+    status.textContent = '';
+    setErr($('#jobs-error'), t('import.done', { name: res.name, points: res.points }));
+  } catch (e) {
+    status.textContent = '';
+    setErr($('#jobs-error'), e.message);
+  }
+}
+
 function reRenderTranslatables() {
   BoardcamI18n.translateStatic(document.body);
   renderJobList();
@@ -1537,6 +1587,7 @@ document.addEventListener('DOMContentLoaded', function () {
   BoardcamI18n.init().then(start).catch(start);
   function start() {
     initLangSwitcher();
+    initShapeImport();
     init().catch(function (e) { setErr($('#global-error'), t('errors.startup', { msg: e.message })); });
   }
 });

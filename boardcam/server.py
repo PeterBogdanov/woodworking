@@ -29,6 +29,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 import traceback
 import urllib.parse
@@ -210,6 +211,8 @@ def make_handler(root):
                 return self._sketch_process()
             if method == "POST" and parts == ["api", "sketch", "open"]:
                 return self._sketch_open()
+            if method == "POST" and parts == ["api", "shapes", "import"]:
+                return self._shape_import()
             if parts[:2] == ["api", "jobs"]:
                 return self._jobs(method, parts[2:])
             if method == "POST" and parts == ["api", "plan"]:
@@ -384,6 +387,50 @@ def make_handler(root):
                 "mtime": st.st_mtime,
                 "openscad_opened": scad_opened
             })
+
+        def _shape_import(self):
+            """Фото/скан рисунка -> shapes/<имя>.scad (обводка OpenCV + размеры от LLM)."""
+            from . import trace_import
+            b = self._body()
+            img = b.get("image")
+            if not img:
+                raise ApiError(400, "errors.shape.no_image")
+            name = (b.get("name") or ("shape_" + time.strftime("%Y%m%d_%H%M%S"))).strip()
+            if not SAFE.match(name):
+                raise ApiError(400, "errors.shape.invalid_chars")
+            raw = img.split(",", 1)[1] if "," in str(img) else str(img)
+            try:
+                import base64
+                data = base64.b64decode(raw)
+            except Exception:
+                raise ApiError(400, "errors.shape.no_image")
+            ext = ".png" if data[:4] == b"\x89PNG" else ".jpg"
+            fd, tmp = tempfile.mkstemp(suffix=ext)
+            try:
+                os.write(fd, data)
+                os.close(fd)
+                code, spec, res, assumptions = trace_import.build(
+                    tmp, name, size=b.get("size"), thickness=b.get("thickness"),
+                    pocket_depth=b.get("pocket_depth"), with_pocket=bool(b.get("pocket")),
+                    use_llm=b.get("llm", True), out_dir=os.path.join(out_dir, "trace"),
+                    lang=self.lang)
+            except Exception as e:          # noqa: BLE001 - причину показываем клиенту
+                raise ApiError(400, "errors.shape.trace_failed", {"err": str(e)})
+            finally:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+            os.makedirs(shapes_dir, exist_ok=True)
+            with io.open(os.path.join(shapes_dir, name + ".scad"), "w", encoding="utf-8") as f:
+                f.write(code + "\n")
+            json_path = os.path.join(shapes_dir, name + ".json")
+            if not os.path.isfile(json_path):
+                with io.open(json_path, "w", encoding="utf-8") as f:
+                    f.write("{}\n")
+            return self._json({"ok": True, "name": name, "file": "shapes/" + name + ".scad",
+                               "size": res.size_mm, "points": len(res.outline_pts),
+                               "pocket": bool(res.pocket_pts), "assumptions": assumptions})
 
         def _sketch_open(self):
             from . import sketch

@@ -33,11 +33,45 @@
           <h2 data-i18n="jobs.title"></h2>
           <div style="display:flex; gap:8px">
             <button type="button" id="job-new" class="btn" data-i18n="jobs.new"></button>
+            <button type="button" id="job-new-shape" class="btn" data-i18n="jobs.newShape"></button>
             <button type="button" id="job-from-sketch" class="btn" data-i18n="jobs.fromSketch"></button>
           </div>
         </div>
         <div id="job-list" class="list"></div>
         <div id="jobs-error" class="errline" hidden></div>
+      </div>
+
+      <div class="card" id="shape-import" hidden>
+        <div class="card-head">
+          <h2 data-i18n="import.title"></h2>
+          <button type="button" id="import-close" class="btn" data-i18n="common.close"></button>
+        </div>
+        <p class="hint" data-i18n="import.sub"></p>
+        <div class="grid2">
+          <label><span data-i18n="import.image"></span>
+            <input type="file" id="import-file" accept="image/*">
+          </label>
+          <label><span data-i18n="import.name"></span>
+            <input id="import-name" type="text" autocomplete="off" spellcheck="false" placeholder="oak_leaf" pattern="[A-Za-z0-9_.-]+">
+          </label>
+          <label><span data-i18n="import.size"></span>
+            <input id="import-size" type="text" autocomplete="off" placeholder="200x260">
+          </label>
+          <label><span data-i18n="import.thickness"></span>
+            <input id="import-thickness" type="number" min="3" max="60" step="1" value="20">
+          </label>
+          <label><span data-i18n="import.pocketDepth"></span>
+            <input id="import-pocket" type="number" min="0" max="40" step="0.5" value="0">
+          </label>
+          <label style="display:flex; align-items:center; gap:8px">
+            <input type="checkbox" id="import-with-pocket">
+            <span data-i18n="import.withPocket"></span>
+          </label>
+        </div>
+        <div class="btns">
+          <button type="button" id="import-go" class="btn primary" data-i18n="import.create"></button>
+          <span id="import-status" class="status"></span>
+        </div>
       </div>
 
       <div class="card" id="job-editor" hidden>

@@ -4,3 +4,7 @@ babel>=2.13
 # relief (фото → карта высот): Pillow для загрузки/размытия, numpy для массивов
 pillow>=9
 numpy>=1.24
+
+# импорт формы из фото: обводка контура (trace.py, /api/shapes/import)
+opencv-python-headless>=4.8,<5
+shapely>=2
