@@ -54,6 +54,16 @@ def validate_job(j, name=None):
         raise JobError("errors.job.flatten")
     if out["options"].get("profile_mode", "auto") not in ("auto", "full", "flip"):
         raise JobError("errors.job.profile_mode")
+    cnt = out["options"].get("count", 1)
+    if isinstance(cnt, float) and cnt.is_integer():
+        cnt = int(cnt)
+        out["options"]["count"] = cnt
+    if isinstance(cnt, bool) or not isinstance(cnt, int) or cnt < 1 or cnt > 99:
+        raise JobError("errors.job.count", {"count": cnt})
+    if "gap" in out["options"]:
+        g = out["options"]["gap"]
+        if isinstance(g, bool) or not isinstance(g, (int, float)) or g < 0:
+            raise JobError("errors.job.gap", {"gap": g})
     return out
 
 

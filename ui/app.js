@@ -227,6 +227,7 @@ function normalizeJob(j) {
   j.options = j.options && typeof j.options === 'object' ? j.options : {};
   if (!j.options.flatten) j.options.flatten = 'auto';
   if (!j.options.profile_mode) j.options.profile_mode = 'auto';
+  if (!j.options.count) j.options.count = 1;
   j.notes = j.notes || '';
   j.material = j.material || '';
   j.preset = j.preset || '';
@@ -235,7 +236,7 @@ function normalizeJob(j) {
 function jobPayload() {
   var j = state.job;
   return { schema: 1, name: j.name, shape: j.shape, preset: j.preset || '', overrides: j.overrides, material: j.material,
-    tools: j.tools, options: { flatten: j.options.flatten, profile_mode: j.options.profile_mode }, notes: j.notes };
+    tools: j.tools, options: { flatten: j.options.flatten, profile_mode: j.options.profile_mode, count: parseInt(j.options.count, 10) || 1 }, notes: j.notes };
 }
 function newJob() {
   var s = state.shapes[0] || null;
@@ -281,6 +282,8 @@ function fillEditor() {
   renderToolSelects();
   $('#job-flatten').value = j.options.flatten;
   $('#job-profile').value = j.options.profile_mode;
+  $('#job-count').value = j.options.count || 1;
+  if ($('#job-count-hint')) $('#job-count-hint').textContent = t('jobs.countHint');
   $('#job-notes').value = j.notes;
   $('#job-delete').disabled = !j._saved;
   $('#job-confirm').hidden = true;
@@ -435,6 +438,8 @@ function readJobFromForm() {
   j.notes = $('#job-notes').value;
   j.options.flatten = $('#job-flatten').value;
   j.options.profile_mode = $('#job-profile').value;
+  var count = parseInt($('#job-count').value, 10);
+  j.options.count = (count > 0 ? Math.min(count, 99) : 1);
 }
 async function saveJob() {
   var j = state.job; if (!j) return;
@@ -535,6 +540,11 @@ function renderDesign(body, d) {
 function renderPlan(res) {
   var body = clear($('#plan-body'));
   var p = res.plan || {};
+  if ($('#job-count-hint')) {
+    $('#job-count-hint').textContent = (p.layout && p.layout.max)
+      ? t('jobs.countMax', { max: p.layout.max, gap: p.layout.gap })
+      : t('jobs.countHint');
+  }
   if (p.ok) {
     body.appendChild(h('div', { class: 'okline', text: (p.material && p.material.title) ? t('plan.readyMaterial', { material: p.material.title }) : t('plan.ready') }));
     var tools = p.tools || {}, reasons = p.reasons || {};
@@ -646,6 +656,11 @@ function initJobs() {
   $('#job-material').addEventListener('change', function () { state.job.material = this.value; updateMaterialHint(); });
   $('#job-flatten').addEventListener('change', function () { state.job.options.flatten = this.value; });
   $('#job-profile').addEventListener('change', function () { state.job.options.profile_mode = this.value; });
+  $('#job-count').addEventListener('change', function () {
+    var n = parseInt(this.value, 10);
+    state.job.options.count = (n > 0 ? Math.min(n, 99) : 1);
+    this.value = state.job.options.count;
+  });
   $('#job-notes').addEventListener('input', function () { state.job.notes = this.value; });
   $('#job-save').addEventListener('click', saveJob);
   $('#job-delete').addEventListener('click', askDeleteJob);
@@ -1362,6 +1377,7 @@ function initLangSwitcher() {
   sel.value = BoardcamI18n.getLang();
   sel.addEventListener('change', function () { BoardcamI18n.setLang(sel.value); });
 }
+
 
 function reRenderTranslatables() {
   BoardcamI18n.translateStatic(document.body);

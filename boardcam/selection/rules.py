@@ -9,6 +9,7 @@ Plan: фреза на роль (с причиной) и список опера�
 
 import math
 
+from ..cam import nest
 from ..cam.pocket import Pocket as CamPocket
 from ..cam.settings import CamSettings
 from ..design.model import Message
@@ -40,6 +41,7 @@ class Plan(object):
         self.ops = []            # OpSpec по порядку выполнения
         self.cam_pockets = []    # (CamPocket, design.Pocket)
         self.profile = {}
+        self.layout = None       # раскладка копий: count/max/offsets (cam.nest)
         self.flatten_total = 0.0
 
     @property
@@ -60,6 +62,7 @@ class Plan(object):
                 "reasons": self.reasons,
                 "ops": [o.to_dict() for o in self.ops],
                 "profile": self.profile,
+                "layout": self.layout,
                 "raster": getattr(self, "raster_strategy", "polar"),
                 "flatten_total": self.flatten_total,
                 "material": self.material["id"] if self.material else None}
@@ -296,6 +299,25 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
             for gv in design.grooves:
                 if gv.depth > float(groove_tool["loc"]):
                     pl.refuse("GROOVE_DEPTH", fid=gv.id, depth=gv.depth, tool=groove_tool["id"], loc=float(groove_tool["loc"]))
+
+    # --- раскладка копий на заготовке ------------------------------------------------
+    if prof is not None:
+        try:
+            count = int(options.get("count") or 1)
+        except (TypeError, ValueError):
+            count = 1
+        count = max(1, count)
+        try:
+            gap = float(options.get("gap") or 0.0) or float(prof["dia"])
+        except (TypeError, ValueError):
+            gap = float(prof["dia"])
+        pl.layout = nest.compute(design, count, blank, gap)
+        if count > pl.layout["max"]:
+            pl.refuse("COUNT_FIT", count=count, max=pl.layout["max"],
+                      w=pl.layout["part_w"], h=pl.layout["part_h"], gap=gap,
+                      bx=blank.size_x, by=blank.size_y)
+        elif count > 1:
+            pl.note("selection.count_ok", level="info", count=count, max=pl.layout["max"])
 
     if pl.refusals:
         return pl

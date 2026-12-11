@@ -81,28 +81,40 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     files = []                       # (fn, GCode, tool, title, side)
     g_rough = g_fin = None
     prof_paths = []                  # (side, path, r)
+    offsets = [(0.0, 0.0)]
+    if plan.layout and plan.layout.get("offsets"):
+        offsets = plan.layout["offsets"]
     for op in plan.ops:
         tool = plan.tools[op.role]
         g = GCode(off)
         side = op.extra.get("side", "top")
         if op.kind == "flatten":
             ops.op_flatten(g, tool, blank.size_x, blank.size_y, plan.flatten_total, cfg, lang=lang)
-        elif op.kind == "rough":
-            ops.op_rough(g, [(pk, depths[pk.fid], fillets[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
+        else:
+            # копии одинаковые: геометрия считается один раз, меняется только смещение
+            for k, (dx, dy) in enumerate(offsets):
+                if k:
+                    # предыдущая копия закончилась M05 - шпиндель надо включить снова
+                    g.c("S%d M03" % tool["rpm"])
+                g.ox, g.oy = off[0] + dx, off[1] + (dy if side == "top" else -dy)
+                if op.kind == "rough":
+                    ops.op_rough(g, [(pk, depths[pk.fid], fillets[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
+                elif op.kind == "finish":
+                    ops.op_finish(g, [(pk, depths[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
+                elif op.kind == "profile":
+                    d = design if side == "top" else design.mirrored_y()
+                    path = profile_path(d, tool["dia"] / 2.0, cfg.sag_finish)
+                    prof_paths.append((side, path, tool["dia"] / 2.0, d))
+                    ops.op_profile(g, path, op.extra["depth"], op.extra["tab_z"], tool, cfg, lang=lang)
+                elif op.kind == "groove":
+                    for gv in design.grooves:
+                        ops.op_groove(g, tool, gv.centerline(cfg.sag_finish), gv.depth, cfg, lang=lang)
+                else:
+                    raise ValueError("неизвестная операция %r" % op.kind)
+        if op.kind == "rough":
             g_rough = g
         elif op.kind == "finish":
-            ops.op_finish(g, [(pk, depths[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
             g_fin = g
-        elif op.kind == "profile":
-            d = design if side == "top" else design.mirrored_y()
-            path = profile_path(d, tool["dia"] / 2.0, cfg.sag_finish)
-            prof_paths.append((side, path, tool["dia"] / 2.0, d))
-            ops.op_profile(g, path, op.extra["depth"], op.extra["tab_z"], tool, cfg, lang=lang)
-        elif op.kind == "groove":
-            for gv in design.grooves:
-                ops.op_groove(g, tool, gv.centerline(cfg.sag_finish), gv.depth, cfg, lang=lang)
-        else:
-            raise ValueError("неизвестная операция %r" % op.kind)
         files.append((op.filename, g, tool, op.title, side))
 
     # -------------------------------------------------------------------- отчёт ---
@@ -120,6 +132,9 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     rep.line(i18n.t("report.product.blank", lang, x=blank.size_x, y=blank.size_y, z=blank.thick, zero=zero))
     rep.line(i18n.t("report.product.center", lang, x=off[0], y=off[1]))
     rep.line(i18n.t("report.product.thick", lang, t=design.thick))
+    if plan.layout and plan.layout.get("count", 1) > 1:
+        rep.line(i18n.t("report.product.count", lang, n=plan.layout["count"],
+                        max=plan.layout["max"], gap=plan.layout["gap"]))
     if design.pockets:
         ds = sorted({p.depth for p in design.pockets})
         rep.line(i18n.t("report.product.pockets", lang, np=len(design.pockets), n=len(pockets),
