@@ -116,6 +116,7 @@
     "errors.library.corner_r_too_big": "{what}: corner_r exceeds the bit radius",
     "errors.library.rpm_over_max": "{what}: rpm {rpm} exceeds rpm_max {rpm_max}",
     "errors.library.doc_positive": "{what}: doc (depth per pass) must be > 0",
+    "errors.library.stepover_positive": "{what}: stepover must be > 0 for rough/finish roles",
     "errors.library.feed_scale_range": "{what}: feed_scale {value} out of reasonable 0.2..3",
     "errors.library.machine_field": "machine: field must be [X, Y] in mm",
     "errors.library.machine_tabs_field": "machine: tabs missing field {field}",

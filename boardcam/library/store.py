@@ -74,6 +74,8 @@ def validate_tool(rec):
                                rpm_max=rec["rpm_max"]))
         if rec["doc"] <= 0:
             errors.append(_err("errors.library.doc_positive", what=what))
+        if ("rough" in rec["roles"] or "finish" in rec["roles"]) and rec["stepover"] <= 0:
+            errors.append(_err("errors.library.stepover_positive", what=what))
     return errors
 
 
