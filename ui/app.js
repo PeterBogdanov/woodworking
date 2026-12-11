@@ -882,15 +882,30 @@ async function loadRuns() {
 }
 function renderRuns() {
   var tb = clear($('#runs-body'));
-  if (!state.runs.length) { tb.appendChild(h('tr', {}, h('td', { colspan: 5, class: 'muted', text: t('runs.empty') }))); return; }
+  $('#runs-confirm').hidden = true;
+  if (!state.runs.length) {
+    $('#runs-all').checked = false;
+    tb.appendChild(h('tr', {}, h('td', { colspan: 6, class: 'muted', text: t('runs.empty') })));
+    updateRunsDeleteBtn();
+    return;
+  }
   state.runs.forEach(function (r) {
-    tb.appendChild(h('tr', { class: 'click', onclick: function () { openRun(r); } }, [
+    var key = r.job + '/' + r.stamp;
+    var cb = h('input', { type: 'checkbox', checked: !!state.runsSel[key] });
+    cb.addEventListener('change', function () {
+      if (cb.checked) state.runsSel[key] = r; else delete state.runsSel[key];
+      updateRunsDeleteBtn();
+    });
+    tb.appendChild(h('tr', { class: 'click', onclick: function (e) { if (e.target && e.target.tagName === 'INPUT') return; openRun(r); } }, [
+      h('td', { onclick: function (e) { e.stopPropagation(); } }, cb),
       h('td', { text: r.job }), h('td', { class: 'mono', text: r.stamp }),
       h('td', { text: [r.shape, r.preset].filter(Boolean).join(' / ') }),
       h('td', { class: r.ok ? 'verdict-ok' : 'verdict-bad', style: 'white-space:normal', text: verdictLabel(r.verdict) || (r.ok ? t('common.ok') : '—') }),
       h('td', { text: typeof r.seconds === 'number' ? t('units.sec', { value: Math.round(r.seconds) }) : '' })
     ]));
   });
+  $('#runs-all').checked = state.runs.length > 0 && runsSelected().length === state.runs.length;
+  updateRunsDeleteBtn();
 }
 async function openRun(r) {
   var card = $('#run-detail'), body = clear($('#run-body'));
@@ -960,6 +975,51 @@ async function showRunViewer(r) {
 }
 function initRuns() {
   $('#runs-refresh').addEventListener('click', loadRuns);
+  $('#runs-delete').addEventListener('click', askDeleteRuns);
+  $('#runs-all').addEventListener('change', function () {
+    var on = this.checked;
+    state.runsSel = {};
+    if (on) state.runs.forEach(function (r) { state.runsSel[r.job + '/' + r.stamp] = r; });
+    renderRuns();
+  });
+}
+
+function runsSelected() {
+  return Object.keys(state.runsSel || {}).map(function (k) { return state.runsSel[k]; });
+}
+
+function updateRunsDeleteBtn() {
+  var n = runsSelected().length;
+  var btn = $('#runs-delete');
+  btn.disabled = !n;
+  btn.textContent = n ? t('runs.deleteSelectedN', { n: n }) : t('runs.deleteSelected');
+}
+
+function askDeleteRuns() {
+  var items = runsSelected();
+  if (!items.length) return;
+  var box = clear($('#runs-confirm'));
+  box.hidden = false;
+  box.appendChild(document.createTextNode(t('runs.confirmDelete', { n: items.length })));
+  box.appendChild(h('button', { type: 'button', class: 'btn small danger', text: t('common.yes'), onclick: deleteRuns }));
+  box.appendChild(h('button', { type: 'button', class: 'btn small', text: t('common.no'), onclick: function () { box.hidden = true; } }));
+}
+
+async function deleteRuns() {
+  var items = runsSelected();
+  $('#runs-confirm').hidden = true;
+  setErr($('#runs-error'), '');
+  try {
+    var r = await api('POST', '/api/runs/delete', {
+      runs: items.map(function (x) { return { job: x.job, stamp: x.stamp }; })
+    });
+    var failed = (r && r.failed) || [];
+    state.runsSel = {};
+    await loadRuns();
+    if (failed.length) setErr($('#runs-error'), t('runs.deleteFailed', { n: failed.length }));
+  } catch (e) {
+    setErr($('#runs-error'), e.message);
+  }
 }
 
 /* ---------- торцовка ---------- */

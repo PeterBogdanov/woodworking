@@ -28,6 +28,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -223,6 +224,8 @@ def make_handler(root):
                 return self._surface()
             if method == "GET" and parts == ["api", "surface", "download"]:
                 return self._surface_download()
+            if method == "POST" and parts == ["api", "runs", "delete"]:
+                return self._runs_delete()
             if method == "GET" and parts[:2] == ["api", "runs"]:
                 return self._runs(parts[2:])
             if method == "GET" and parts[:1] == ["runs"] and len(parts) in (4, 5):
@@ -785,6 +788,34 @@ def make_handler(root):
                 with open(meta, encoding="utf-8") as f:
                     return self._send(200, "application/json; charset=utf-8", f.read())
             raise ApiError(404, "errors.http.not_found")
+
+        def _runs_delete(self):
+            """Удалить выбранные прогоны: out/<job>/<stamp> целиком."""
+            b = self._body()
+            runs = b.get("runs")
+            if not isinstance(runs, list) or not runs:
+                raise ApiError(400, "errors.runs.nothing")
+            base = os.path.realpath(out_dir)
+            deleted, failed = [], []
+            for it in runs:
+                it = it if isinstance(it, dict) else {}
+                job, stamp = str(it.get("job") or ""), str(it.get("stamp") or "")
+                if not SAFE.match(job) or not SAFE.match(stamp) or stamp.endswith(".tmp"):
+                    failed.append({"job": job, "stamp": stamp, "reason": "name"})
+                    continue
+                full = os.path.realpath(os.path.join(base, job, stamp))
+                if not full.startswith(base + os.sep) or not os.path.isdir(full):
+                    failed.append({"job": job, "stamp": stamp, "reason": "missing"})
+                    continue
+                shutil.rmtree(full, ignore_errors=True)
+                jd = os.path.join(base, job)
+                try:
+                    if os.path.isdir(jd) and not os.listdir(jd):
+                        os.rmdir(jd)
+                except OSError:
+                    pass
+                deleted.append({"job": job, "stamp": stamp})
+            return self._json({"ok": True, "deleted": deleted, "failed": failed})
 
         def _run_file(self, parts):
             job, stamp = parts[0], parts[1]
