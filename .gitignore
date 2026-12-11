@@ -11,3 +11,6 @@ venv/
 # Сгенерированное и архивы
 out/
 snapshot_20260922-191600/
+
+# вывод теста boardcam.trace
+out_test/
