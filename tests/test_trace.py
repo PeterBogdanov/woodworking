@@ -1,10 +1,17 @@
 import os
 import json
 import subprocess
+import sys
+
+import pytest
 
 def test_trace_sample():
+    # trace.py тянет cv2/shapely/pydantic — их нет в requirements.txt
+    pytest.importorskip("cv2")
+    pytest.importorskip("shapely")
+    pytest.importorskip("pydantic")
     # Run the trace script on the provided sample image
-    cmd = [".venv/bin/python", "-m", "boardcam.trace", "woodworking/board_v3/samples/sketch.jpg",
+    cmd = [sys.executable, "-m", "boardcam.trace", os.path.join("tests", "fixtures", "sketch.jpg"),
            "--size", "200x200", "--thickness", "22", "--pocket-depth", "12", "--rotate", "90", "--out", "out_test", "--debug"]
     result = subprocess.run(cmd, cwd=os.path.abspath(os.path.join(os.path.dirname(__file__), "..")), capture_output=True, text=True)
     assert result.returncode == 0, f"Trace script failed: {result.stderr}\n{result.stdout}"

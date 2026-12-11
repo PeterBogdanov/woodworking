@@ -118,6 +118,8 @@ python3 dispatcher.py "задача" --strong
 - `data/` — machine.json, materials.json, tools.json
 - `out/` — результаты работы (NC, SVG, отчёты, кэш)
 - `shapes/` — SCAD-формы (leaf, pinwheel, tray)
+- `cam_studio/` — отдельный прототип CamStudio (свой `server.py`, `cam/`, WebGL UI). С `boardcam` не связан и **`data/tools.json` не читает**: режимы зашиты в `cam/generator.py`. Запуск: `python3 cam_studio/run.py 8090`
+- `tests/fixtures/` — картинки для тестов (перенесены из снесённого `board_v3/samples/`)
 
 ## Запрет на изменение без явной команды
 
