@@ -12,6 +12,7 @@ var state = {
   jobs: [],
   job: null,          // редактируемое задание
   runs: [],
+  runsSel: {},
   viewer: null,
   lastPlan: null,
   lastGen: null
