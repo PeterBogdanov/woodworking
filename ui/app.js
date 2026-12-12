@@ -1001,6 +1001,7 @@ function askDeleteRuns() {
   if (!items.length) return;
   var box = clear($('#runs-confirm'));
   box.hidden = false;
+  if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   box.appendChild(document.createTextNode(t('runs.confirmDelete', { n: items.length })));
   box.appendChild(h('button', { type: 'button', class: 'btn small danger', text: t('common.yes'), onclick: deleteRuns }));
   box.appendChild(h('button', { type: 'button', class: 'btn small', text: t('common.no'), onclick: function () { box.hidden = true; } }));
