@@ -807,14 +807,19 @@ def make_handler(root):
                 if not full.startswith(base + os.sep) or not os.path.isdir(full):
                     failed.append({"job": job, "stamp": stamp, "reason": "missing"})
                     continue
-                shutil.rmtree(full, ignore_errors=True)
+                try:
+                    shutil.rmtree(full)
+                except OSError as e:
+                    # например, файл держит Dropbox/синхронизация — не врать «удалено»
+                    failed.append({"job": job, "stamp": stamp, "reason": str(e)})
+                    continue
+                deleted.append({"job": job, "stamp": stamp})
                 jd = os.path.join(base, job)
                 try:
                     if os.path.isdir(jd) and not os.listdir(jd):
                         os.rmdir(jd)
                 except OSError:
                     pass
-                deleted.append({"job": job, "stamp": stamp})
             return self._json({"ok": True, "deleted": deleted, "failed": failed})
 
         def _run_file(self, parts):

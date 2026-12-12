@@ -1017,7 +1017,10 @@ async function deleteRuns() {
     var failed = (r && r.failed) || [];
     state.runsSel = {};
     await loadRuns();
-    if (failed.length) setErr($('#runs-error'), t('runs.deleteFailed', { n: failed.length }));
+    if (failed.length) {
+      var reason = (failed[0] && failed[0].reason) || '';
+      setErr($('#runs-error'), t('runs.deleteFailed', { n: failed.length }) + (reason ? ' — ' + reason : ''));
+    }
   } catch (e) {
     setErr($('#runs-error'), e.message);
   }
