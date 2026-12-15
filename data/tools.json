@@ -220,5 +220,54 @@
   "color": "#c9a227",
   "notes": "каталог IDC/Jenny: макс. D 3/8\" (9.525), 60° при вершине, реж. 0.3\" = 7.62 мм, shank 1/4\", chip load 0.002\"/зуб. Зубьев 2-3 (каталоги расходятся).",
   "hint": "Фаски, гравировка, V-пазы. Ширина паза = 1.155 × глубина, полные 9.5 мм — на 8.25 мм глубины. Угла в модели нет: превью и симуляция считают её плоской."
+ },
+ {
+  "id": "roundover_18",
+  "title": "Roundover R1/8\" pointed tip (IDC RO-SET-48 / RB-18)",
+  "name": "IDC Woodcraft RB-18 pointed-tip roundover, R1/8\" (3.175 mm), 1/4\" shank",
+  "type": "roundover",
+  "dia": 6.35,
+  "corner_r": 3.175,
+  "loc": 12.7,
+  "shank": 6.35,
+  "rpm": 16000,
+  "rpm_max": 24000,
+  "feed": 1500,
+  "plunge": 300,
+  "ramp": 1000,
+  "stepover": 0,
+  "doc": 3.048,
+  "roles": [
+   "roundover"
+  ],
+  "num": 10,
+  "color": "#ff9500",
+  "notes": "IDC RO-SET-48 (RB-18): остриё (pointed tip), офсет по XY не нужен; глубина 0.12\" = 3.048 мм, ось идёт прямо по кромке.",
+  "hint": "Скругление верхних кромок R1/8\". Ось фрезы по кромке, остриё на Z −3.048. Выпуклый радиус наружу."
+ },
+ {
+  "id": "roundover_14",
+  "title": "Roundover R1/4\" pointed tip (IDC RO-SET-48 / RB-14)",
+  "name": "IDC Woodcraft RB-14 pointed-tip roundover, R1/4\" (6.35 mm), 1/4\" shank",
+  "type": "roundover",
+  "dia": 12.7,
+  "corner_r": 6.35,
+  "loc": 19.05,
+  "shank": 6.35,
+  "rpm": 16000,
+  "rpm_max": 24000,
+  "feed": 1500,
+  "plunge": 300,
+  "ramp": 1000,
+  "stepover": 0,
+  "doc": 6.223,
+  "roles": [
+   "roundover"
+  ],
+  "num": 11,
+  "color": "#ff9500",
+  "notes": "IDC RO-SET-48 (RB-14): остриё (pointed tip), офсет по XY не нужен; глубина 0.245\" = 6.223 мм, ось идёт прямо по кромке.",
+  "hint": "Скругление верхних кромок R1/4\". Ось фрезы по кромке, остриё на Z −6.223. Выпуклый радиус наружу."
  }
+
 ]

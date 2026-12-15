@@ -13,6 +13,8 @@ from ..cam import nest
 from ..cam.pocket import Pocket as CamPocket
 from ..cam.settings import CamSettings
 from ..design.model import Message
+from ..geometry.polyline import circle_points, dist_to_poly, point_inside
+from ..geometry.offset import offset_outward
 from .. import i18n
 from . import messages as M
 
@@ -30,6 +32,21 @@ class OpSpec(object):
         return d
 
 
+def _keepout_ring(k, dx, dy):
+    """Зона запрета (машинные коорд.) -> кольцо в коорд. детали (сдвиг -dx,-dy)."""
+    kind = k.get("kind", "rect")
+    if kind == "rect":
+        x0, y0, x1, y1 = float(k["x0"]), float(k["y0"]), float(k["x1"]), float(k["y1"])
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    elif kind == "circle":
+        pts = circle_points((float(k["cx"]), float(k["cy"])), float(k["r"]), 0.5)
+    elif kind == "polygon":
+        pts = [(float(p[0]), float(p[1])) for p in k["points"]]
+    else:
+        return None
+    return [(x - dx, y - dy) for (x, y) in pts]
+
+
 class Plan(object):
     def __init__(self, design, lib, material, cfg, lang=None):
         self.design, self.lib, self.material, self.cfg = design, lib, material, cfg
@@ -43,6 +60,8 @@ class Plan(object):
         self.profile = {}
         self.layout = None       # раскладка копий: count/max/offsets (cam.nest)
         self.flatten_total = 0.0
+        self.keepouts = []       # зоны запрета (прижимы): id, ring (деталь), ring_m (машина), z
+        self.roundover_scope = "off"   # off | outer | pockets | holes | all
 
     @property
     def ok(self):
@@ -280,6 +299,36 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     if blank.size_x > cfg.field[0] or blank.size_y > cfg.field[1] or blank.size_x > float(lib.machine.get("max_blank", 1e9)):
         pl.refuse("BLANK_FIELD", bx=blank.size_x, by=blank.size_y, fx=cfg.field[0], fy=cfg.field[1])
 
+    # --- зоны запрета (прижимы) ------------------------------------------------------
+    raw_ko = options.get("keepouts") or []
+    if raw_ko:
+        dx, dy = blank.size_x / 2.0, blank.size_y / 2.0
+        for i, k in enumerate(raw_ko):
+            ring_m = _keepout_ring(k, 0.0, 0.0)
+            ring_d = _keepout_ring(k, dx, dy)
+            if ring_d:
+                pl.keepouts.append({"id": k.get("id") or ("zone%d" % (i + 1)),
+                                    "ring": ring_d, "ring_m": ring_m,
+                                    "z": float(k.get("z", 0.0))})
+        if pl.keepouts:
+            max_z = max(ko["z"] for ko in pl.keepouts)
+            if max_z + 2.0 > cfg.z_retract:
+                cfg.z_retract = max_z + 2.0
+                pl.note("selection.note.keepout_z", level="info", z=cfg.z_retract)
+            r_prof = prof["dia"] / 2.0 if prof else 3.0
+            lim = r_prof + 1.0
+            if design.outline.kind == "circle":
+                ppath = circle_points((0.0, 0.0), design.outline.dia / 2.0 + r_prof + cfg.sag_finish, cfg.sag_finish)
+            else:
+                ppath = offset_outward(design.outline.region.outer, r_prof + cfg.sag_finish, cfg.sag_finish)
+            part_ring = design.outline.ring(0.5)
+            for ko in pl.keepouts:
+                ring = ko["ring"]
+                if any(design.outline.contains(p) for p in ring) or any(point_inside(p, ring) for p in part_ring):
+                    pl.refuse("KEEPOUT_OVER_PART", id=ko["id"])
+                elif any(dist_to_poly(p, ring) < lim for p in ppath) or any(dist_to_poly(p, ppath) < lim for p in ring):
+                    pl.refuse("KEEPOUT_OVER_PROFILE", id=ko["id"])
+
     # --- жёлоб ---------------------------------------------------------------------
     groove_tool = None
     if design.grooves:
@@ -299,6 +348,27 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
             for gv in design.grooves:
                 if gv.depth > float(groove_tool["loc"]):
                     pl.refuse("GROOVE_DEPTH", fid=gv.id, depth=gv.depth, tool=groove_tool["id"], loc=float(groove_tool["loc"]))
+
+    # --- скругление верхних кромок (roundover) ----------------------------------------
+    ro_scope = options.get("roundover", "off")
+    if ro_scope not in ("outer", "pockets", "holes", "all"):
+        ro_scope = "off"
+    roundover_tool = None
+    if ro_scope != "off":
+        roundover_tool = forced.get("roundover")
+        if roundover_tool is None:
+            cands = lib.tools_for("roundover")
+            if not cands:
+                pl.refuse("ROUNDOVER_NONE")
+            else:
+                roundover_tool = min(cands, key=lambda t: float(t.get("corner_r", 0)))
+                pl.note("selection.note.roundover_auto", level="info", tool=roundover_tool["id"])
+        if roundover_tool is not None:
+            pick("roundover", roundover_tool)
+            pl.reasons["roundover"] = i18n.t("selection.reason.roundover_forced", pl.lang)
+            if float(roundover_tool.get("doc", 0.0)) <= 0:
+                pl.refuse("ROUNDOVER_DEPTH", tool=roundover_tool["id"])
+    pl.roundover_scope = ro_scope
 
     # --- раскладка копий на заготовке ------------------------------------------------
     if prof is not None:
@@ -345,4 +415,8 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     if groove_tool is not None:
         pl.ops.append(OpSpec("groove", "05_groove_%s.nc" % groove_tool["id"], "groove",
                              i18n.t("selection.op_title.groove", pl.lang, name=groove_tool["name"])))
+    if roundover_tool is not None:
+        pl.ops.append(OpSpec("roundover", "04_roundover_%s.nc" % roundover_tool["id"], "roundover",
+                             i18n.t("selection.op_title.roundover", pl.lang, name=roundover_tool["name"]),
+                             depth=float(roundover_tool.get("doc", 0.0))))
     return pl

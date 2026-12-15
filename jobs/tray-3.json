@@ -22,7 +22,9 @@
  "tools": {},
  "options": {
   "flatten": "off",
-  "profile_mode": "full"
+  "profile_mode": "full",
+  "roundover": "all",
+  "count": 1
  },
  "notes": ""
 }

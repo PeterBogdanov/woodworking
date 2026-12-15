@@ -228,6 +228,7 @@ function normalizeJob(j) {
   j.options = j.options && typeof j.options === 'object' ? j.options : {};
   if (!j.options.flatten) j.options.flatten = 'auto';
   if (!j.options.profile_mode) j.options.profile_mode = 'auto';
+  if (!j.options.roundover) j.options.roundover = 'off';
   if (!j.options.count) j.options.count = 1;
   j.notes = j.notes || '';
   j.material = j.material || '';
@@ -237,7 +238,7 @@ function normalizeJob(j) {
 function jobPayload() {
   var j = state.job;
   return { schema: 1, name: j.name, shape: j.shape, preset: j.preset || '', overrides: j.overrides, material: j.material,
-    tools: j.tools, options: { flatten: j.options.flatten, profile_mode: j.options.profile_mode, count: parseInt(j.options.count, 10) || 1 }, notes: j.notes };
+    tools: j.tools, options: { flatten: j.options.flatten, profile_mode: j.options.profile_mode, roundover: j.options.roundover || 'off', count: parseInt(j.options.count, 10) || 1 }, notes: j.notes };
 }
 function newJob() {
   var s = state.shapes[0] || null;
@@ -283,6 +284,7 @@ function fillEditor() {
   renderToolSelects();
   $('#job-flatten').value = j.options.flatten;
   $('#job-profile').value = j.options.profile_mode;
+  $('#job-roundover').value = j.options.roundover || 'off';
   $('#job-count').value = j.options.count || 1;
   if ($('#job-count-hint')) $('#job-count-hint').textContent = t('jobs.countHint');
   $('#job-notes').value = j.notes;
@@ -439,6 +441,7 @@ function readJobFromForm() {
   j.notes = $('#job-notes').value;
   j.options.flatten = $('#job-flatten').value;
   j.options.profile_mode = $('#job-profile').value;
+  j.options.roundover = $('#job-roundover').value;
   var count = parseInt($('#job-count').value, 10);
   j.options.count = (count > 0 ? Math.min(count, 99) : 1);
 }
@@ -516,13 +519,14 @@ function renderDesign(body, d) {
     var o = d.blank.origin;
     var bp = { x: num(d.blank.size_x), y: num(d.blank.size_y), z: num(d.blank.thick) };
     if (o !== undefined) {
-      var origin = (typeof o === 'object') ? JSON.stringify(o) : o;
+      var origin = (o === 'corner') ? t('origin.corner') : (o === 'center') ? t('origin.center') : ((typeof o === 'object') ? JSON.stringify(o) : o);
       head.push(t('design.blankZero', { x: bp.x, y: bp.y, z: bp.z, origin: origin }));
     } else {
       head.push(t('design.blank', bp));
     }
   } else if (d.thick !== undefined) head.push(t('design.thickness', { value: num(d.thick) }));
   if (head.length) body.appendChild(h('div', { class: 'kv', text: head.join(' · ') }));
+  if (d.blank) body.appendChild(h('div', { class: 'kv', text: t('design.machineCoords', { sx: num(d.blank.size_x), sy: num(d.blank.size_y) }) }));
   if (Array.isArray(d.pockets) && d.pockets.length) {
     body.appendChild(h('h3', { text: t('design.pockets') }));
     body.appendChild(h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, [
@@ -657,6 +661,7 @@ function initJobs() {
   $('#job-material').addEventListener('change', function () { state.job.material = this.value; updateMaterialHint(); });
   $('#job-flatten').addEventListener('change', function () { state.job.options.flatten = this.value; });
   $('#job-profile').addEventListener('change', function () { state.job.options.profile_mode = this.value; });
+  $('#job-roundover').addEventListener('change', function () { state.job.options.roundover = this.value; });
   $('#job-count').addEventListener('change', function () {
     var n = parseInt(this.value, 10);
     state.job.options.count = (n > 0 ? Math.min(n, 99) : 1);

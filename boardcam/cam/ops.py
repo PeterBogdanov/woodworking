@@ -319,6 +319,35 @@ def op_groove(g, tool, path, depth, cfg, lang=None):
     g.c("M30")
 
 
+def op_roundover(g, edges, depth, tool, cfg, lang=None):
+    """Скругление верхних кромок pointed-tip roundover-фрезой.
+
+    Ось фрезы идёт ПРЯМО по кромке (без офсета по XY), остриё на Z=-depth.
+    edges - список замкнутых путей (наружный контур + кольца карманов)."""
+    g.c("( " + i18n.t("gcode.roundover_depth", lang, depth=depth) + " )")
+    g.c()
+    for ring in edges:
+        if not ring:
+            continue
+        pts = list(ring)
+        if pts[0] != pts[-1]:
+            pts.append(pts[0])
+        nramp = max(3, min(int(len(pts) * 0.08), len(pts) - 1))
+        path = pts + pts[1:nramp + 1]
+        g.go(z=cfg.z_retract, move='G0')
+        g.go(x=path[0][0], y=path[0][1], move='G0')
+        for i, (x, y) in enumerate(path[1:]):
+            if i < nramp:
+                g.go(x=x, y=y, z=cfg.z_link + (-depth - cfg.z_link) * (i + 1) / nramp, f=tool['ramp'])
+            else:
+                g.go(x=x, y=y, f=tool['feed'])
+        g.go(z=cfg.z_retract, move='G0')
+        g.c()
+    g.c("G0 Z" + _f(cfg.z_retract + 8.0))
+    g.c("M05")
+    g.c("M30")
+
+
 def _f(v):
     from .gcode import fnum
     return fnum(v)

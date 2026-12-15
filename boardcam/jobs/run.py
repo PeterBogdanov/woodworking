@@ -109,6 +109,18 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                 elif op.kind == "groove":
                     for gv in design.grooves:
                         ops.op_groove(g, tool, gv.centerline(cfg.sag_finish), gv.depth, cfg, lang=lang)
+                elif op.kind == "roundover":
+                    scope = getattr(plan, "roundover_scope", "all")
+                    edges = []
+                    if scope in ("outer", "all"):
+                        edges.append(design.outline.ring(cfg.sag_finish))
+                    if scope in ("pockets", "all"):
+                        for pk in pockets:
+                            edges.extend(pk.rings)
+                    if scope in ("holes", "all"):
+                        for h in design.holes:
+                            edges.append(circle_points(h.center, h.dia / 2.0, cfg.sag_finish))
+                    ops.op_roundover(g, edges, float(op.extra.get("depth", tool["doc"])), tool, cfg, lang=lang)
                 else:
                     raise ValueError("неизвестная операция %r" % op.kind)
         if op.kind == "rough":
@@ -154,7 +166,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     rep.line(i18n.t("report.product.raster", lang, mode=raster_mode))
 
     rep.section(i18n.t("report.section.tools", lang))
-    for role in ("surface", "rough", "finish", "profile", "groove"):
+    for role in ("surface", "rough", "finish", "profile", "groove", "roundover"):
         t = plan.tools.get(role)
         if t:
             corner = (" R%.2f" % t["corner_r"]) if t.get("corner_r") else ""
@@ -290,7 +302,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
 
     rep.section(i18n.t("report.section.lint", lang))
     for fn, g, tool, title, side in files:
-        probs = lint.check_nc(os.path.join(tmp_dir, "nc", fn), blank, design.thick, cfg.profile_extra, cfg.z_retract, lang=lang)
+        probs = lint.check_nc(os.path.join(tmp_dir, "nc", fn), blank, design.thick, cfg.profile_extra, cfg.z_retract,
+                              lang=lang, keepouts=plan.keepouts, tool_radius=tool["dia"] / 2.0)
         rep.line(i18n.t("report.lint.line", lang, fn=fn,
                         result="OK" if not probs else "!! " + "; ".join(probs[:3])))
         if probs:

@@ -9,7 +9,9 @@
  "tools": {},
  "options": {
   "flatten": "auto",
-  "profile_mode": "auto"
+  "profile_mode": "auto",
+  "roundover": "all",
+  "count": 1
  },
  "notes": "первая некруглая фигура: контур - скруглённый прямоугольник, переворот вокруг оси X"
 }

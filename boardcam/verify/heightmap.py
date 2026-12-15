@@ -290,7 +290,7 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
     dmap = design_map(tris, design.blank, cfg.heightmap_pitch)
     ops_moves = []
     for fn, g, tool, title, side in files:
-        if fn.startswith("00") or side == "bottom":
+        if fn.startswith("00") or side == "bottom" or "roundover" in tool.get("roles", ()):
             continue
         ops_moves.append((tool, g.moves))
     mmap = machined_map(design.blank, cfg.heightmap_pitch, ops_moves)

@@ -9,8 +9,8 @@ import os
 
 from .. import i18n
 
-TOOL_TYPES = ("flat", "bowl", "ball", "vee", "surfacing")
-ROLES = ("rough", "finish", "profile", "groove", "surface")
+TOOL_TYPES = ("flat", "bowl", "ball", "vee", "surfacing", "roundover")
+ROLES = ("rough", "finish", "profile", "groove", "surface", "roundover")
 TOOL_REQUIRED = ("id", "name", "type", "dia", "loc", "rpm", "rpm_max", "feed", "plunge", "ramp",
                  "stepover", "doc", "roles")
 TOOL_NUMERIC = ("dia", "loc", "rpm", "rpm_max", "feed", "plunge", "ramp", "stepover", "doc",
@@ -67,6 +67,8 @@ def validate_tool(rec):
             errors.append(_err("errors.library.bowl_corner_r", what=what))
         if rec["type"] == "ball" and not rec.get("corner_r"):
             errors.append(_err("errors.library.ball_corner_r", what=what))
+        if rec["type"] == "roundover" and not rec.get("corner_r"):
+            errors.append(_err("errors.library.roundover_corner_r", what=what))
         if rec.get("corner_r", 0) > rec["dia"] / 2.0 + 1e-6:
             errors.append(_err("errors.library.corner_r_too_big", what=what))
         if rec["rpm"] > rec["rpm_max"]:

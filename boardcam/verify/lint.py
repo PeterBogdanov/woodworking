@@ -10,9 +10,19 @@ import re
 import tempfile
 
 from .. import i18n
+from ..geometry.polyline import dist_to_poly, point_inside
 
 
-def check_nc(path, blank, thick, profile_extra, z_retract, lang=None):
+def _in_keepout(x, y, ko, r):
+    ring = ko.get("ring_m") or ko.get("ring") or []
+    if not ring:
+        return False
+    if point_inside((x, y), ring):
+        return True
+    return dist_to_poly((x, y), ring) < r
+
+
+def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=None, tool_radius=0.0):
     """Список проблем (пустой = OK)."""
     if blank.origin == 'corner':
         lox, hix = -0.02, blank.size_x + 0.02
@@ -56,6 +66,12 @@ def check_nc(path, blank, thick, profile_extra, z_retract, lang=None):
                 probs.append(i18n.t("lint.z_too_deep", lang, ln=ln, z=nz, limit=zmin))
             if nz > z_retract + 15.0:
                 probs.append(i18n.t("lint.z_too_high", lang, ln=ln, z=nz))
+            if keepouts and moved_xy:
+                for ko in keepouts:
+                    if _in_keepout(nx, ny, ko, tool_radius):
+                        probs.append(i18n.t("lint.keepout", lang, ln=ln, x=nx, y=ny,
+                                            id=ko.get("id", "?")))
+                        break
             x, y, z = nx, ny, nz
     return probs
 

@@ -349,10 +349,19 @@ function BoardcamViewer(canvas) {
       var pos = new Float32Array(edges.length * 6);
       edges.forEach(function (e, i) { for (var k = 0; k < 3; k++) { pos[i * 6 + k] = c[e[0]][k]; pos[i * 6 + 3 + k] = c[e[1]][k]; } });
       setLayerMesh('blank', makeMesh(pos, null, null, null, gl.LINES));
-      // маркер нуля X0Y0 — красный крестик в углу (-sx/2, -sy/2, 0)
-      var L = Math.max(3, Math.min(sx, sy) * 0.03), ox = -hx, oy = -hy;
-      var cr = new Float32Array([ox - L, oy, 0, ox + L, oy, 0, ox, oy - L, 0, ox, oy + L, 0, ox, oy, -L, ox, oy, L]);
-      setLayerMesh('origin', makeMesh(cr, null, null, null, gl.LINES));
+      // оси машины из угла X0Y0: X — красный, Y — зелёный, Z — синий (вверх)
+      var L = Math.max(8, Math.min(sx, sy) * 0.06), ox = -hx, oy = -hy;
+      var axPos = new Float32Array([
+        ox, oy, 0, ox + L, oy, 0,
+        ox, oy, 0, ox, oy + L, 0,
+        ox, oy, 0, ox, oy, L
+      ]);
+      var axCol = new Float32Array([
+        0.85, 0.12, 0.12, 0.85, 0.12, 0.12,
+        0.10, 0.65, 0.20, 0.10, 0.65, 0.20,
+        0.12, 0.35, 0.90, 0.12, 0.35, 0.90
+      ]);
+      setLayerMesh('origin', makeMesh(axPos, null, axCol, null, gl.LINES));
       fit();
     },
     setLayerVisible: function (name, on) {

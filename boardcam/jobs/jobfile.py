@@ -54,6 +54,8 @@ def validate_job(j, name=None):
         raise JobError("errors.job.flatten")
     if out["options"].get("profile_mode", "auto") not in ("auto", "full", "flip"):
         raise JobError("errors.job.profile_mode")
+    if out["options"].get("roundover", "off") not in ("off", "outer", "pockets", "holes", "all"):
+        raise JobError("errors.job.roundover")
     cnt = out["options"].get("count", 1)
     if isinstance(cnt, float) and cnt.is_integer():
         cnt = int(cnt)
