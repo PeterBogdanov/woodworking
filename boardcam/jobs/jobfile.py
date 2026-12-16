@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import math
 
 from .. import i18n
 
@@ -17,6 +18,54 @@ class JobError(ValueError):
         self.code = code
         self.params = dict(params) if params else None
         super().__init__(i18n.t(code, i18n.DEFAULT_LANG, **(self.params or {})))
+
+
+def _validate_keepouts(kos):
+    if not isinstance(kos, list):
+        raise JobError("errors.job.keepouts")
+    ids = set()
+    for i, item in enumerate(kos):
+        if not isinstance(item, dict):
+            raise JobError("errors.job.keepout", {"n": i + 1, "why": "object"})
+        item_id = item.get("id")
+        if item_id is not None:
+            if not isinstance(item_id, str) or not item_id:
+                raise JobError("errors.job.keepout", {"n": i + 1, "why": "id"})
+            if item_id in ids:
+                raise JobError("errors.job.keepout", {"n": i + 1, "why": "id"})
+            ids.add(item_id)
+        kind = item.get("kind", "rect")
+        if kind not in ("rect", "circle", "polygon"):
+            raise JobError("errors.job.keepout", {"n": i + 1, "why": "kind"})
+        def _check_number(val, name):
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+                raise JobError("errors.job.keepout", {"n": i + 1, "why": name})
+        if kind == "rect":
+            for coord in ("x0", "y0", "x1", "y1"):
+                _check_number(item.get(coord), "rect")
+            x0, y0, x1, y1 = item["x0"], item["y0"], item["x1"], item["y1"]
+            if x1 <= x0 or y1 <= y0:
+                raise JobError("errors.job.keepout", {"n": i + 1, "why": "rect"})
+        elif kind == "circle":
+            for coord in ("cx", "cy", "r"):
+                _check_number(item.get(coord), "circle")
+            r = item["r"]
+            if r <= 0:
+                raise JobError("errors.job.keepout", {"n": i + 1, "why": "circle"})
+        elif kind == "polygon":
+            points = item.get("points")
+            if not isinstance(points, list) or len(points) < 3:
+                raise JobError("errors.job.keepout", {"n": i + 1, "why": "polygon"})
+            for j, pt in enumerate(points):
+                if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+                    raise JobError("errors.job.keepout", {"n": i + 1, "why": "polygon"})
+                _check_number(pt[0], "polygon")
+                _check_number(pt[1], "polygon")
+        z = item.get("z")
+        if z is not None:
+            _check_number(z, "z")
+            if z < 0:
+                raise JobError("errors.job.keepout", {"n": i + 1, "why": "z"})
 
 
 def validate_job(j, name=None):
@@ -66,6 +115,8 @@ def validate_job(j, name=None):
         g = out["options"]["gap"]
         if isinstance(g, bool) or not isinstance(g, (int, float)) or g < 0:
             raise JobError("errors.job.gap", {"gap": g})
+    if "keepouts" in out["options"]:
+        _validate_keepouts(out["options"]["keepouts"])
     return out
 
 

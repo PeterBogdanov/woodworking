@@ -293,9 +293,24 @@ function fillEditor() {
   $('#job-count').value = j.options.count || 1;
   if ($('#job-count-hint')) $('#job-count-hint').textContent = t('jobs.countHint');
   $('#job-notes').value = j.notes;
+  renderKeepouts();
   $('#job-delete').disabled = !j._saved;
   $('#job-confirm').hidden = true;
   schedulePreview();
+}
+function renderKeepouts() {
+  var j = state.job;
+  window.BoardcamKeepouts.renderEditor($('#job-keepouts'), j.options.keepouts || [], function (list) {
+    if (list.length) j.options.keepouts = list; else delete j.options.keepouts;
+    schedulePreview();
+  });
+}
+/* Zone errors block Save/Plan/Generate: the server would refuse them anyway, but less clearly. */
+function keepoutsInvalid() {
+  var errs = window.BoardcamKeepouts.errors(state.job.options.keepouts || []);
+  if (!errs.length) return false;
+  setErr($('#job-error'), t('keepouts.fixFirst'));
+  return true;
 }
 function renderPresetOptions() {
   var j = state.job, s = findShape(j.shape);
@@ -407,7 +422,7 @@ function previewUrl() {
   var q = ['shape=' + enc(j.shape)];
   if (j.preset) q.push('preset=' + enc(j.preset));
   Object.keys(j.overrides).forEach(function (k) { q.push(enc(k) + '=' + enc(j.overrides[k])); });
-  if (Array.isArray(j.options.keepouts) && j.options.keepouts.length) q.push('keepouts=' + enc(JSON.stringify(j.options.keepouts)));
+  if (Array.isArray(j.options.keepouts) && j.options.keepouts.length && !window.BoardcamKeepouts.errors(j.options.keepouts).length) q.push('keepouts=' + enc(JSON.stringify(j.options.keepouts)));
   return '/api/preview.svg?' + q.join('&');
 }
 function schedulePreview() {
@@ -457,6 +472,7 @@ async function saveJob() {
   var errNode = $('#job-error'); setErr(errNode, '');
   if (!NAME_RE.test(j.name)) { setErr(errNode, t('jobs.badName')); return; }
   if (!j.shape) { setErr(errNode, t('jobs.noShape')); return; }
+  if (keepoutsInvalid()) return;
   jobBusy(true, spinner(t('common.saving')));
   var saved = false;
   try {
@@ -503,6 +519,7 @@ async function planJob() {
   var j = state.job; if (!j) return;
   readJobFromForm();
   setErr($('#job-error'), '');
+  if (keepoutsInvalid()) return;
   var panel = $('#plan-panel'), body = clear($('#plan-body'));
   panel.hidden = false;
   body.appendChild(spinner(t('plan.calculating')));
@@ -586,12 +603,16 @@ function renderPlan(res) {
     (p.refusals || []).forEach(function (r) { body.appendChild(msgLine(Object.assign({}, r, { level: 'error' }))); });
     (p.notes || []).forEach(function (n) { body.appendChild(msgLine(Object.assign({ level: 'note' }, n))); });
   }
+  var koBox = h('div', {});
+  body.appendChild(koBox);
+  window.BoardcamKeepouts.renderStatus(koBox, p.keepouts);
   renderDesign(body, res.design);
 }
 async function generateJob() {
   var j = state.job; if (!j) return;
   readJobFromForm();
   setErr($('#job-error'), '');
+  if (keepoutsInvalid()) return;
   var panel = $('#gen-panel'), body = clear($('#gen-body'));
   panel.hidden = false;
   var t0 = Date.now();
