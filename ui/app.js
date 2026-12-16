@@ -237,8 +237,13 @@ function normalizeJob(j) {
 }
 function jobPayload() {
   var j = state.job;
+  // Pass every option through (keepouts etc.); only the form-edited ones are normalized here.
+  var options = Object.assign({}, j.options, {
+    flatten: j.options.flatten, profile_mode: j.options.profile_mode,
+    roundover: j.options.roundover || 'off', count: parseInt(j.options.count, 10) || 1
+  });
   return { schema: 1, name: j.name, shape: j.shape, preset: j.preset || '', overrides: j.overrides, material: j.material,
-    tools: j.tools, options: { flatten: j.options.flatten, profile_mode: j.options.profile_mode, roundover: j.options.roundover || 'off', count: parseInt(j.options.count, 10) || 1 }, notes: j.notes };
+    tools: j.tools, options: options, notes: j.notes };
 }
 function newJob() {
   var s = state.shapes[0] || null;

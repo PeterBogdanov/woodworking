@@ -532,6 +532,7 @@
     "jobs.roundoverOff": "off",
     "jobs.roundoverOuter": "outer contour",
     "jobs.roundoverPockets": "pocket rims",
+    "jobs.roundoverHoles": "hole rims",
     "jobs.roundoverAll": "all edges",
     "jobs.plan": "Plan",
     "jobs.generate": "Generate G-code",

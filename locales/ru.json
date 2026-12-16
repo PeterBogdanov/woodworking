@@ -566,6 +566,7 @@
     "jobs.roundoverOff": "выключено (off)",
     "jobs.roundoverOuter": "наружный контур (outer)",
     "jobs.roundoverPockets": "кромки карманов (pockets)",
+    "jobs.roundoverHoles": "кромки отверстий (holes)",
     "jobs.roundoverAll": "все кромки (all)",
     "jobs.plan": "План",
     "jobs.generate": "Сгенерировать G-code",
