@@ -1,16 +1,16 @@
-# Модуль selection (выбор фрез и выполнимость)
+# selection module (bit selection and feasibility)
 
-rules.py: plan(design, lib, material, overrides, options, lang) → Plan.
-Роли: surface / rough / finish / profile / groove. Для каждой — подбор фрезы из библиотеки по типу и роли,
-с «причиной» (reasons) или «отказом» (refusals).
+rules.py: plan(design, lib, material, overrides, options, lang) -> Plan.
+Roles: surface / rough / finish / profile / groove. For each — pick a bit from the library by type and role,
+with a "reason" (reasons) or a "refusal" (refusals).
 
-messages.py: стабильные коды отказов → i18n-ключи selection.* (FINISH_FILLET, ROUGH_NONE, WALL_MIN, BLANK_FIT, PROFILE_NONE, GROOVE_TOOL, ...).
+messages.py: stable refusal codes -> i18n keys selection.* (FINISH_FILLET, ROUGH_NONE, WALL_MIN, BLANK_FIT, PROFILE_NONE, GROOVE_TOOL, ...).
 
-Переопределения: job.tools = {роль: id} — принудительно взять фрезу; если её нет / нет роли → отказ.
+Overrides: job.tools = {role: id} — force a specific bit; if it's missing / lacks the role -> refusal.
 
-Торцовка: если blank толще изделия — flatten on/auto (нужна фреза с ролью surface) или off (строгать вручную; профиль режет всю толщину).
+Surfacing: if the blank is thicker than the part — flatten on/auto (needs a bit with the surface role) or off (plane by hand; the profile cuts the full thickness).
 
-Контур: profile_mode auto → full если хватает режущей части, иначе flip (две установки). need = max(thick, blank.thick) + profile_extra.
+Profile: profile_mode auto -> full if the cutting length is enough, otherwise flip (two setups). need = max(thick, blank.thick) + profile_extra.
 
-Проверки: WALL_MIN (стенки), FLOOR_MIN (дно), BLANK_FIT/FIELD (вписывается в заготовку/поле станка),
-FINISH/ROUGH_FITS (фреза влезает), PROFILE_LOC (длина контурной фрезы).
+Checks: WALL_MIN (walls), FLOOR_MIN (floor), BLANK_FIT/FIELD (fits the blank/machine field),
+FINISH/ROUGH_FITS (the bit fits), PROFILE_LOC (profile bit length).

@@ -1,13 +1,13 @@
-# Модуль jobs (задания и прогон)
+# jobs module (jobs and run)
 
-jobfile.py: схема задания (schema=1): name, shape|mesh, preset, overrides, material, tools (роли→id),
-options (flatten, profile_mode, roundover, keepouts, raster, mesh_pitch), notes. Валидация → JobError(code, params).
+jobfile.py: job schema (schema=1): name, shape|mesh, preset, overrides, material, tools (roles->id),
+options (flatten, profile_mode, roundover, keepouts, raster, mesh_pitch), notes. Validation -> JobError(code, params).
 
-run.py: run_job → design_for_job (OpenSCAD или STL/mesh) → rules.plan → generate:
-- траектории (ops) → .nc файлы: 00_flatten, 01_rough, 02_finish, 03_profile, 04_roundover, 05_groove;
-- roundover: options.roundover (off/outer/pockets/holes/all), tools.roundover, op_roundover — ось по кромке, depth=doc;
-- keepouts: options.keepouts (машинные коорд.) → отказы KEEPOUT_OVER_PART / KEEPOUT_OVER_PROFILE, подъём z_safe, lint;
-- отчёт (Report) + job_sheet.md + preview.svg + model.stl + machined.bin + run.zip;
-- design.json (метаданные прогона).
+run.py: run_job -> design_for_job (OpenSCAD or STL/mesh) -> rules.plan -> generate:
+- toolpaths (ops) -> .nc files: 00_flatten, 01_rough, 02_finish, 03_profile, 04_roundover, 05_groove;
+- roundover: options.roundover (off/outer/pockets/holes/all), tools.roundover, op_roundover — axis along the edge, depth=doc;
+- keepouts: options.keepouts (machine coords) -> refusals KEEPOUT_OVER_PART / KEEPOUT_OVER_PROFILE, z_safe raise, lint;
+- report (Report) + job_sheet.md + preview.svg + model.stl + machined.bin + run.zip;
+- design.json (run metadata).
 
-jobsheet.py: карта работы (markdown). package.py: zip.
+jobsheet.py: job sheet (markdown). package.py: zip.

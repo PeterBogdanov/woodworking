@@ -1,17 +1,17 @@
-# Задания и опции (jobs)
+# Jobs and options (jobs)
 
-Задание лежит в `jobs/<name>.json`. Правится во вкладке «Задания» в UI или руками.
-После правки: **«План»** (проверка) → **«Генерировать»** (G-code + отчёт).
+A job lives in `jobs/<name>.json`. Edit it in the "Jobs" tab of the UI or by hand.
+After editing: **Plan** (check) -> **Generate** (G-code + report).
 
-## Координаты станка
+## Machine coordinates
 
-- **X0 Y0 = передний-левый угол заготовки**, **Z0 = верх**.
-- **X** — вдоль длины (влево-вправо), **Y** — вдоль ширины (вглубь от оператора), **Z** — вниз в материал (минус).
-- Деталь центрирована: центр = `(blank_x/2, blank_y/2)`.
-- В UI размеры подписаны `X × Y × Z`, в форме параметров — «по X / по Y / по Z».
-- В `.nc` координаты машинные (от угла заготовки).
+- **X0 Y0 = front-left corner of the blank**, **Z0 = top**.
+- **X** — along the length (left-to-right), **Y** — along the width (away from the operator), **Z** — down into the material (negative).
+- The part is centered: center = `(blank_x/2, blank_y/2)`.
+- In the UI dimensions are labeled `X × Y × Z`; in the shape parameters form — "along X / along Y / along Z".
+- In `.nc` files coordinates are machine coordinates (from the blank corner).
 
-## Файл задания
+## Job file
 
 ```json
 {
@@ -29,34 +29,34 @@
 }
 ```
 
-## Опции (`options`)
+## Options (`options`)
 
-| опция | значения | что делает |
+| option | values | what it does |
 |---|---|---|
-| `flatten` | `auto` / `on` / `off` | торцовка верха, если заготовка толще детали |
-| `profile_mode` | `auto` / `full` / `flip` | контур за одну установку / с переворотом |
-| `count` | 1…99 | число копий на заготовке |
-| `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | скругление верхних кромок |
-| `keepouts` | список зон (см. ниже) | зоны запрета — прижимы |
+| `flatten` | `auto` / `on` / `off` | top surfacing if the blank is thicker than the part |
+| `profile_mode` | `auto` / `full` / `flip` | profile in one setup / with a flip |
+| `count` | 1…99 | number of copies on the blank |
+| `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | top edge rounding |
+| `keepouts` | list of zones (see below) | excluded zones — clamps |
 
-## Скругление кромок (`roundover`)
+## Top edge rounding (`roundover`)
 
-- Фреза — `tools.roundover`: `roundover_18` (R1/8″, 3.175 мм) или `roundover_14` (R1/4″, 6.35 мм).
-  Если не задана — берётся roundover-фреза с наименьшим радиусом (с пометкой в отчёте).
-- Фреза с остриём (pointed tip, IDC RO-SET-48): ось идёт **прямо по кромке**, офсет по XY не нужен;
-  остриё на глубине `doc`: 0.12″ = 3.048 мм (1/8″), 0.245″ = 6.223 мм (1/4″).
+- Bit — `tools.roundover`: `roundover_18` (R1/8″, 3.175 mm) or `roundover_14` (R1/4″, 6.35 mm).
+  If not set — the roundover bit with the smallest radius is picked (noted in the report).
+- Pointed-tip bit (IDC RO-SET-48): the axis runs **right along the edge**, no XY offset needed;
+  the tip is at depth `doc`: 0.12″ = 3.048 mm (1/8″), 0.245″ = 6.223 mm (1/4″).
 - `roundover`:
-  - `off` — выключено;
-  - `outer` — только наружный контур;
-  - `pockets` — кромки карманов (и островки внутри них);
-  - `holes` — отдельные отверстия;
-  - `all` — всё вместе.
-- Файл `04_roundover_<id>.nc`, идёт последним (после контура). В heightmap-контроле не участвует —
-  это декоративная кромка, а не геометрия детали.
+  - `off` — disabled;
+  - `outer` — outer contour only;
+  - `pockets` — pocket rims (and islands inside them);
+  - `holes` — separate holes;
+  - `all` — everything together.
+- File `04_roundover_<id>.nc`, runs last (after the profile). Not included in the heightmap check —
+  it is a decorative edge, not part geometry.
 
-## Зоны запрета (`keepouts`) — прижимы
+## Keep-out zones (`keepouts`) — clamps
 
-Задаются **в машинных координатах** (от угла заготовки):
+Set **in machine coordinates** (from the blank corner):
 
 ```json
 "keepouts": [
@@ -67,14 +67,14 @@
 ```
 
 - `kind`: `rect` (`x0,y0,x1,y1`) / `circle` (`cx,cy,r`) / `polygon` (`points`).
-- `z` — высота прижима от верха заготовки.
-- Что делает план:
-  - зона заходит на деталь → отказ `KEEPOUT_OVER_PART`;
-  - зона на линии контура (в пределах `r_контура + 1 мм`) → отказ `KEEPOUT_OVER_PROFILE`;
-  - `z_safe` поднимается до `max(z) + 2 мм` — рапиды идут выше прижимов;
-  - линтер проверяет каждое перемещение `.nc` на попадание в зону (с учётом радиуса фрезы) → `report.txt`.
-- Обхода «вокруг» (таб над прижимом) пока нет: прижим на линии контура — отказ, его надо сдвинуть.
+- `z` — clamp height from the top of the blank.
+- What the plan does:
+  - a zone overlaps the part -> refusal `KEEPOUT_OVER_PART`;
+  - a zone on the profile line (within `profile radius + 1 mm`) -> refusal `KEEPOUT_OVER_PROFILE`;
+  - `z_safe` is raised to `max(z) + 2 mm` — rapids go above the clamps;
+  - the linter checks every `.nc` move against the zones (taking the bit radius into account) -> `report.txt`.
+- There is no "go around" (tab over a clamp) yet: a clamp on the profile line is a refusal, it must be moved.
 
-## Пример
+## Example
 
 `jobs/spiral-3-maple.json` — `roundover: "all"`, `tools.roundover: "roundover_18"`.

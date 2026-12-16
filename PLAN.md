@@ -1,39 +1,39 @@
-# План развития boardcam
+# boardcam development plan
 
-## Выполнено
-- [x] **Восстановление библиотеки**: подключены инструменты (`data/tools.json`), материалы ценных пород (`data/materials.json`), конфигурация станка Onefinity Elite 2 с MASSO G3 Touch (`data/machine.json`), формы OpenSCAD и тестовые задания.
-- [x] **Модуль торцовки (surfacing)**: CLI-утилита `boardcam.surface` для выравнивания прямоугольной заготовки змейкой со слоями и перекрытием.
-- [x] **Безопасный постпроцессор MASSO G3 + Makita RT0701C**:
-  - Предварительный подъём на безопасную высоту `z_safe` (из `machine.json`, по умолчанию 9 мм).
-  - Предупреждение оператору `( MSG: ПРОВЕРЬТЕ ШПИНДЕЛЬ: Makita RT0701C ДИСК ~X, S... )`.
-  - Задержка `G4 P3.0` (3 секунды) после команды `M03` для гарантированного набора оборотов ручным фрезером до врезания.
-  - Повторный контроль высоты `z_safe`.
-
----
-
-### Скругление кромок (roundover)
-- [x] Опция `options.roundover` (`off` / `outer` / `pockets` / `holes` / `all`), фреза `tools.roundover`, тип/роль `roundover`.
-- [x] `op_roundover` (ось по кромке, pointed tip, глубина `doc`), файл `04_roundover_<id>.nc`; UI-селект.
-
-### Зоны прижимов (clamp keep-out) — ядро
-- [x] `options.keepouts` (машинные коорд., rect/circle/polygon, z) → отказы `KEEPOUT_OVER_PART` / `KEEPOUT_OVER_PROFILE`,
-  подъём `z_safe`, проверка в `lint`; описание — `docs/jobs.md`.
-- [ ] Рисование зон в UI и пресеты прижимов (`data/clamps.json`).
-- [ ] Таб/обход по зоне на линии контура (сейчас — отказ).
+## Done
+- [x] **Library restored**: tools (`data/tools.json`), hardwood materials (`data/materials.json`), machine config Onefinity Elite 2 with MASSO G3 Touch (`data/machine.json`), OpenSCAD shapes and test jobs wired in.
+- [x] **Surfacing module**: CLI utility `boardcam.surface` for flattening a rectangular blank in a snake pattern with depth passes and overlap.
+- [x] **Safe MASSO G3 + Makita RT0701C postprocessor**:
+  - Pre-raise to safe height `z_safe` (from `machine.json`, default 9 mm).
+  - Operator warning `( MSG: CHECK SPINDLE: Makita RT0701C DIAL ~X, S... )`.
+  - `G4 P3.0` delay (3 seconds) after `M03` to guarantee the manual router reaches speed before plunging.
+  - Re-check of `z_safe` height.
 
 ---
 
-## В работе
-- [ ] **Интеграция торцовки в веб-интерфейс**:
-  - Эндпоинт `/api/surface` на сервере `boardcam/server.py`.
-  - Модальное окно или вкладка «Выравнивание заготовки» в `ui/index.html` и `ui/app.js`: выбор размеров заготовки (ширина, длина, глубина снятия, шаг) и фрезы из библиотеки, с возможностью скачать готовый G-код прямо из браузера.
+### Top edge rounding (roundover)
+- [x] Option `options.roundover` (`off` / `outer` / `pockets` / `holes` / `all`), bit `tools.roundover`, type/role `roundover`.
+- [x] `op_roundover` (axis along the edge, pointed tip, depth `doc`), file `04_roundover_<id>.nc`; UI select.
+
+### Clamp keep-out zones — core
+- [x] `options.keepouts` (machine coords, rect/circle/polygon, z) -> refusals `KEEPOUT_OVER_PART` / `KEEPOUT_OVER_PROFILE`,
+  `z_safe` raise, `lint` check; description — `docs/jobs.md`.
+- [ ] Zone drawing in UI and clamp presets (`data/clamps.json`).
+- [ ] Tab/detour over a zone on the profile line (currently a refusal).
 
 ---
 
-## Бэклог (на потом)
-- [ ] **Учёт направления волокон древесины (Grain Direction)**:
-  - Выбор ориентации волокон заготовки (0° / 90° или произвольный угол) при чистовой выборке фрезой Whiteside 1372 Bowl & Tray в `boardcam/cam/ops.py`.
-  - Проходы вдоль волокон для исключения сколов и вырывов (tear-out) на торцах клёна и ореха.
-- [ ] **Адаптивная/трохоидальная черновая очистка (Adaptive Clearing)**:
-  - Поддержание постоянного угла контакта инструмента в `boardcam/cam/pocket.py` для снижения нагрузки на фрезу 1/4" Molly Mill в глубоких пазах.
-- [ ] **Контроль зон прижимов — UI**: рисование зон в интерфейсе и пресеты прижимов (ядро сделано, см. «Выполнено»).
+## In progress
+- [ ] **Surface integration into the web UI**:
+  - Endpoint `/api/surface` on the `boardcam/server.py` server.
+  - Modal or tab "Blank flattening" in `ui/index.html` and `ui/app.js`: choose blank dimensions (width, length, removal depth, step) and a library bit, with the ability to download the finished G-code right from the browser.
+
+---
+
+## Backlog (later)
+- [ ] **Grain direction**:
+  - Choose the blank's grain orientation (0° / 90° or any angle) for the Whiteside 1372 Bowl & Tray finish pass in `boardcam/cam/ops.py`.
+  - Passes along the grain to avoid tear-out on the ends of maple and walnut.
+- [ ] **Adaptive/trochoidal roughing (Adaptive Clearing)**:
+  - Maintain a constant tool engagement angle in `boardcam/cam/pocket.py` to reduce the load on the 1/4" Molly Mill bit in deep slots.
+- [ ] **Clamp keep-out UI**: zone drawing in the interface and clamp presets (core done, see "Done").

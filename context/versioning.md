@@ -1,14 +1,14 @@
-# Версия и сборка
+# Version and build
 
-VERSION = "4.1.0" задана в boardcam/__init__.py (строка 12). Это корневой файл пакета:
-его НЕЛЬЗЯ игнорировать в git — из него `from . import VERSION` импортируется во все модули.
+VERSION = "4.1.0" is set in boardcam/__init__.py (line 12). This is the package root file:
+it MUST NOT be ignored in git — `from . import VERSION` is imported in all modules.
 
-Где печатается VERSION:
-- post/masso.py — шапка .nc (`( boardcam v... )`)
-- jobs/run.py — отчёт (`ПАРАМЕТРЫ ИЗДЕЛИЯ (boardcam v...)`)
-- jobs/jobsheet.py — карта работы
-- server.py — баннер при старте сервера
-- __main__.py — doctor / build / баннер
+Where VERSION is printed:
+- post/masso.py — .nc header (`( boardcam v... )`)
+- jobs/run.py — report (`PRODUCT PARAMETERS (boardcam v...)` in English, localized per language)
+- jobs/jobsheet.py — job sheet
+- server.py — banner on server start
+- __main__.py — doctor / build / banner
 
-Конвенции: коммит-сообщения на английском; одна задача = один коммит; после правки — тесты.
-Репозиторий: git, ветка main. Токен-учёт и runtime-артефакты — в out/ (в .gitignore).
+Conventions: commit messages in English; one task = one commit; tests after an edit.
+Repository: git, branch main. Token accounting and runtime artifacts — in out/ (.gitignore).

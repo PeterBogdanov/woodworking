@@ -1,8 +1,8 @@
-# Модуль verify (проверки)
+# verify module (checks)
 
-lint.py: check_nc(.nc) — рапид в материале (G0 внизу), выход за заготовку, Z глубже лимита -(thick+profile_extra+0.5), G1 без подачи.
-heightmap.py: verify_run — карта высот STL vs траектории: зарезы (gouge), дыры (gap), фреза не входит (cannot).
-analytic.py: зазоры (clearance_rough/finish/profile), острейший угол, покрытие (coverage).
-report.py: Report (section/line/fail/warn); вердикт — стабильный ключ ok/bad, текст report.verdict.*.
+lint.py: check_nc(.nc) — rapid in material (G0 at depth), out-of-blank move, Z deeper than limit -(thick+profile_extra+0.5), G1 without feed.
+heightmap.py: verify_run — heightmap STL vs toolpaths: gouges, gaps, unreachable (cannot).
+analytic.py: clearances (clearance_rough/finish/profile), sharpest angle, coverage.
+report.py: Report (section/line/fail/warn); verdict — stable key ok/bad, text report.verdict.*.
 
-Отчёт генерится в run.py (generate), пишется в report.txt; метаданные — design.json (verdict/ok/files/seconds).
+The report is generated in run.py (generate) and written to report.txt; metadata — design.json (verdict/ok/files/seconds).

@@ -1,46 +1,46 @@
-# dispatcher.py + контекст проекта
+# dispatcher.py + project context
 
-`dispatcher.py` маршрутизирует задачи между моделями (Ollama локально / DeepSeek) и пишет
-учёт токенов в `out/usage.jsonl` + `out/usage_summary.json`.
+`dispatcher.py` routes tasks between models (local Ollama / DeepSeek) and logs
+token usage to `out/usage.jsonl` + `out/usage_summary.json`.
 
-## Цель
+## Goal
 
-Локальную модель (qwen3-coder:30b) использовать **по максимуму** (рутина, вопросы, черновики),
-DeepSeek — контроль, архитектура, сложное и точные расчёты (см. AGENT.md).
+Use the local model (qwen3-coder:30b) **as much as possible** (routine, questions, drafts);
+DeepSeek — control, architecture, complex work and exact calculations (see AGENT.md).
 
-## Доступные контексты (context/*.md)
+## Available contexts (context/*.md)
 
-| Контекст | Что покрывает |
+| Context | What it covers |
 |---|---|
-| project | общее: модули, команды, правила маршрутизации, конвенции |
-| cam | траектории (ops, pocket, растр, табы) |
-| selection | выбор фрез, отказы, причины |
-| verify | проверки (lint, heightmap, отчёт) |
-| jobs | задания, прогон, карта работы |
-| data | станок/фрезы/материалы |
-| i18n | локализация (ключи, Message, API) |
-| server | HTTP API и контракт ошибок |
-| ui | фронтенд (app.js, i18n.js) |
-| tray | фигура tray (параметры/формулы) |
+| project | general: modules, commands, routing rules, conventions |
+| cam | toolpaths (ops, pocket, raster, tabs) |
+| selection | bit selection, refusals, reasons |
+| verify | checks (lint, heightmap, report) |
+| jobs | jobs, run, job sheet |
+| data | machine/bits/materials |
+| i18n | localization (keys, Message, API) |
+| server | HTTP API and error contract |
+| ui | frontend (app.js, i18n.js) |
+| tray | tray shape (parameters/formulas) |
 
-## Как пользоваться (терминал)
+## How to use (terminal)
 
 ```bash
-python3 dispatcher.py --contexts                                    # список контекстов
-python3 dispatcher.py "вопрос" --context tray                       # один контекст
-python3 dispatcher.py "вопрос" --context selection --context data   # несколько
-python3 dispatcher.py "вопрос" --context all                        # сразу все context/*.md
-python3 dispatcher.py "вопрос" --context cam --verify               # + проверка DeepSeek
+python3 dispatcher.py --contexts                                    # list contexts
+python3 dispatcher.py "question" --context tray                     # one context
+python3 dispatcher.py "question" --context selection --context data # several
+python3 dispatcher.py "question" --context all                      # all context/*.md at once
+python3 dispatcher.py "question" --context cam --verify             # + DeepSeek verification
 ```
 
-## Как пользоваться (агент / DeepSeek)
+## How to use (agent / DeepSeek)
 
-- Простая/доменная задача или вопрос → Ollama, подставь нужный контекст (`--context ...`).
-- Точные расчёты / разбор отчёта / ошибки / архитектура → делай сам (DeepSeek) или `--verify`.
-- Новая тема → файл `context/<тема>.md` (markdown); появится в `--contexts`.
-- Следи за учётом токенов: `python3 dispatcher.py --report`.
+- Simple/domain task or question -> Ollama with the right context (`--context ...`).
+- Exact calculations / report parsing / errors / architecture -> do it yourself (DeepSeek) or `--verify`.
+- New topic -> file `context/<topic>.md` (markdown); it appears in `--contexts`.
+- Watch token accounting: `python3 dispatcher.py --report`.
 
-## Замечание
+## Note
 
-Контекст помогает модели давать верные формулы/структуру, но в арифметике она может ошибаться —
-критичные числа сверяй сам или через `--verify`.
+The context helps the model give correct formulas/structure, but it may make arithmetic errors —
+verify critical numbers yourself or via `--verify`.

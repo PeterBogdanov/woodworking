@@ -1,45 +1,45 @@
 # CamStudio — Next-Gen Woodworking CNC CAM
 
-Автономное приложение нового поколения для генерации высококачественного G-кода для деревообработки на ЧПУ станках (Onefinity Elite 2 с ЧПУ MASSO G3 Touch и фрезером Makita RT0701C).
+Standalone next-generation application for generating high-quality G-code for wood CNC machines (Onefinity Elite 2 with MASSO G3 Touch controller and Makita RT0701C router).
 
-Создано в отдельном каталоге `cam_studio/` без изменения существующего приложения `boardcam/`.
+Created in a separate `cam_studio/` directory without modifying the existing `boardcam/` application.
 
 ---
 
-## 🪵 Внедренные Best Practices для обработки древесины
+## 🪵 Implemented Best Practices for Woodworking
 
-### 1. Grain-Aware Toolpaths (Ориентация по направлению волокон)
-* **Проблема:** В древесине (особенно орех, клен, ясень) фрезерование поперек волокон на выходе зуба вызывает задиры и сколы (tear-out).
-* **Решение в CamStudio:** Интерактивный угол волокон (0°..180°). Чистовые проходы кармана ориентируются строго вдоль волокон древесины.
-* **Режим Climb Milling (Попутное резание):** Все режущие ходы выполняются в одном направлении (толстая часть стружки на входе, нулевая на выходе), что прижимает волокна к заготовке и дает зеркальную поверхность.
+### 1. Grain-Aware Toolpaths
+* **Problem:** In wood (especially walnut, maple, ash), milling across the grain at the tooth exit causes tear-out.
+* **CamStudio solution:** Interactive grain angle (0°..180°). Pocket finishing passes are oriented strictly along the wood grain.
+* **Climb Milling mode:** All cutting moves are made in one direction (thick chip at entry, zero at exit), which presses the fibers to the blank and yields a mirror finish.
 
-### 2. Helical Ramp Entry (Винтовое врезание по спирали)
-* **Проблема:** Прямой удар фрезы вниз (plunge) перегружает шпиндель, а на торце фрезы скорость резания равна 0, что вызывает прижоги дерева (burn marks).
-* **Решение:** Фреза входит по спирали (G2 с уменьшением Z на 1 мм за оборот) на рабочей подаче, заканчивая полный чистящий круг на дне.
+### 2. Helical Ramp Entry
+* **Problem:** A straight plunge loads the spindle, and the cutting speed at the bit tip is zero, causing burn marks in the wood.
+* **Solution:** The bit enters helically (G2 with Z decreasing by 1 mm per revolution) at feed rate, finishing with a full cleaning circle at the bottom.
 
-### 3. Smooth 3D Ramp Tabs (Треугольные мостики без остановки станка)
-* **Проблема:** Обычные прямоугольные мостики заставляют станок тормозить, подниматься по Z, ехать по X/Y и опускаться, оставляя ступеньки и следы вибрации.
-* **Решение:** Треугольные мостики с непрерывной интерполяцией $Z(s)$ по длине периметра. Станок проходит мостики плавно на полной рабочей подаче без остановки.
+### 3. Smooth 3D Ramp Tabs (triangular bridges without stopping the machine)
+* **Problem:** Regular rectangular bridges make the machine brake, lift in Z, move in X/Y and lower again, leaving steps and vibration marks.
+* **Solution:** Triangular bridges with continuous interpolation $Z(s)$ along the perimeter length. The machine passes the bridges smoothly at full feed without stopping.
 
-### 4. Chip Load & Speeds/Feeds Calculator (Контроль стружки и прижога)
-* **Формулы:**
+### 4. Chip Load & Speeds/Feeds Calculator
+* **Formulas:**
   $$\text{Chip Load } c_z = \frac{F}{\text{RPM} \times \text{flutes}}$$
   $$\text{Feed } F = \text{RPM} \times \text{flutes} \times c_z$$
   $$\text{Cutting Speed } V_c = \frac{\pi \times D \times \text{RPM}}{1000}$$
-* **Защита от прижога:** При $c_z < 0.035$ мм/зуб система выдает предупреждение о риске перегрева и прижога волокон.
-* **Makita RT0701C Dial Advisor:** Рекомендация положения колесика регулятора оборотов (1..6) для ручного фрезера.
+* **Burn protection:** When $c_z < 0.035$ mm/tooth the system warns about overheating and fiber burn risk.
+* **Makita RT0701C Dial Advisor:** Recommends the speed dial position (1..6) for the manual router.
 
-### 5. Интерактивный 3D WebGL симулятор
-* Вращение (ЛКМ), масштабирование (колесико мыши) и сдвиг (Shift + ЛКМ).
-* Цветовая дифференциация: синий — проходы по волокнам, зеленый — спиральный вход, янтарный — 3D мостики контура.
-* Вкладка просмотра готового G-кода с кнопкой прямого скачивания `.nc` файла для стойки Masso G3.
+### 5. Interactive 3D WebGL simulator
+* Rotate (LMB), zoom (mouse wheel) and pan (Shift + LMB).
+* Color differentiation: blue — along-grain passes, green — helical entry, amber — 3D profile bridges.
+* A tab to view the finished G-code with a direct `.nc` download button for the Masso G3 controller.
 
 ---
 
-## 🚀 Запуск приложения
+## 🚀 Running the application
 
 ```bash
 python3 cam_studio/run.py 8090
 ```
 
-Затем откройте в браузере: **http://127.0.0.1:8090/**
+Then open in your browser: **http://127.0.0.1:8090/**
