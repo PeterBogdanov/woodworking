@@ -58,6 +58,14 @@ OLLAMA_HOST  = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 OLLAMA_MODEL = "qwen3-coder:30b"
 OLLAMA_STRONG_MODEL = "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF:Q4_K_M"
 
+# Context window requested from Ollama (must not exceed the server's OLLAMA_CONTEXT_LENGTH).
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "65536"))
+# Tokens kept free for the answer when nothing larger is known.
+OUTPUT_RESERVE = 4096
+# Conservative estimate: code/English is ~3.5-4 bytes per token, Cyrillic more,
+# so bytes/3 over-estimates and errs on the side of refusing.
+BYTES_PER_TOKEN = 3
+
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_HOST    = "https://api.deepseek.com"
 DEEPSEEK_CHEAP   = "deepseek-flash"    # для проверки
@@ -203,6 +211,50 @@ def attach_files(task, files):
         parts.append("=== FILE: %s ===\n%s\n=== END FILE: %s ===" % (path, content, path))
     return task + "\n\n" + "\n\n".join(parts)
 
+# ── Context budget ───────────────────────────────────────────────────────────
+class ContextBudgetError(RuntimeError):
+    """Prompt would not fit, or the answer was cut off. Never fall back or write."""
+
+
+def estimate_tokens(text: str) -> int:
+    return -(-len(text.encode("utf-8")) // BYTES_PER_TOKEN)
+
+
+def write_reserve(path):
+    """Answer reserve for --write: the model returns the whole file, plus 25% and slack."""
+    if not path or not os.path.exists(path):
+        return OUTPUT_RESERVE
+    with open(path, encoding="utf-8") as f:
+        est = estimate_tokens(f.read())
+    return max(OUTPUT_RESERVE, est * 5 // 4 + 512)
+
+
+def check_budget(system: str, prompt: str, reserve: int = OUTPUT_RESERVE,
+                 num_ctx: int = None) -> int:
+    """Raise ContextBudgetError if prompt + reserve exceeds the window; return the estimate."""
+    num_ctx = num_ctx or OLLAMA_NUM_CTX
+    est = estimate_tokens(system) + estimate_tokens(prompt)
+    if est + reserve > num_ctx:
+        raise ContextBudgetError(
+            "prompt ~%d tokens + answer reserve %d > num_ctx %d; "
+            "send fewer/smaller files or a fragment instead of the whole file"
+            % (est, reserve, num_ctx))
+    return est
+
+
+def check_result(result: dict, num_ctx: int = None) -> None:
+    """Raise ContextBudgetError if Ollama stopped on length or filled the window."""
+    num_ctx = num_ctx or OLLAMA_NUM_CTX
+    pc = result.get("prompt_eval_count") or 0
+    ec = result.get("eval_count") or 0
+    if result.get("done_reason") == "length":
+        raise ContextBudgetError(
+            "answer cut off (done_reason=length, prompt=%d, completion=%d)" % (pc, ec))
+    if pc + ec >= num_ctx:
+        raise ContextBudgetError(
+            "context window filled (prompt=%d + completion=%d >= num_ctx %d); "
+            "the prompt was probably truncated" % (pc, ec, num_ctx))
+
 # ── HTTP helpers ─────────────────────────────────────────────────────────────
 def _post(url: str, payload: dict, headers=None) -> dict:
     data = json.dumps(payload).encode()
@@ -214,20 +266,24 @@ def _post(url: str, payload: dict, headers=None) -> dict:
         return json.loads(resp.read())
 
 # ── Ollama ───────────────────────────────────────────────────────────────────
-def ask_ollama(prompt: str, system: str = "", model: str = None, think=None):
+def ask_ollama(prompt: str, system: str = "", model: str = None, think=None,
+               reserve: int = OUTPUT_RESERVE):
     """Возвращает кортеж (текст, usage-словарь с токенами)."""
     model = model or OLLAMA_MODEL
+    est = check_budget(system, prompt, reserve)
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
 
-    payload = {"model": model, "messages": messages, "stream": False}
+    payload = {"model": model, "messages": messages, "stream": False,
+               "options": {"num_ctx": OLLAMA_NUM_CTX}}
     if think is not None:
         payload["think"] = think
 
-    print(f"[Ollama → {model}] отправляю...", flush=True)
+    print(f"[Ollama → {model}] отправляю... (~{est} + {reserve} / {OLLAMA_NUM_CTX} токенов)", flush=True)
     result = _post(f"{OLLAMA_HOST}/api/chat", payload)
+    check_result(result)
     pc = result.get("prompt_eval_count") or 0
     ec = result.get("eval_count") or 0
     usage = {"prompt_tokens": pc, "completion_tokens": ec, "total_tokens": pc + ec}
@@ -261,7 +317,8 @@ def is_complex(task: str) -> bool:
     low = task.lower()
     return any(kw in low for kw in COMPLEX_KEYWORDS)
 
-def dispatch(task: str, force=None, verify: bool = False, contexts=None) -> None:
+def dispatch(task: str, force=None, verify: bool = False, contexts=None,
+             reserve: int = OUTPUT_RESERVE) -> None:
     print(f"\n{'='*60}")
     print(f"ЗАДАЧА: {textwrap.shorten(task, 120)}")
     print(f"{'='*60}\n")
@@ -279,18 +336,21 @@ def dispatch(task: str, force=None, verify: bool = False, contexts=None) -> None
 
     if route == "ollama":
         try:
-            answer, usage = ask_ollama(prompt, system)
+            answer, usage = ask_ollama(prompt, system, reserve=reserve)
             log_usage(_usage_record(
                 task, OLLAMA_MODEL, "ollama",
                 "forced-ollama" if force == "ollama" else "default",
                 "answer", usage))
+        except ContextBudgetError:
+            raise  # not an outage: falling back would send the same oversized prompt elsewhere
         except Exception as e:
             print(f"[Ollama недоступна: {e}] → переключаюсь на DeepSeek")
             route = "deepseek"
             fell_back = True
 
     if route == "strong":
-        answer, usage = ask_ollama(prompt, system, model=OLLAMA_STRONG_MODEL, think=False)
+        answer, usage = ask_ollama(prompt, system, model=OLLAMA_STRONG_MODEL, think=False,
+                                   reserve=reserve)
         log_usage(_usage_record(task, OLLAMA_STRONG_MODEL, "ollama", "forced-strong", "answer", usage))
 
     if route in ("ollama", "strong"):
@@ -389,7 +449,13 @@ def main():
         force = "strong"
 
     task = attach_files(task, args.file)
-    answer = dispatch(task, force=force, verify=args.verify, contexts=args.context)
+    try:
+        answer = dispatch(task, force=force, verify=args.verify, contexts=args.context,
+                          reserve=write_reserve(args.write) if args.write else OUTPUT_RESERVE)
+    except ContextBudgetError as e:
+        print(f"[context] {e}" + (f"; {args.write} not written" if args.write else ""),
+              file=sys.stderr)
+        sys.exit(2)
     if args.write and answer is not None:
         with open(args.write, "w", encoding="utf-8") as f:
             f.write(answer.rstrip() + "\n")
