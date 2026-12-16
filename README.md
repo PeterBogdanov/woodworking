@@ -1,16 +1,16 @@
 # boardcam
 
-CAM для ЧПУ по дереву. Станок Onefinity Elite 2 Woodworker, контроллер MASSO G3 Touch, фрезер Makita RT0701C. Стек: Python 3 + ванильный JS, геометрия через OpenSCAD.
+CAM for wood CNC. Machine: Onefinity Elite 2 Woodworker, controller MASSO G3 Touch, router Makita RT0701C. Stack: Python 3 + vanilla JS, geometry via OpenSCAD.
 
-## Запуск
+## Running
 
 ```bash
 python3 -m boardcam serve
 ```
 
-Откройте в браузере: http://127.0.0.1:8000
+Open in your browser: http://127.0.0.1:8000
 
-Запуск тестов:
+Run tests:
 
 ```bash
 python3 -m pytest tests/
@@ -18,21 +18,21 @@ python3 -m pytest tests/
 
 ## Photo to Relief
 
-Новый функционал: загрузка фото → 16-битная карта высот (luminance-фолбэк, позже Depth Anything на GPU) → рельеф в мм + STL → черновая/чистовая траектории → G-code в диалекте GRBL (конфигурируемый постпроцессор). Вкладка независима от конвейера sketch→OpenSCAD.
+New feature: photo upload → 16-bit heightmap (luminance fallback, later Depth Anything on GPU) → relief in mm + STL → rough/finish toolpaths → G-code in GRBL dialect (configurable postprocessor). The tab is independent of the sketch→OpenSCAD pipeline.
 
-## Задания и опции
+## Jobs and options
 
-- Координаты станка: **X0 Y0 — передний-левый угол заготовки**, **Z0 — верх**; X — вдоль длины, Y — вдоль ширины.
-- Скругление верхних кромок: опция `options.roundover` (`off` / `outer` / `pockets` / `holes` / `all`), фреза — `tools.roundover`.
-- Зоны запрета под прижимы: `options.keepouts` (машинные координаты, `rect` / `circle` / `polygon`, `z` — высота).
-- Подробно — [docs/jobs.md](docs/jobs.md).
+- Machine coordinates: **X0 Y0 — front-left corner of the blank**, **Z0 — top**; X along length, Y along width.
+- Top edge rounding: `options.roundover` (`off` / `outer` / `pockets` / `holes` / `all`), bit — `tools.roundover`.
+- Clamp keep-out zones: `options.keepouts` (machine coordinates, `rect` / `circle` / `polygon`, `z` — height).
+- More: [docs/jobs.md](docs/jobs.md).
 
-## Первый тестовый рез
+## First test cut
 
-Обязательная процедура безопасности:
+Mandatory safety procedure:
 
-1. **Воздушный прогон (air cut)** — БЕЗ материала. Проверить движение, пределы X/Y/Z, безопасную высоту и стоп шпинделя.
-2. **Дешёвая фанера** — проверить размеры и глубину.
-3. **Целевой материал** — только после успешного прохождения шагов 1 и 2.
+1. **Air cut** — WITHOUT material. Check motion, X/Y/Z limits, safe height and spindle stop.
+2. **Cheap plywood** — verify dimensions and depth.
+3. **Target material** — only after steps 1 and 2 pass.
 
-> ⚠️ Важно: сгенерированный G-code считается **НЕ проверенным на станке**, пока не сделан воздушный прогон.
+> ⚠️ Important: generated G-code is considered **NOT verified on the machine** until an air cut has been done.

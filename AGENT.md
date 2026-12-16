@@ -7,125 +7,116 @@ lead reads it before every task, decides who gets it, and controls the result.
 
 ## Executors
 
-| Роль | Модель | Где | Стоимость |
+| Role | Model | Where | Cost |
 |------|--------|-----|-----------|
-| **Local** | `qwen3-coder:30b` | `http://localhost:11434` | Бесплатно |
-| **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Дёшево — для проверки |
-| **DeepSeek strong (local)** | `DeepSeek-V4-Pro 9B GGUF` | Ollama `--strong` | Бесплатно — для сложного |
-| **DeepSeek strong (API)** | `deepseek-v4-pro` | `https://api.deepseek.com` | Дороже — резерв |
-| **Оркестратор** | lead | — | Контроль и архитектура |
+| **Local** | `qwen3-coder:30b` | `http://localhost:11434` | Free |
+| **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Cheap — for verification |
+| **DeepSeek strong (API)** | `deepseek-v4-pro` | `https://api.deepseek.com` | More expensive — backup |
+| **Orchestrator** | lead | — | Control and architecture |
 
-**Ключи** хранятся в `~/.zshrc` (не в коде):
+**Keys** are stored in `~/.zshrc` (not in code):
 ```
 DEEPSEEK_API_KEY=sk-...  # DeepSeek API
 OLLAMA_HOST=http://localhost:11434
 ```
 
-**Диспетчер:** `python3 dispatcher.py` — см. ниже.
+**Dispatcher:** `python3 dispatcher.py` — see below.
 
 ---
 
-## Маршрутизация задач
+## Task routing
 
-> **Главное правило: локальная Ollama — ПО МАКСИМУМУ.** DeepSeek/диспетчер — только контроль:
-> ревью и применение результата Ollama, прогон тестов, архитектурные решения и ломающие изменения.
-> Сначала всегда пробуем локальную модель, к DeepSeek идём только после неудачи или на контроль.
+> **Main rule: local Ollama — AS MUCH AS POSSIBLE.** DeepSeek/dispatcher — control only:
+> review and apply Ollama's result, run tests, architecture decisions and breaking changes.
+> Always try the local model first; go to DeepSeek only after a failure or for control.
 
-### → Local (Ollama, бесплатно) — по умолчанию (ПО МАКСИМУМУ)
-- Рутинные правки по готовому примеру
-- Добавление тестов к существующим функциям
-- Документация, комментарии, переименование
-- Небольшие скрипты и утилиты
-- Любая задача без признаков сложности
+### → Local (Ollama, free) — default (AS MUCH AS POSSIBLE)
+- Routine edits following an existing example
+- Adding tests to existing functions
+- Documentation, comments, renaming
+- Small scripts and utilities
+- Any task without signs of complexity
 
-### → DeepSeek flash (проверка, дёшево)
-- Верификация результата Ollama (`--verify`)
-- Задача, с которой Ollama не справилась с первой попытки
+### → DeepSeek flash (verification, cheap)
+- Verify Ollama's result (`--verify`)
+- A task Ollama failed on the first try
 
-### → DeepSeek strong (локальная Ollama DeepSeek-V4-Pro 9B GGUF)
-- Новые модули со сложной логикой
-- Задачи, затрагивающие несколько файлов сразу
-- Вторая неудачная попытка Ollama
-- Ключевые слова: `архитектур`, `рефактор`, `новый модуль`, `совместимост`, `интерфейс`, `не работает`, `ошибка непонятна`
-
-### → lead (оркестратор, только он)
-- Архитектурные решения: структура модулей, интерфейсы, форматы данных
-- Любое изменение, ломающее совместимость
-- Расследование неясных ошибок
-- Если DeepSeek тоже не справился
+### → lead (orchestrator, only it)
+- Architecture decisions: module structure, interfaces, data formats
+- Any breaking change
+- Investigation of unclear errors
+- If DeepSeek failed too
 
 ---
 
-## Использование dispatcher.py
+## Using dispatcher.py
 
 ```bash
-# Авто-маршрут (рутина → Ollama, сложное → DeepSeek)
-python3 dispatcher.py "задача"
+# Auto route (routine → Ollama, complex → DeepSeek)
+python3 dispatcher.py "task"
 
-# Ollama делает, DeepSeek проверяет
-python3 dispatcher.py "задача" --verify
+# Ollama implements, DeepSeek verifies
+python3 dispatcher.py "task" --verify
 
-# Принудительно в Ollama
-python3 dispatcher.py "задача" --ollama
+# Force to Ollama
+python3 dispatcher.py "task" --ollama
 
-# Принудительно в DeepSeek
-python3 dispatcher.py "задача" --deepseek
+# Force to DeepSeek
+python3 dispatcher.py "task" --deepseek
 
-# Локальная Ollama DeepSeek-V4-Pro 9B GGUF (максимум, бесплатно)
-python3 dispatcher.py "задача" --strong
 ```
 
 ---
 
-## Правила для всех
+## Rules for everyone
 
-1. Перед задачей прочитать этот файл и карту модулей проекта.
-2. Не менять архитектуру и публичные интерфейсы без явной команды.
-3. Одна задача — один коммит. Всегда коммитить перед серьёзной правкой агента, чтобы можно было откатиться.
-4. После правки запустить тесты. Если тестов на это место нет — сначала добавить.
-5. В коммит-сообщении или в шапке файла указывать, какая модель что делала.
-6. Никогда не включать секреты и ключи в код или в запросы.
-7. All commits are in english lang only
-
----
-
-## Эскалация
-
-- Ollama не справилась дважды → передать в DeepSeek flash
-- DeepSeek flash не справился → передать в DeepSeek strong (локальная GGUF)
-- DeepSeek strong не справился или задача архитектурная → возврат к lead
-- Не знаешь кому → вверх, не вниз
+1. Before a task, read this file and the project module map.
+2. Do not change the architecture or public interfaces without an explicit command.
+3. One task — one commit. Always commit before a major agent edit so you can roll back.
+4. Run tests after the edit. If there are no tests for this area, add them first.
+5. In the commit message or file header, state which model did what.
+6. Never include secrets or keys in code or in requests.
+7. All commits are in English only.
+8. Keep the primary language English; translate all *.md files to Russian by adding a `_ru.md` file.
 
 ---
 
-## Карта модулей проекта
+## Escalation
 
-> Заполнить: короткое описание каждого модуля.
+- Ollama failed twice → pass to DeepSeek flash
+- DeepSeek strong failed or the task is architectural → return to lead
+- Don't know who → up, not down
 
-- `boardcam/` — основная библиотека CAM
-  - `cam/` — генерация G-кода (карманы, профиль, вкладки)
-  - `design/` — модель изделия, загрузка из mesh
-  - `geometry/` — полилинии, офсеты, расстояния
-  - `jobs/` — job-файлы, листы, пакеты
-  - `scad/` — работа с OpenSCAD (echo, runner, svg, stl)
-  - `selection/` — правила выбора заготовок
-  - `verify/` — аналитика, heightmap, lint, отчёты
-  - `post/` — постпроцессор (Masso)
-  - `preview/` — топ-вид
-- `dispatcher.py` — маршрутизатор задач между моделями
-- `tune_pipeline.py` — тюнинг pipeline
-- `tests/` — тесты
+---
+
+## Project module map
+
+> To fill in: a short description of each module.
+
+- `boardcam/` — main CAM library
+  - `cam/` — G-code generation (pockets, profile, tabs)
+  - `design/` — product model, loading from mesh
+  - `geometry/` — polylines, offsets, distances
+  - `jobs/` — job files, sheets, packages
+  - `scad/` — OpenSCAD work (echo, runner, svg, stl)
+  - `selection/` — selection rules
+  - `verify/` — analytics, heightmap, lint, reports
+  - `post/` — postprocessor (Masso)
+  - `preview/` — top view
+- `dispatcher.py` — task router between models
+- `tune_pipeline.py` — pipeline tuning
+- `tests/` — tests
 - `data/` — machine.json, materials.json, tools.json
-- `out/` — результаты работы (NC, SVG, отчёты, кэш)
-- `shapes/` — SCAD-формы (leaf, pinwheel, tray)
-- `cam_studio/` — отдельный прототип CamStudio (свой `server.py`, `cam/`, WebGL UI). С `boardcam` не связан и **`data/tools.json` не читает**: режимы зашиты в `cam/generator.py`. Запуск: `python3 cam_studio/run.py 8090`
-- `tests/fixtures/` — картинки для тестов (перенесены из снесённого `board_v3/samples/`)
+- `out/` — work results (NC, SVG, reports, cache)
+- `shapes/` — SCAD shapes (leaf, pinwheel, tray)
+- `cam_studio/` — separate CamStudio prototype (its own `server.py`, `cam/`, WebGL UI). Not connected to `boardcam` and does **not read `data/tools.json`**: modes are hardcoded in `cam/generator.py`. Run: `python3 cam_studio/run.py 8090`
+- `tests/fixtures/` — test images (moved from the removed `board_v3/samples/`)
 
-## Запрет на изменение без явной команды
+## Changes forbidden without explicit command
 
-> Заполнить: что нельзя трогать.
+> To fill in: what must not be touched.
 
-## Команда запуска тестов
+## Test command
 
 ```bash
 python3 -m pytest tests/
