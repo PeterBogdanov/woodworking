@@ -2,11 +2,12 @@
 """Плоское превью сверху (SVG): заготовка, контур, карманы, траектории по ролям."""
 
 from .. import VERSION, full_version, i18n
+from xml.sax.saxutils import quoteattr, escape
 
 COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'surface': '#999'}
 
 
-def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None):
+def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepouts=None, clearance=None):
     """pockets - карманы CAM (с .rings); paths - [(роль, [(x,y),...]), ...]."""
     blank = design.blank
     W = blank.size_x * scale + 120
@@ -34,6 +35,33 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None):
     for pk in pockets:
         d = " ".join("M " + " L ".join("%.2f,%.2f" % T(p) for p in ring) + " Z" for ring in pk.rings)
         o.append('<path d="%s" fill="#a97e4c" stroke="#6f5127" stroke-width="1" fill-rule="evenodd"/>' % d)
+    if clearance:
+        path, half_width_mm = clearance
+        band_w = 2 * half_width_mm * scale
+        d = "M " + " L ".join("%.2f,%.2f" % T(p) for p in path) + " Z"
+        o.append('<g id="keepout-clearance"><path d="%s" fill="none" stroke="#ff9500" stroke-opacity="0.18" stroke-width="%.1f" stroke-linejoin="round"/></g>' % (d, band_w))
+    if keepouts:
+        o.append('<defs><pattern id="ko-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ff9500" stroke-width="2"/></pattern></defs>')
+        o.append('<g id="keepouts">')
+        for zone in keepouts:
+            ring = zone["ring"]
+            status = zone.get("status")
+            zid = str(zone.get("id", ""))
+            z = float(zone.get("z", 0.0))
+            d = "M " + " L ".join("%.2f,%.2f" % T(p) for p in ring) + " Z"
+            if status in ("over_part", "over_profile"):
+                style = 'fill="#ff3b30" fill-opacity="0.55" stroke="#cc0000" stroke-width="1.5"'
+            else:
+                style = 'fill="url(#ko-hatch)" stroke="#ff9500" stroke-width="1.2"'
+            o.append('<path d="%s" class="ko ko-%s" data-id=%s %s/>' % (d, status or "unknown", quoteattr(zid), style))
+            # Calculate centroid
+            x_coords = [p[0] for p in ring]
+            y_coords = [p[1] for p in ring]
+            mx = sum(x_coords) / len(x_coords)
+            my = sum(y_coords) / len(y_coords)
+            tx, ty = T((mx, my))
+            o.append('<text x="%.2f" y="%.2f" font-family="monospace" font-size="10" fill="#7a3b00" text-anchor="middle">%s z=%.0f</text>' % (tx, ty, escape(zid), z))
+        o.append('</g>')
     for kind, pts in paths:
         if len(pts) < 2:
             continue
@@ -48,6 +76,8 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None):
         if any(k == role for k, _ in paths):
             o.append('<text x="14" y="%d" font-family="monospace" font-size="11" fill="%s">%s</text>' % (y, col, role))
             y += 15
+    if keepouts:
+        o.append('<text x="14" y="%d" font-family="monospace" font-size="11" fill="#ff9500">%s</text>' % (y, i18n.t("preview.keepout_label", lang)))
     o.append('</svg>')
     return "\n".join(o)
 

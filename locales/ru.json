@@ -364,6 +364,7 @@
     "preview.surface.origin": "X0Y0 = левый ближний угол (внизу слева), ход змейкой слева направо",
     "preview.title": "boardcam v{version}   {title}",
     "preview.origin_label": "X0Y0",
+    "preview.keepout_label": "зона запрета (прижим)",
     "report.section.product": "ПАРАМЕТРЫ ИЗДЕЛИЯ (boardcam v{version}, OpenSCAD {osc}, всё в миллиметрах)",
     "report.section.tools": "ВЫБОР ИНСТРУМЕНТА",
     "report.section.geometry": "ПРОВЕРКИ ГЕОМЕТРИИ",

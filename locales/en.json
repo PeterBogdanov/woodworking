@@ -344,6 +344,7 @@
     "preview.surface.origin": "X0Y0 = front-left corner (bottom-left), serpentine path left to right",
     "preview.title": "boardcam v{version}   {title}",
     "preview.origin_label": "X0Y0",
+    "preview.keepout_label": "keep-out (clamp)",
     "report.section.product": "PRODUCT PARAMETERS (boardcam v{version}, OpenSCAD {osc}, all in millimetres)",
     "report.section.tools": "TOOL SELECTION",
     "report.section.geometry": "GEOMETRY CHECKS",
