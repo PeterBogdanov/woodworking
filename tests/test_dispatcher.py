@@ -71,3 +71,13 @@ def test_overflow_does_not_fall_back_to_deepseek(monkeypatch):
     with pytest.raises(d.ContextBudgetError):
         d.dispatch("x" * 5000, force="ollama")
     assert calls == []  # nothing sent anywhere
+
+
+def test_strip_fence():
+    d = _load()
+    assert d.strip_fence("```python\nx = 1\n```\n") == "x = 1"
+    assert d.strip_fence("```\na\nb\n```") == "a\nb"
+    assert d.strip_fence("x = 1\n") == "x = 1\n"
+    # inner fences in markdown docs are kept
+    doc = "# T\n\n```bash\nls\n```\n"
+    assert d.strip_fence(doc) == doc

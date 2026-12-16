@@ -255,6 +255,13 @@ def check_result(result: dict, num_ctx: int = None) -> None:
             "context window filled (prompt=%d + completion=%d >= num_ctx %d); "
             "the prompt was probably truncated" % (pc, ec, num_ctx))
 
+def strip_fence(text: str) -> str:
+    """Remove one markdown code fence wrapping the whole answer (```lang ... ```)."""
+    lines = text.strip().splitlines()
+    if len(lines) >= 2 and lines[0].startswith("```") and lines[-1].strip() == "```":
+        return "\n".join(lines[1:-1])
+    return text
+
 # ── HTTP helpers ─────────────────────────────────────────────────────────────
 def _post(url: str, payload: dict, headers=None) -> dict:
     data = json.dumps(payload).encode()
@@ -458,7 +465,7 @@ def main():
         sys.exit(2)
     if args.write and answer is not None:
         with open(args.write, "w", encoding="utf-8") as f:
-            f.write(answer.rstrip() + "\n")
+            f.write(strip_fence(answer).rstrip() + "\n")
         print(f"[written] {args.write}")
 
 if __name__ == "__main__":
