@@ -407,6 +407,7 @@ function previewUrl() {
   var q = ['shape=' + enc(j.shape)];
   if (j.preset) q.push('preset=' + enc(j.preset));
   Object.keys(j.overrides).forEach(function (k) { q.push(enc(k) + '=' + enc(j.overrides[k])); });
+  if (Array.isArray(j.options.keepouts) && j.options.keepouts.length) q.push('keepouts=' + enc(JSON.stringify(j.options.keepouts)));
   return '/api/preview.svg?' + q.join('&');
 }
 function schedulePreview() {

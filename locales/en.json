@@ -46,6 +46,7 @@
     "errors.surface.bad_params": "Invalid parameters: {err}",
     "errors.surface.not_generated": "surface.nc has not been generated yet",
     "errors.preview.missing_shape": "shape parameter is required",
+    "errors.preview.bad_keepouts": "keepouts parameter: expected a JSON list of zones",
     "surface.title": "Surfacing {w:.0f} x {h:.0f} mm, depth {d:.1f} mm",
     "report.verdict.ok": "GEOMETRY AND TOOLPATHS ARE OK",
     "report.verdict.bad": "THERE ARE PROBLEMS - SEE ABOVE",

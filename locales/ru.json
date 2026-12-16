@@ -46,6 +46,7 @@
     "errors.surface.bad_params": "Некорректные параметры: {err}",
     "errors.surface.not_generated": "surface.nc ещё не сгенерирован",
     "errors.preview.missing_shape": "Нужен параметр shape",
+    "errors.preview.bad_keepouts": "Параметр keepouts: нужен JSON-список зон",
     "surface.title": "Торцовка {w:.0f} x {h:.0f} мм, глубина {d:.1f} мм",
     "report.verdict.ok": "ГЕОМЕТРИЯ И ТРАЕКТОРИИ В ПОРЯДКЕ",
     "report.verdict.bad": "ЕСТЬ ЗАМЕЧАНИЯ - СМ. ВЫШЕ",

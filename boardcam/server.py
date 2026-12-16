@@ -843,12 +843,31 @@ def make_handler(root):
             from .selection.rules import cam_pockets_for
             shape = q.pop("shape", None)
             preset = q.pop("preset", None) or None
+            raw_ko = q.pop("keepouts", None)
             if not shape or not SAFE.match(shape):
                 raise ApiError(400, "errors.preview.missing_shape")
             overrides = {k: v for k, v in q.items() if SAFE.match(k)}
             design, res = runmod.build_design(root, shape, preset, overrides, want_stl=False)
             pockets = [pk for pk, dp in cam_pockets_for(design)]
-            self._send(200, "image/svg+xml", topview_svg(design, pockets, [], lang=self.lang))
+            keepouts = self._preview_keepouts(raw_ko, design.blank)
+            self._send(200, "image/svg+xml", topview_svg(design, pockets, [], lang=self.lang, keepouts=keepouts))
+
+        def _preview_keepouts(self, raw, blank):
+            """Query keepouts (JSON, machine coords) -> zones in part coords, status unknown (no plan here)."""
+            from .selection.rules import _keepout_ring
+            if not raw:
+                return None
+            try:
+                items = json.loads(raw)
+                out = []
+                for i, k in enumerate(items):
+                    ring = _keepout_ring(k, blank.size_x / 2.0, blank.size_y / 2.0)
+                    if ring:
+                        out.append({"id": str(k.get("id") or "zone%d" % (i + 1)), "ring": ring,
+                                    "z": float(k.get("z", 0.0)), "status": None})
+                return out
+            except (ValueError, TypeError, KeyError, AttributeError):
+                raise ApiError(400, "errors.preview.bad_keepouts")
 
     return Handler
 

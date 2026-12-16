@@ -54,12 +54,10 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
             else:
                 style = 'fill="url(#ko-hatch)" stroke="#ff9500" stroke-width="1.2"'
             o.append('<path d="%s" class="ko ko-%s" data-id=%s %s/>' % (d, status or "unknown", quoteattr(zid), style))
-            # Calculate centroid
-            x_coords = [p[0] for p in ring]
-            y_coords = [p[1] for p in ring]
-            mx = sum(x_coords) / len(x_coords)
-            my = sum(y_coords) / len(y_coords)
-            tx, ty = T((mx, my))
+            # Label centred above the zone, clear of the X0Y0 marker in the corner
+            pts = [T(p) for p in ring]
+            tx = sum(p[0] for p in pts) / len(pts)
+            ty = min(p[1] for p in pts) - 4
             o.append('<text x="%.2f" y="%.2f" font-family="monospace" font-size="10" fill="#7a3b00" text-anchor="middle">%s z=%.0f</text>' % (tx, ty, escape(zid), z))
         o.append('</g>')
     for kind, pts in paths:

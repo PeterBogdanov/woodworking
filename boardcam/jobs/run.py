@@ -321,7 +321,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     for side, path, r, d in prof_paths:
         paths.append(('profile', path + [path[0]]))
     with open(os.path.join(tmp_dir, "preview.svg"), "w", encoding="utf-8") as f:
-        f.write(topview_svg(design, pockets, paths, lang=lang))
+        f.write(topview_svg(design, pockets, paths, lang=lang,
+                            keepouts=plan.keepouts, clearance=plan.keepout_clearance))
     if stl_path and os.path.isfile(stl_path):
         shutil.copyfile(stl_path, os.path.join(tmp_dir, "model.stl"))
     if res.heightmap is not None:

@@ -61,6 +61,7 @@ class Plan(object):
         self.layout = None       # раскладка копий: count/max/offsets (cam.nest)
         self.flatten_total = 0.0
         self.keepouts = []       # зоны запрета (прижимы): id, ring (деталь), ring_m (машина), z
+        self.keepout_clearance = None  # (profile path in part coords, half width mm) or None
         self.roundover_scope = "off"   # off | outer | pockets | holes | all
 
     @property
@@ -84,7 +85,10 @@ class Plan(object):
                 "layout": self.layout,
                 "raster": getattr(self, "raster_strategy", "polar"),
                 "flatten_total": self.flatten_total,
-                "material": self.material["id"] if self.material else None}
+                "material": self.material["id"] if self.material else None,
+                "keepouts": [{"id": ko["id"], "z": ko["z"], "status": ko.get("status", "ok"),
+                              "ring_m": [[round(x, 3), round(y, 3)] for (x, y) in ko["ring_m"]]}
+                             for ko in self.keepouts]}
 
 
 def cam_pockets_for(design):
@@ -309,7 +313,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
             if ring_d:
                 pl.keepouts.append({"id": k.get("id") or ("zone%d" % (i + 1)),
                                     "ring": ring_d, "ring_m": ring_m,
-                                    "z": float(k.get("z", 0.0))})
+                                    "z": float(k.get("z", 0.0)), "status": "ok"})
         if pl.keepouts:
             max_z = max(ko["z"] for ko in pl.keepouts)
             if max_z + 2.0 > cfg.z_retract:
@@ -322,12 +326,15 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
             else:
                 ppath = offset_outward(design.outline.region.outer, r_prof + cfg.sag_finish, cfg.sag_finish)
             part_ring = design.outline.ring(0.5)
+            pl.keepout_clearance = (ppath, lim)
             for ko in pl.keepouts:
                 ring = ko["ring"]
                 if any(design.outline.contains(p) for p in ring) or any(point_inside(p, ring) for p in part_ring):
                     pl.refuse("KEEPOUT_OVER_PART", id=ko["id"])
+                    ko["status"] = "over_part"
                 elif any(dist_to_poly(p, ring) < lim for p in ppath) or any(dist_to_poly(p, ppath) < lim for p in ring):
                     pl.refuse("KEEPOUT_OVER_PROFILE", id=ko["id"])
+                    ko["status"] = "over_profile"
 
     # --- жёлоб ---------------------------------------------------------------------
     groove_tool = None
