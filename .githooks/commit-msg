@@ -1,0 +1,4 @@
+#!/bin/sh
+# Routing gate: see scripts/check_routing.py and AGENT.md.
+ROOT=$(git rev-parse --show-toplevel)
+exec python3 "$ROOT/scripts/check_routing.py" --msg "$1"

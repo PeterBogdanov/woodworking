@@ -44,3 +44,19 @@ python3 dispatcher.py "вопрос" --context cam --verify               # + п
 
 Контекст помогает модели давать верные формулы/структуру, но в арифметике она может ошибаться —
 критичные числа сверяй сам или через `--verify`.
+
+## Файлы и routing gate
+
+Приложить файлы к задаче и записать ответ обратно:
+
+```bash
+python3 dispatcher.py "переведи на английский, верни только перевод" --ollama \
+  --file docs/jobs.md --write docs/jobs.md
+python3 dispatcher.py "проверь эти файлы" --ollama --file a.md --file b.md
+```
+
+`--file` можно повторять; `--write` пишет ответ модели в указанный путь.
+
+`scripts/check_routing.py` — git-хук `commit-msg` (включить один раз: `git config core.hooksPath .githooks`):
+в каждом сообщении коммита нужен трейлер `Model:`, а доко-коммиту нужна запись `dispatcher.py`
+в `out/usage.jsonl` после предыдущего коммита. Осознанный обход — `git commit --no-verify`.

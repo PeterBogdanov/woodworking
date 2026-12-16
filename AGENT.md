@@ -5,6 +5,23 @@ lead reads it before every task, decides who gets it, and controls the result.
 
 ---
 
+## ROUTING GATE — read before every task
+
+> **STOP. Classify the task first. Do not start work before choosing a route.**
+
+| Task | Route | How |
+|---|---|---|
+| Routine edit, docs (`*.md`, `docs/`, `context/`), tests, rename, small script, question | **local Ollama (MUST)** | `python3 dispatcher.py "<task>" --ollama [--context <topic>] [--file <path>]` |
+| Verify a local result | **DeepSeek flash** | add `--verify` |
+| Architecture, breaking change, multi-module, unclear error | **lead** (do it yourself) | state why it could not be routed |
+
+- A task from the first row **MUST** be delegated to `dispatcher.py --ollama`. Doing it inline is a process violation.
+- Every reply starts with a route line: `Route: ollama (dispatch)` or `Route: lead — <reason>`.
+- Every commit message carries a `Model:` trailer naming the model that did the work.
+- `scripts/check_routing.py` (git `commit-msg` hook) blocks a commit without the trailer and a docs-only commit without a dispatcher record in `out/usage.jsonl`.
+
+---
+
 ## Executors
 
 | Role | Model | Where | Cost |

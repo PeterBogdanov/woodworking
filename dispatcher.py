@@ -13,6 +13,8 @@ AI Task Dispatcher — woodworking project
   python dispatcher.py "задача" --deepseek   # принудительно в DeepSeek
   python dispatcher.py "задача" --strong     # локальная Ollama DeepSeek-V4-Pro 9B GGUF (think:false)
   python dispatcher.py "задача" --verify     # Ollama → проверка DeepSeek
+  python dispatcher.py "задача" --file docs/jobs.md --write docs/jobs.md   # файл в задачу, ответ в файл
+  python dispatcher.py "задача" --file a.md --file b.md                    # несколько файлов
   python dispatcher.py "задача" --context tray        # подставить контекст context/tray.md
   python dispatcher.py "задача" --context all         # подставить ВСЕ context/*.md
   python dispatcher.py --contexts            # список доступных контекстов
@@ -185,6 +187,22 @@ def build_prompt(task, contexts):
     return ("Справочный контекст проекта (используй его для точного ответа):\n\n"
             + "\n\n".join(parts) + "\n\nЗАДАЧА: " + task)
 
+
+def attach_files(task, files):
+    """Прикладывает содержимое --file к задаче (для перевода/правки файлов)."""
+    if not files:
+        return task
+    parts = []
+    for path in files:
+        try:
+            with open(path, encoding="utf-8") as f:
+                content = f.read()
+        except OSError as e:
+            print(f"[файл не прочитан: {path}: {e}]", file=sys.stderr)
+            sys.exit(1)
+        parts.append("=== FILE: %s ===\n%s\n=== END FILE: %s ===" % (path, content, path))
+    return task + "\n\n" + "\n\n".join(parts)
+
 # ── HTTP helpers ─────────────────────────────────────────────────────────────
 def _post(url: str, payload: dict, headers=None) -> dict:
     data = json.dumps(payload).encode()
@@ -303,6 +321,7 @@ def dispatch(task: str, force=None, verify: bool = False, contexts=None) -> None
 
     print(f"\n{'='*60}\n")
     print_usage_report()
+    return answer
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 def main():
@@ -323,6 +342,10 @@ def main():
     parser.add_argument("--completion", type=int, default=0, help="completion-токены для --log")
     parser.add_argument("--context", action="append", default=[],
                         help="Добавить контекст context/<name>.md (можно несколько раз)")
+    parser.add_argument("--file", action="append", default=[],
+                        help="Приложить файл к задаче (можно несколько раз)")
+    parser.add_argument("--write", default=None,
+                        help="Записать ответ модели в файл (например --write docs/jobs.md)")
     parser.add_argument("--contexts", action="store_true",
                         help="Показать доступные контексты и выйти")
     args = parser.parse_args()
@@ -365,7 +388,12 @@ def main():
     if args.strong:
         force = "strong"
 
-    dispatch(task, force=force, verify=args.verify, contexts=args.context)
+    task = attach_files(task, args.file)
+    answer = dispatch(task, force=force, verify=args.verify, contexts=args.context)
+    if args.write and answer is not None:
+        with open(args.write, "w", encoding="utf-8") as f:
+            f.write(answer.rstrip() + "\n")
+        print(f"[written] {args.write}")
 
 if __name__ == "__main__":
     main()

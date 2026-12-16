@@ -44,3 +44,19 @@ python3 dispatcher.py "question" --context cam --verify             # + DeepSeek
 
 The context helps the model give correct formulas/structure, but it may make arithmetic errors —
 verify critical numbers yourself or via `--verify`.
+
+## Files and the routing gate
+
+Attach files to the task and write the answer back:
+
+```bash
+python3 dispatcher.py "translate to English, return only the translation" --ollama \
+  --file docs/jobs.md --write docs/jobs.md
+python3 dispatcher.py "review these files" --ollama --file a.md --file b.md
+```
+
+`--file` can be repeated; `--write` writes the model's answer to the given path.
+
+`scripts/check_routing.py` is a git `commit-msg` hook (enable once: `git config core.hooksPath .githooks`):
+every commit message needs a `Model:` trailer, and a docs-only commit needs a `dispatcher.py`
+record in `out/usage.jsonl` after the previous commit. Bypass deliberately with `git commit --no-verify`.
