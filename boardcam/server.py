@@ -683,14 +683,30 @@ def make_handler(root):
             finish_dia = float(finish_rec.get("dia") or finish.get("dia"))
             machined = simulate.machined_heights(heights, finish_dia, width, height)
 
-            gcode = toolpath.generate(heights, width, height, stock_thickness, rough, finish, machine)
-            v = validate(gcode.moves, width, height, max_depth, rough)
-            title = "relief %gx%g depth %g" % (width, height, max_depth)
-            nc = grbl.render(gcode, title=title, z_safe=float(machine.get("z_safe", 9.0)),
-                             rpm=int(rough.get("rpm") or finish.get("rpm")))
+            rough_g = toolpath.generate_rough(heights, width, height, stock_thickness, rough, machine)
+            finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine)
+            v = validate(rough_g.moves + finish_g.moves, width, height, max_depth, rough)
 
-            feed = finish.get("feed") or rough.get("feed") or 2000.0
-            est_min = gcode.cut_len / feed
+            def tool_name(rec):
+                return rec.get("title") or rec.get("name") or rec.get("id")
+
+            rough_rpm = int(rough.get("rpm") or 16000)
+            finish_rpm = int(finish.get("rpm") or 16000)
+            z_safe = float(machine.get("z_safe", 9.0))
+            rough_nc = grbl.render(
+                rough_g,
+                title="relief %gx%g depth %g - ROUGH - %s D%.2f" % (
+                    width, height, max_depth, rough_rec.get("id"), rough["dia"]),
+                z_safe=z_safe, rpm=rough_rpm)
+            finish_nc = grbl.render(
+                finish_g,
+                title="relief %gx%g depth %g - FINISH - %s D%.2f" % (
+                    width, height, max_depth, finish_rec.get("id"), finish["dia"]),
+                z_safe=z_safe, rpm=finish_rpm)
+
+            rough_feed = rough.get("feed") or 2000.0
+            finish_feed = finish.get("feed") or 2000.0
+            est_min = rough_g.cut_len / rough_feed + finish_g.cut_len / finish_feed
 
             depth_png = _png_b64((hm // 257).astype("uint8"))
             relief_png = _hillshade_b64(heights)
@@ -699,14 +715,14 @@ def make_handler(root):
             stamp = time.strftime("%Y%m%d-%H%M%S")
             os.makedirs(out_dir, exist_ok=True)
             stl_path = os.path.join(out_dir, "relief.%s.stl" % stamp)
-            nc_path = os.path.join(out_dir, "relief.%s.nc" % stamp)
+            rough_path = os.path.join(out_dir, "relief.%s.rough.nc" % stamp)
+            finish_path = os.path.join(out_dir, "relief.%s.finish.nc" % stamp)
             with open(stl_path, "wb") as f:
                 f.write(stl)
-            with open(nc_path, "w", encoding="utf-8") as f:
-                f.write(nc)
-
-            def tool_name(rec):
-                return rec.get("title") or rec.get("name") or rec.get("id")
+            with open(rough_path, "w", encoding="utf-8") as f:
+                f.write(rough_nc)
+            with open(finish_path, "w", encoding="utf-8") as f:
+                f.write(finish_nc)
 
             return self._json({
                 "ok": True,
@@ -723,23 +739,26 @@ def make_handler(root):
                     "finish_dia": round(finish_dia, 2),
                     "detail_mm": round(finish_dia, 2),
                     "est_time_min": round(est_min, 1),
-                    "nc_lines": nc.count("\n"),
-                    "nc_bytes": len(nc.encode("utf-8")),
+                    "rough_rpm": rough_rpm,
+                    "finish_rpm": finish_rpm,
+                    "nc_lines": rough_nc.count("\n") + finish_nc.count("\n"),
+                    "nc_bytes": len(rough_nc.encode("utf-8")) + len(finish_nc.encode("utf-8")),
                     "stl_bytes": len(stl),
                 },
                 "errors": v["errors"],
                 "warnings": v["warnings"],
                 "download": {
                     "stl": "/api/relief/download?kind=stl&stamp=%s" % stamp,
-                    "nc": "/api/relief/download?kind=nc&stamp=%s" % stamp,
+                    "rough_nc": "/api/relief/download?kind=rough.nc&stamp=%s" % stamp,
+                    "finish_nc": "/api/relief/download?kind=finish.nc&stamp=%s" % stamp,
                 },
-                "preview": "\n".join(nc.splitlines()[:40]),
+                "preview": "\n".join(rough_nc.splitlines()[:40]),
             })
 
         def _relief_download(self, q):
             kind = q.get("kind")
             stamp = q.get("stamp")
-            if kind not in ("stl", "nc") or not stamp or not SAFE.match(stamp):
+            if kind not in ("stl", "rough.nc", "finish.nc") or not stamp or not SAFE.match(stamp):
                 raise ApiError(404, "errors.http.not_found")
             fn = "relief.%s.%s" % (stamp, kind)
             p = os.path.join(out_dir, fn)

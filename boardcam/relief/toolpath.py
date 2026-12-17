@@ -133,6 +133,51 @@ def tool_params(rec, role, allowance=0.5):
     }
 
 
+def _prepare(heights, stock_thickness, machine):
+    """Общая подготовка: карта z (мм, ≤0) и безопасная высота."""
+    z = np.asarray(heights, dtype=np.float32) - float(stock_thickness)
+    z_safe = float((machine or {}).get("z_safe", 9.0))
+    return z, z_safe
+
+
+def _emit_rough(g, z, width_mm, height_mm, rough, z_safe):
+    """Добавить в g черновую часть траектории."""
+    rough = dict(rough or {})
+    allowance = float(rough.get("allowance", 0.5))
+    rough_stepdown = float(rough.get("stepdown", 1.0))
+    rough_stepover = float(rough.get("stepover") or rough.get("dia", 6.35) * 0.5)
+    g.c("( relief roughing: stepdown %.2f mm, allowance %.2f mm, stepover %.2f mm )"
+        % (rough_stepdown, allowance, rough_stepover))
+    rough_pass(g, z, width_mm, height_mm, rough_stepdown, allowance, rough_stepover,
+               z_safe, float(rough.get("feed", 2000.0)), float(rough.get("plunge", 500.0)))
+
+
+def _emit_finish(g, z, width_mm, height_mm, finish, z_safe):
+    """Добавить в g чистовую часть траектории."""
+    finish = dict(finish or {})
+    finish_stepover = float(finish.get("stepover") or finish.get("dia", 6.35) * 0.1)
+    g.c("( relief finishing: raster stepover %.2f mm )" % finish_stepover)
+    finish_pass(g, z, width_mm, height_mm, finish_stepover, z_safe,
+                float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)))
+    g.c("( relief done )")
+
+
+def generate_rough(heights, width_mm, height_mm, stock_thickness, rough, machine):
+    """Черновая часть рельефа → GCode (отдельная программа)."""
+    z, z_safe = _prepare(heights, stock_thickness, machine)
+    g = GCode()
+    _emit_rough(g, z, width_mm, height_mm, rough, z_safe)
+    return g
+
+
+def generate_finish(heights, width_mm, height_mm, stock_thickness, finish, machine):
+    """Чистовая часть рельефа → GCode (отдельная программа)."""
+    z, z_safe = _prepare(heights, stock_thickness, machine)
+    g = GCode()
+    _emit_finish(g, z, width_mm, height_mm, finish, z_safe)
+    return g
+
+
 def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machine):
     """heights (H,W) float32 (мм, верх = stock_thickness) → GCode тела траектории.
 
@@ -140,24 +185,8 @@ def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machi
     finish: dict(dia, stepover, feed, plunge, rpm)
     machine: dict(z_safe)  — безопасная высота отвода.
     """
-    z = np.asarray(heights, dtype=np.float32) - float(stock_thickness)
-    z_safe = float((machine or {}).get("z_safe", 9.0))
-    rough = dict(rough or {})
-    finish = dict(finish or {})
-
-    allowance = float(rough.get("allowance", 0.5))
-    rough_stepdown = float(rough.get("stepdown", 1.0))
-    rough_stepover = float(rough.get("stepover") or rough.get("dia", 6.35) * 0.5)
-    finish_stepover = float(finish.get("stepover") or finish.get("dia", 6.35) * 0.1)
-
+    z, z_safe = _prepare(heights, stock_thickness, machine)
     g = GCode()
-    g.c("( relief roughing: stepdown %.2f mm, allowance %.2f mm, stepover %.2f mm )"
-        % (rough_stepdown, allowance, rough_stepover))
-    rough_pass(g, z, width_mm, height_mm, rough_stepdown, allowance, rough_stepover,
-               z_safe, float(rough.get("feed", 2000.0)), float(rough.get("plunge", 500.0)))
-
-    g.c("( relief finishing: raster stepover %.2f mm )" % finish_stepover)
-    finish_pass(g, z, width_mm, height_mm, finish_stepover, z_safe,
-                float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)))
-    g.c("( relief done )")
+    _emit_rough(g, z, width_mm, height_mm, rough, z_safe)
+    _emit_finish(g, z, width_mm, height_mm, finish, z_safe)
     return g

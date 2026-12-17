@@ -1655,7 +1655,8 @@ function initRelief() {
         : '';
 
       $('#relief-download-stl').setAttribute('href', res.download.stl);
-      $('#relief-download-nc').setAttribute('href', res.download.nc);
+      $('#relief-download-rough-nc').setAttribute('href', res.download.rough_nc);
+      $('#relief-download-finish-nc').setAttribute('href', res.download.finish_nc);
       $('#relief-preview').textContent = res.preview + '\n...';
     } catch (e) {
       setErr(errorEl, t('relief.error', { msg: e.message }));
