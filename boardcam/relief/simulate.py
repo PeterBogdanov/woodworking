@@ -18,7 +18,8 @@ import numpy as np
 from . import cutter
 
 
-def machined_heights(heights, tool_dia_mm, width_mm, height_mm=None, tool_type="flat"):
+def machined_heights(heights, tool_dia_mm, width_mm, height_mm=None, tool_type="flat",
+                     tool_angle=None):
     """heights (H,W) float32 [мм, верх = толщина заготовки] → симулированные высоты.
 
     tool_dia_mm пусто (None) или <= 0 → копия без изменений (нет инструмента).
@@ -35,5 +36,5 @@ def machined_heights(heights, tool_dia_mm, width_mm, height_mm=None, tool_type="
     dia = float(tool_dia_mm)
     hh = float(height_mm) if height_mm else float(width_mm)
     g = cutter.downsample_max(z)
-    env = cutter.envelope(g, width_mm, hh, dia, tool_type)
-    return cutter.sweep(env, width_mm, hh, dia, tool_type)
+    env = cutter.envelope(g, width_mm, hh, dia, tool_type, angle=tool_angle)
+    return cutter.sweep(env, width_mm, hh, dia, tool_type, angle=tool_angle)

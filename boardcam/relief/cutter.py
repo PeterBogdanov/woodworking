@@ -41,19 +41,24 @@ def downsample_max(z, max_side=500):
     return out.astype(np.float32, copy=False)
 
 
-def kernel(tool_type, dia_mm, dx, dy):
+def kernel(tool_type, dia_mm, dx, dy, angle=None):
     """Вернуть список смещений (di, dj, off) для инструмента на сетке.
 
     di, dj — целые смещения в узлах сетки, off — превышение поверхности
     фрезы над её нижней точкой на данном смещении (мм). dx, dy — расстояния
     между узлами по столбцам и строкам (мм). Включаются все смещения, для
     которых (dj*dx)^2 + (di*dy)^2 <= (dia_mm/2)^2. Для tool_type == "ball"
-    off = R - sqrt(R^2 - d^2), для остальных (flat и неизвестные) off = 0.
+    off = R - sqrt(R^2 - d^2); для "vee" с углом при вершине angle (градусы)
+    off = d / tan(angle/2); для остальных (flat, vee без угла, неизвестные) off = 0
+    (плоское дно — консервативно).
     """
     if not dia_mm or float(dia_mm) <= 0.0:
         return [(0, 0, 0.0)]
     R = float(dia_mm) / 2.0
     tool = str(tool_type).lower() if tool_type is not None else ""
+    half_tan = None
+    if tool == "vee" and angle and 0.0 < float(angle) < 180.0:
+        half_tan = math.tan(math.radians(float(angle)) / 2.0)
     max_di = int(R / dy) if dy > 0 else 0
     max_dj = int(R / dx) if dx > 0 else 0
     # добавляем по одному, чтобы не потерять граничные точки из-за
@@ -68,6 +73,8 @@ def kernel(tool_type, dia_mm, dx, dy):
                 if tool == "ball":
                     d2_clamped = min(d2, R * R)
                     off = R - math.sqrt(max(0.0, R * R - d2_clamped))
+                elif half_tan:
+                    off = math.sqrt(d2) / half_tan
                 else:
                     off = 0.0
                 result.append((di, dj, off))
@@ -82,7 +89,7 @@ def _pad_and_get_pad(kern):
     return pad_i, pad_j
 
 
-def envelope(z, width_mm, height_mm, dia_mm, tool_type):
+def envelope(z, width_mm, height_mm, dia_mm, tool_type, angle=None):
     """Минимальная высота кончика фрезы, не врезающаяся в поверхность z."""
     z = np.array(z, dtype=np.float32, copy=True)
     if z.size == 0:
@@ -92,7 +99,7 @@ def envelope(z, width_mm, height_mm, dia_mm, tool_type):
         return z
     dx = width_mm / (W - 1)
     dy = height_mm / (H - 1)
-    kern = kernel(tool_type, float(dia_mm), dx, dy)
+    kern = kernel(tool_type, float(dia_mm), dx, dy, angle)
     pad_i, pad_j = _pad_and_get_pad(kern)
     padded = np.pad(z, ((pad_i, pad_i), (pad_j, pad_j)), mode="edge")
     H, W = z.shape
@@ -108,7 +115,7 @@ def envelope(z, width_mm, height_mm, dia_mm, tool_type):
     return tip.astype(np.float32, copy=False)
 
 
-def sweep(tip, width_mm, height_mm, dia_mm, tool_type):
+def sweep(tip, width_mm, height_mm, dia_mm, tool_type, angle=None):
     """Поверхность, оставленная фрезой с кончиком, следующим по tip."""
     tip = np.array(tip, dtype=np.float32, copy=True)
     if tip.size == 0:
@@ -118,7 +125,7 @@ def sweep(tip, width_mm, height_mm, dia_mm, tool_type):
         return tip
     dx = width_mm / (W - 1)
     dy = height_mm / (H - 1)
-    kern = kernel(tool_type, float(dia_mm), dx, dy)
+    kern = kernel(tool_type, float(dia_mm), dx, dy, angle)
     pad_i, pad_j = _pad_and_get_pad(kern)
     padded = np.pad(tip, ((pad_i, pad_i), (pad_j, pad_j)), mode="edge")
     H, W = tip.shape

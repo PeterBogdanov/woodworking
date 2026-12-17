@@ -50,7 +50,8 @@ def _tool_grid(z, width_mm, height_mm, tool):
     """Сетка с огибающей инструмента: кончик, не врезающийся в поверхность."""
     tool = dict(tool or {})
     return cutter.envelope(cutter.downsample_max(z), width_mm, height_mm,
-                           float(tool.get("dia", 6.35)), tool.get("type", "flat"))
+                           float(tool.get("dia", 6.35)), tool.get("type", "flat"),
+                           angle=tool.get("angle"))
 
 
 def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
@@ -127,6 +128,7 @@ def tool_params(rec, role, allowance=0.5):
         return {
             "dia": dia,
             "type": str(rec.get("type") or "flat"),
+            "angle": rec.get("angle"),
             "stepover": float(rec.get("stepover") or dia * 0.5),
             "stepdown": float(rec.get("doc") or 1.0),
             "allowance": float(allowance),
@@ -137,6 +139,7 @@ def tool_params(rec, role, allowance=0.5):
     return {
         "dia": dia,
         "type": str(rec.get("type") or "flat"),
+        "angle": rec.get("angle"),
         "stepover": float(rec.get("stepover") or dia * 0.1),
         "feed": float(rec.get("feed", 2000.0) or 2000.0),
         "plunge": float(rec.get("plunge", 500.0) or 500.0),

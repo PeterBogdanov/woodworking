@@ -14,7 +14,7 @@ ROLES = ("rough", "finish", "profile", "groove", "surface", "roundover")
 TOOL_REQUIRED = ("id", "name", "type", "dia", "loc", "rpm", "rpm_max", "feed", "plunge", "ramp",
                  "stepover", "doc", "roles")
 TOOL_NUMERIC = ("dia", "loc", "rpm", "rpm_max", "feed", "plunge", "ramp", "stepover", "doc",
-                "corner_r", "shank", "feed_contour")
+                "corner_r", "shank", "feed_contour", "angle", "flutes", "oal")
 MATERIAL_REQUIRED = ("id", "title", "feed_scale", "rpm", "dial")
 MACHINE_REQUIRED = ("field", "z_safe", "z_link", "tabs", "profile_extra")
 
@@ -69,6 +69,12 @@ def validate_tool(rec):
             errors.append(_err("errors.library.ball_corner_r", what=what))
         if rec["type"] == "roundover" and not rec.get("corner_r"):
             errors.append(_err("errors.library.roundover_corner_r", what=what))
+        if rec["type"] == "vee" and not rec.get("angle"):
+            errors.append(_err("errors.library.vee_angle", what=what))
+        if "angle" in rec and not (0 < rec["angle"] < 180):
+            errors.append(_err("errors.library.angle_range", what=what, value=rec["angle"]))
+        if "flutes" in rec and (rec["flutes"] < 1 or int(rec["flutes"]) != rec["flutes"]):
+            errors.append(_err("errors.library.flutes_int", what=what, value=rec["flutes"]))
         if rec.get("corner_r", 0) > rec["dia"] / 2.0 + 1e-6:
             errors.append(_err("errors.library.corner_r_too_big", what=what))
         if rec["rpm"] > rec["rpm_max"]:
