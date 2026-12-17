@@ -7,9 +7,19 @@
 - [ ] Add user job directory to `.gitignore`
 
 ## Photo To Relief
+- [ ] Render relief programs with the MASSO postprocessor (`post/masso.py`) instead of `post/grbl.py`: Makita dial message per program, `z_safe` lift, spin-up dwell
 - [ ] Pick default finishing cutter by shape: ball first, then smallest diameter (today the first `finish` tool wins: bowl D19.05)
 - [ ] Warn when finishing cutter is not a ball (flat leaves terraces, large cutters leave material in narrow detail)
 - [ ] Add UI input for clamp keep-out zones
 - [ ] Pass `keepouts` parameter to `POST /api/relief`
 - [ ] Raster skips zones with retract to safe Z
 - [ ] `relief/validate.py` reports moves inside keep-out zones
+- [ ] Raster angle option (0° / 90°) to finish along the wood grain and avoid tear-out
+
+## Clamps
+- [ ] Clamp presets in `data/clamps.json`, shared by job keep-outs and relief keep-outs
+- [ ] Draw keep-out zones with the mouse in the job editor (today: form fields only)
+- [ ] Tab or detour where a keep-out crosses the profile line (today: refusal)
+
+## Backlog
+- [ ] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement

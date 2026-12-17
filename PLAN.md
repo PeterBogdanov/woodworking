@@ -18,13 +18,17 @@
 ### Clamp keep-out zones — core
 - [x] `options.keepouts` (machine coords, rect/circle/polygon, z) -> refusals `KEEPOUT_OVER_PART` / `KEEPOUT_OVER_PROFILE`,
   `z_safe` raise, `lint` check; description — `docs/jobs.md`.
-- [ ] Zone drawing in UI and clamp presets (`data/clamps.json`).
-- [ ] Tab/detour over a zone on the profile line (currently a refusal).
+- [x] Zone editing in the job editor (form fields), zones in plan, run preview and top view.
+- [ ] Zone drawing with the mouse and clamp presets (`data/clamps.json`) — see `TODO.md`.
+- [ ] Tab/detour over a zone on the profile line (currently a refusal) — see `TODO.md`.
 
 ---
 
 ## In progress
-- [ ] **Surface integration into the web UI**:
+Tracked in `TODO.md`.
+
+### Done since
+- [x] **Surface integration into the web UI**:
   - Endpoint `/api/surface` on the `boardcam/server.py` server.
   - Modal or tab "Blank flattening" in `ui/index.html` and `ui/app.js`: choose blank dimensions (width, length, removal depth, step) and a library bit, with the ability to download the finished G-code right from the browser.
 
@@ -36,4 +40,4 @@
   - Passes along the grain to avoid tear-out on the ends of maple and walnut.
 - [ ] **Adaptive/trochoidal roughing (Adaptive Clearing)**:
   - Maintain a constant tool engagement angle in `boardcam/cam/pocket.py` to reduce the load on the 1/4" Molly Mill bit in deep slots.
-- [ ] **Clamp keep-out UI**: zone drawing in the interface and clamp presets (core done, see "Done").
+- [ ] **Clamp keep-out UI**: zone drawing and clamp presets — moved to `TODO.md`.
