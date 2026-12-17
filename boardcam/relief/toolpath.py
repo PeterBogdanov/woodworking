@@ -145,8 +145,13 @@ def tool_params(rec, role, allowance=0.5):
 
 
 def _prepare(heights, stock_thickness, machine):
-    """Общая подготовка: карта z (мм, ≤0) и безопасная высота."""
-    z = np.asarray(heights, dtype=np.float32) - float(stock_thickness)
+    """Общая подготовка: карта z (мм, ≤0) и безопасная высота.
+
+    Строка 0 карты — верх картинки, а Y станка растёт от оператора, поэтому
+    строки переворачиваются: верх картинки уходит на дальний край (Y = height),
+    иначе рельеф вырезается зеркально.
+    """
+    z = np.flipud(np.asarray(heights, dtype=np.float32)) - float(stock_thickness)
     z_safe = float((machine or {}).get("z_safe", 9.0))
     return z, z_safe
 

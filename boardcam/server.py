@@ -576,6 +576,7 @@ def make_handler(root):
                 "job": "surface",
                 "stamp": time.strftime("%Y%m%d-%H%M%S"),
                 "zero": i18n.t("machine.zero_corner", self.lang),
+                "whole_blank": True,
                 "openscad_version": "-",
                 "material": "-",
             }
@@ -695,6 +696,7 @@ def make_handler(root):
                     "job": "relief",
                     "stamp": stamp,
                     "zero": i18n.t("machine.zero_corner", self.lang),
+                    "whole_blank": True,
                     "openscad_version": "-",
                     "material": "-",
                 }

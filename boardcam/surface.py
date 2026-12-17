@@ -222,6 +222,7 @@ def main():
         "job":      "surface",
         "stamp":    "-",
         "zero":     i18n.t("machine.zero_corner", lang),
+        "whole_blank": True,
         "openscad_version": "-",
         "material": "-",
     }

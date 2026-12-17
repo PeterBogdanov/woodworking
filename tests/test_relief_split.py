@@ -68,5 +68,17 @@ class TestReliefSplit(unittest.TestCase):
             self.assertNotIn("M3 S18000", out_12000)
 
 
+class TestReliefOrientation(unittest.TestCase):
+    def test_image_top_goes_to_far_edge(self):
+        # Row 0 is the top of the picture; machine Y grows away from the operator,
+        # so the top of the picture must be cut at Y = height (far edge), not Y = 0.
+        heights = np.full((10, 10), 18.0, dtype=np.float32)
+        heights[0, :] = 20.0
+        g = generate_finish(heights, 90.0, 90.0, 20.0,
+                            {"dia": 1.0, "type": "ball", "stepover": 10.0}, {"z_safe": 5.0})
+        uncut_y = {round(m[4], 3) for m in g.moves if m[6] and m[5] > -0.01}
+        self.assertEqual(uncut_y, {90.0})
+
+
 if __name__ == "__main__":
     unittest.main()

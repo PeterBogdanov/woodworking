@@ -85,6 +85,8 @@ class TestReliefApi(unittest.TestCase):
             self.assertGreaterEqual(len(lines), 2)
             self.assertEqual(lines[-2:], ["M05", "M30"])
             self.assertNotIn("UNVERIFIED", program)
+            self.assertIn("whole blank", program)
+            self.assertNotIn("part centered", program)
 
         rough_rpm = res["summary"]["rough_rpm"]
         finish_rpm = res["summary"]["finish_rpm"]

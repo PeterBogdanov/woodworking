@@ -285,6 +285,7 @@
     "gcode.header.rpm": "RPM      : S{rpm}  ({router} dial ~{dial:.1f})",
     "gcode.header.feeds": "FEEDS    : feed {feed:.0f} / plunge {plunge:.0f} / ramp {ramp:.0f} mm/min",
     "gcode.header.stock": "STOCK    : {x:.1f} x {y:.1f} x {t:.1f} mm, part centered",
+    "gcode.header.stock_whole": "STOCK    : {x:.1f} x {y:.1f} x {t:.1f} mm, whole blank, zero at corner",
     "gcode.header.control": "CONTROL  : {controller} - {name}, field {fx:.0f} x {fy:.0f} mm",
     "gcode.header.spindle_msg": "CHECK SPINDLE: {router} DIAL ~{dial:.1f}, S{rpm}",
     "gcode.header.spinup_pause": "3-SECOND PAUSE TO SPIN UP THE SPINDLE",

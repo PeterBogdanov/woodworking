@@ -33,7 +33,8 @@ def header_lines(title, tool, ctx, lang=None):
                           plunge=tool["plunge"], ramp=tool["ramp"]))
     L.append("( ZERO     : %s" % ctx["zero"])
     b = ctx["blank"]
-    L.append("( " + i18n.t("gcode.header.stock", lang, x=b.size_x, y=b.size_y, t=b.thick))
+    stock_key = "gcode.header.stock_whole" if ctx.get("whole_blank") else "gcode.header.stock"
+    L.append("( " + i18n.t(stock_key, lang, x=b.size_x, y=b.size_y, t=b.thick))
     L.append("( WOOD     : %s" % ctx.get("material", "-"))
     m = ctx.get("machine", {})
     L.append("( " + i18n.t("gcode.header.control", lang, controller=m.get("controller", "MASSO G3"),

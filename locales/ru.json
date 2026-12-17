@@ -296,6 +296,7 @@
     "gcode.header.rpm": "RPM      : S{rpm}  ({router} регулятор ~{dial:.1f})",
     "gcode.header.feeds": "FEEDS    : рабочая {feed:.0f} / врезание {plunge:.0f} / рампа {ramp:.0f} мм/мин",
     "gcode.header.stock": "STOCK    : {x:.1f} x {y:.1f} x {t:.1f} мм, деталь центрирована",
+    "gcode.header.stock_whole": "STOCK    : {x:.1f} x {y:.1f} x {t:.1f} мм, вся заготовка, ноль в углу",
     "gcode.header.control": "CONTROL  : {controller} - {name}, поле {fx:.0f} x {fy:.0f} мм",
     "gcode.header.spindle_msg": "ПРОВЕРЬТЕ ШПИНДЕЛЬ: {router} ДИСК ~{dial:.1f}, S{rpm}",
     "gcode.header.spinup_pause": "ПАУЗА 3 СЕК НА РАСКРУТКУ ШПИНДЕЛЯ",
