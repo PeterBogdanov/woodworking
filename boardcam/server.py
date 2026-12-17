@@ -615,9 +615,10 @@ def make_handler(root):
         def _relief(self):
             import time
 
-            from .post import grbl
+            from .post.masso import render as masso_render
             from .relief import depth, relief as relmod, simulate, toolpath
             from .relief.validate import validate
+            from .surface import _Blank
 
             b = self._body()
             raw = _decode_image(b.get("image"))
@@ -640,6 +641,17 @@ def make_handler(root):
             invert = bool(b.get("invert", False))
 
             lib = self._lib()
+
+            def masso_tool(rec, params):
+                t = dict(rec)
+                t["rpm"] = int(params["rpm"])
+                t["feed"] = params["feed"]
+                t["plunge"] = params["plunge"]
+                t["ramp"] = rec.get("ramp") or params["plunge"]
+                t["dia"] = params["dia"]
+                t["dial"] = lib.dial_for(params["rpm"])
+                t["name"] = rec.get("name") or rec.get("title") or rec.get("id")
+                return t
 
             def resolve_tool(spec, role, allowance=0.5):
                 """spec (dict со строкой id) → (params, rec): параметры фрезы + запись.
@@ -673,6 +685,20 @@ def make_handler(root):
 
             machine = lib.machine or {}
 
+            def ctx_for(stamp):
+                return {
+                    "z_safe": float(machine.get("z_safe", 9.0)),
+                    "blank": _Blank(width, height, stock_thickness),
+                    "machine": machine,
+                    "shape": "relief",
+                    "preset": None,
+                    "job": "relief",
+                    "stamp": stamp,
+                    "zero": i18n.t("machine.zero_corner", self.lang),
+                    "openscad_version": "-",
+                    "material": "-",
+                }
+
             hm = depth.compute_heightmap(raw, contrast=contrast, invert=invert,
                                          blur=blur, edge_crop=edge_crop)
             if hm.size == 0:
@@ -688,22 +714,21 @@ def make_handler(root):
             finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine)
             v = validate(rough_g.moves + finish_g.moves, width, height, max_depth, rough)
 
+            rough_g.c("M05")
+            rough_g.c("M30")
+            finish_g.c("M05")
+            finish_g.c("M30")
+
             def tool_name(rec):
                 return rec.get("title") or rec.get("name") or rec.get("id")
 
-            rough_rpm = int(rough.get("rpm") or 16000)
-            finish_rpm = int(finish.get("rpm") or 16000)
-            z_safe = float(machine.get("z_safe", 9.0))
-            rough_nc = grbl.render(
-                rough_g,
-                title="relief %gx%g depth %g - ROUGH - %s D%.2f" % (
-                    width, height, max_depth, rough_rec.get("id"), rough["dia"]),
-                z_safe=z_safe, rpm=rough_rpm)
-            finish_nc = grbl.render(
-                finish_g,
-                title="relief %gx%g depth %g - FINISH - %s D%.2f" % (
-                    width, height, max_depth, finish_rec.get("id"), finish["dia"]),
-                z_safe=z_safe, rpm=finish_rpm)
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            title_r = "relief %gx%g depth %g - ROUGH" % (width, height, max_depth)
+            title_f = "relief %gx%g depth %g - FINISH" % (width, height, max_depth)
+            rough_tool = masso_tool(rough_rec, rough)
+            finish_tool = masso_tool(finish_rec, finish)
+            rough_nc = masso_render(title_r, rough_tool, ctx_for(stamp), rough_g, lang=self.lang)
+            finish_nc = masso_render(title_f, finish_tool, ctx_for(stamp), finish_g, lang=self.lang)
 
             rough_feed = rough.get("feed") or 2000.0
             finish_feed = finish.get("feed") or 2000.0
@@ -713,7 +738,6 @@ def make_handler(root):
             relief_png = _hillshade_b64(heights)
             machined_png = _hillshade_b64(machined)
 
-            stamp = time.strftime("%Y%m%d-%H%M%S")
             os.makedirs(out_dir, exist_ok=True)
             stl_path = os.path.join(out_dir, "relief.%s.stl" % stamp)
             rough_path = os.path.join(out_dir, "relief.%s.rough.nc" % stamp)
@@ -740,8 +764,10 @@ def make_handler(root):
                     "finish_dia": round(finish_dia, 2),
                     "detail_mm": round(finish_dia, 2),
                     "est_time_min": round(est_min, 1),
-                    "rough_rpm": rough_rpm,
-                    "finish_rpm": finish_rpm,
+                    "rough_rpm": rough_tool["rpm"],
+                    "finish_rpm": finish_tool["rpm"],
+                    "rough_dial": round(float(rough_tool["dial"]), 1),
+                    "finish_dial": round(float(finish_tool["dial"]), 1),
                     "nc_lines": rough_nc.count("\n") + finish_nc.count("\n"),
                     "nc_bytes": len(rough_nc.encode("utf-8")) + len(finish_nc.encode("utf-8")),
                     "stl_bytes": len(stl),
