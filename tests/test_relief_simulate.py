@@ -44,15 +44,15 @@ class MachinedHeightsTests(unittest.TestCase):
         np.testing.assert_allclose(out, z)
 
     def test_narrow_valley_is_filled(self):
-        # щель шириной 1 пиксель + r=1 → фреза не влезает, щель заполняется
+        # щель шириной 1 узел (шаг 16/15 мм) + R=1.25 мм → фреза не влезает, щель заполняется
         z = _groove(groove_cols=(8,))
-        out = machined_heights(z, tool_dia_mm=2.0, width_mm=16, height_mm=16)
+        out = machined_heights(z, tool_dia_mm=2.5, width_mm=16, height_mm=16)
         self.assertGreater(float(out.min()), float(z.min()))
 
     def test_wide_valley_is_kept(self):
-        # щель шириной 5 пикселей + r=1 → центр щели остаётся нетронутым
+        # щель шириной 5 узлов + R=1.25 мм → центр щели остаётся нетронутым
         z = _groove(groove_cols=(6, 7, 8, 9, 10))
-        out = machined_heights(z, tool_dia_mm=2.0, width_mm=16, height_mm=16)
+        out = machined_heights(z, tool_dia_mm=2.5, width_mm=16, height_mm=16)
         self.assertEqual(float(out.min()), float(z.min()))
 
     def test_result_within_range(self):

@@ -681,7 +681,8 @@ def make_handler(root):
             stl = relmod.relief_stl(hm, width, height, max_depth, stock_thickness)
 
             finish_dia = float(finish_rec.get("dia") or finish.get("dia"))
-            machined = simulate.machined_heights(heights, finish_dia, width, height)
+            machined = simulate.machined_heights(heights, finish_dia, width, height,
+                                                tool_type=finish.get("type", "flat"))
 
             rough_g = toolpath.generate_rough(heights, width, height, stock_thickness, rough, machine)
             finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine)

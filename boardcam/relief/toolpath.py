@@ -11,6 +11,7 @@ import math
 import numpy as np
 
 from ..cam.gcode import GCode
+from . import cutter
 
 
 def _surface_z(z, width_mm, height_mm, x, y):
@@ -43,6 +44,13 @@ def _rows(height_mm, stepover):
 
 def _xs(width_mm, W):
     return [width_mm * j / float(W - 1) for j in range(W)]
+
+
+def _tool_grid(z, width_mm, height_mm, tool):
+    """Сетка с огибающей инструмента: кончик, не врезающийся в поверхность."""
+    tool = dict(tool or {})
+    return cutter.envelope(cutter.downsample_max(z), width_mm, height_mm,
+                           float(tool.get("dia", 6.35)), tool.get("type", "flat"))
 
 
 def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
@@ -86,7 +94,8 @@ def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
 
 
 def finish_pass(g, z, width_mm, height_mm, stepover, z_safe, feed, plunge):
-    """Чистовой растр ball-nose: кончик фрезы следует поверхности, зигзаг вдоль X."""
+    """Чистовой растр: кончик фрезы следует компенсированной сетке (огибающей
+    инструмента), а не исходной поверхности; зигзаг вдоль X."""
     W = z.shape[1]
     xs = _xs(width_mm, W)
     rows = _rows(height_mm, stepover)
@@ -117,6 +126,7 @@ def tool_params(rec, role, allowance=0.5):
     if role == "rough":
         return {
             "dia": dia,
+            "type": str(rec.get("type") or "flat"),
             "stepover": float(rec.get("stepover") or dia * 0.5),
             "stepdown": float(rec.get("doc") or 1.0),
             "allowance": float(allowance),
@@ -126,6 +136,7 @@ def tool_params(rec, role, allowance=0.5):
         }
     return {
         "dia": dia,
+        "type": str(rec.get("type") or "flat"),
         "stepover": float(rec.get("stepover") or dia * 0.1),
         "feed": float(rec.get("feed", 2000.0) or 2000.0),
         "plunge": float(rec.get("plunge", 500.0) or 500.0),
@@ -146,18 +157,23 @@ def _emit_rough(g, z, width_mm, height_mm, rough, z_safe):
     allowance = float(rough.get("allowance", 0.5))
     rough_stepdown = float(rough.get("stepdown", 1.0))
     rough_stepover = float(rough.get("stepover") or rough.get("dia", 6.35) * 0.5)
-    g.c("( relief roughing: stepdown %.2f mm, allowance %.2f mm, stepover %.2f mm )"
+    g.c("( relief roughing: stepdown %.2f mm, allowance %.2f mm, stepover %.2f mm, tool-compensated )"
         % (rough_stepdown, allowance, rough_stepover))
-    rough_pass(g, z, width_mm, height_mm, rough_stepdown, allowance, rough_stepover,
+    zg = _tool_grid(z, width_mm, height_mm, rough)
+    rough_pass(g, zg, width_mm, height_mm, rough_stepdown, allowance, rough_stepover,
                z_safe, float(rough.get("feed", 2000.0)), float(rough.get("plunge", 500.0)))
 
 
 def _emit_finish(g, z, width_mm, height_mm, finish, z_safe):
     """Добавить в g чистовую часть траектории."""
     finish = dict(finish or {})
-    finish_stepover = float(finish.get("stepover") or finish.get("dia", 6.35) * 0.1)
-    g.c("( relief finishing: raster stepover %.2f mm )" % finish_stepover)
-    finish_pass(g, z, width_mm, height_mm, finish_stepover, z_safe,
+    finish_dia = float(finish.get("dia", 6.35))
+    finish_type = str(finish.get("type") or "flat")
+    finish_stepover = float(finish.get("stepover") or finish_dia * 0.1)
+    g.c("( relief finishing: %s D%.2f, raster stepover %.2f mm, tool-compensated )"
+        % (finish_type, finish_dia, finish_stepover))
+    zg = _tool_grid(z, width_mm, height_mm, finish)
+    finish_pass(g, zg, width_mm, height_mm, finish_stepover, z_safe,
                 float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)))
     g.c("( relief done )")
 
@@ -181,8 +197,8 @@ def generate_finish(heights, width_mm, height_mm, stock_thickness, finish, machi
 def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machine):
     """heights (H,W) float32 (мм, верх = stock_thickness) → GCode тела траектории.
 
-    rough:  dict(dia, stepover, stepdown, allowance, feed, plunge, rpm)
-    finish: dict(dia, stepover, feed, plunge, rpm)
+    rough:  dict(dia, type, stepover, stepdown, allowance, feed, plunge, rpm)
+    finish: dict(dia, type, stepover, feed, plunge, rpm)
     machine: dict(z_safe)  — безопасная высота отвода.
     """
     z, z_safe = _prepare(heights, stock_thickness, machine)
