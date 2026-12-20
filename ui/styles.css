@@ -222,6 +222,11 @@ ul.files li { margin: 2px 0; }
 .rl-blank { fill: color-mix(in srgb, #c9a46a 35%, transparent); stroke: var(--muted); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
 .rl-relief { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; touch-action: none; }
 .rl-zone { stroke: #ff9500; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.rl-zone-edit { cursor: move; touch-action: none; }
+.rl-zone-edit:hover { stroke-width: 2.2; }
+.rl-handle { fill: #ff9500; stroke: #1a1d24; stroke-width: 1; vector-effect: non-scaling-stroke; cursor: nwse-resize; touch-action: none; }
+.rl-handle[data-mode="x1y1"], .rl-handle[data-mode="x0y0"] { cursor: nesw-resize; }
+.rl-handle[data-mode="radius"] { cursor: ew-resize; }
 .rl-zone-label { fill: #7a3b00; font-family: monospace; pointer-events: none; user-select: none; }
 .rl-axis { stroke: #d00; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .rl-axis-label { fill: #d00; font-family: monospace; font-weight: bold; pointer-events: none; user-select: none; }

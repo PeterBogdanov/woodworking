@@ -1628,7 +1628,12 @@ function initRelief() {
     g.zones = reliefKeepouts;
     g.img = dataUrl;
     g.labels = { origin: t('preview.origin_label'), operator: t('preview.operator') };
-    window.BoardcamReliefLayout.render($('#relief-layout'), g, setOffset);
+    window.BoardcamReliefLayout.render($('#relief-layout'), g, setOffset, function (i, z) {
+      reliefKeepouts = reliefKeepouts.slice();
+      reliefKeepouts[i] = z;
+      renderReliefKeepouts();
+      drawReliefLayout();
+    });
   }
   function renderReliefKeepouts() {
     window.BoardcamKeepouts.renderEditor($('#relief-keepouts'), reliefKeepouts, function (list) {
