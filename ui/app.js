@@ -1566,6 +1566,7 @@ function initRelief() {
     clearBtn.hidden = true;
     generateBtn.disabled = true;
     setErr(errorEl, '');
+    drawReliefLayout();
   }
 
   function handleImageFile(file) {
@@ -1592,6 +1593,7 @@ function initRelief() {
       imgPreview.hidden = false;
       clearBtn.hidden = false;
       generateBtn.disabled = false;
+      drawReliefLayout();
     };
     img.src = URL.createObjectURL(file);
   }
@@ -1624,6 +1626,8 @@ function initRelief() {
   function drawReliefLayout() {
     var g = reliefGeom();
     g.zones = reliefKeepouts;
+    g.img = dataUrl;
+    g.labels = { origin: t('preview.origin_label'), operator: t('preview.operator') };
     window.BoardcamReliefLayout.render($('#relief-layout'), g, setOffset);
   }
   function renderReliefKeepouts() {

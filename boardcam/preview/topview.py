@@ -19,9 +19,12 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
 
     o = ['<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f">' % (W, H, W, H),
          '<rect width="100%" height="100%" fill="#f7f2e8"/>']
+    o.append('<defs><marker id="ax-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d00"/></marker></defs>')
     bx, by = blank.size_x / 2.0, blank.size_y / 2.0
     o.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" stroke="#999" stroke-dasharray="6,4"/>'
              % (cx - bx * scale, cy - by * scale, 2 * bx * scale, 2 * by * scale))
+
+
     if design.outline.kind == 'circle':
         o.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="#c9a271" stroke="#8a6a42" stroke-width="1.5"/>'
                  % (cx, cy, design.outline.dia / 2 * scale))
@@ -31,7 +34,8 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
     if blank.origin == 'corner':
         o.append('<circle cx="%.1f" cy="%.1f" r="5" fill="#d00"/>' % (cx - bx * scale, cy + by * scale))
         o.append('<text x="%.1f" y="%.1f" font-family="monospace" font-size="12" fill="#d00">%s</text>'
-                 % (cx - bx * scale + 8, cy + by * scale - 8, i18n.t("preview.origin_label", lang)))
+                 % (cx - bx * scale + 8, cy + by * scale + 16, i18n.t("preview.origin_label", lang)))
+
     for pk in pockets:
         d = " ".join("M " + " L ".join("%.2f,%.2f" % T(p) for p in ring) + " Z" for ring in pk.rings)
         o.append('<path d="%s" fill="#a97e4c" stroke="#6f5127" stroke-width="1" fill-rule="evenodd"/>' % d)
@@ -66,6 +70,22 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
         step = max(1, len(pts) // 3000)
         d = "M " + " L ".join("%.2f,%.2f" % T(p) for p in pts[::step])
         o.append('<path d="%s" fill="none" stroke="%s" stroke-width="0.5" opacity="0.8"/>' % (d, COLORS.get(kind, '#000')))
+
+    # Machine axis arrows on top: X to the right, Y away from the operator
+    if blank.origin == 'corner':
+        ox, oy = cx - bx * scale, cy + by * scale
+    else:
+        ox, oy = cx, cy
+    o.append('<g id="axes">')
+    o.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#d00" stroke-width="1.5" marker-end="url(#ax-arrow)"/>' % (ox, oy, ox + 40, oy))
+    o.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#d00" stroke-width="1.5" marker-end="url(#ax-arrow)"/>' % (ox, oy, ox, oy - 40))
+    o.append('<text x="%.1f" y="%.1f" font-family="monospace" font-size="12" font-weight="bold" fill="#d00">X</text>' % (ox + 46, oy + 4))
+    o.append('<text x="%.1f" y="%.1f" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="#d00">Y</text>' % (ox - 4, oy - 46))
+    o.append('</g>')
+
+    operator_text = "\u2193 " + i18n.t("preview.operator", lang)
+    o.append('<text x="%.1f" y="%.1f" text-anchor="middle" font-family="monospace" font-size="11" fill="#666">%s</text>' % (cx, cy + by * scale + 34, escape(operator_text)))
+
     o.append('<text x="14" y="22" font-family="monospace" font-size="13" fill="#222">%s</text>'
              % i18n.t("preview.title", lang, version=full_version(),
                       title=title or "%s / %s" % (design.shape, design.source.get("preset") or "")))

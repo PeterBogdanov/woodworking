@@ -217,9 +217,14 @@ ul.files li { margin: 2px 0; }
 .ko-status.ko-over_part, .ko-status.ko-over_profile { color: var(--bad); font-weight: 600; }
 
 /* relief placement on the blank */
+#relief-keepouts { overflow-x: auto; }
 .rl-svg { background: var(--hover); border: 1px solid var(--border); border-radius: 4px; margin-bottom: 8px; }
 .rl-blank { fill: color-mix(in srgb, #c9a46a 35%, transparent); stroke: var(--muted); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
-.rl-relief { fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; touch-action: none; }
-.rl-zone { fill: color-mix(in srgb, var(--bad) 35%, transparent); stroke: var(--bad); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.rl-origin { fill: var(--bad); }
+.rl-relief { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; touch-action: none; }
+.rl-zone { stroke: #ff9500; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.rl-zone-label { fill: #7a3b00; font-family: monospace; pointer-events: none; user-select: none; }
+.rl-axis { stroke: #d00; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.rl-axis-label { fill: #d00; font-family: monospace; font-weight: bold; pointer-events: none; user-select: none; }
+.rl-img { opacity: 0.85; }
+.rl-origin { fill: #d00; }
 .rl-label { fill: var(--muted); pointer-events: none; user-select: none; }

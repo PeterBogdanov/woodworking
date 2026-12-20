@@ -894,6 +894,7 @@
     "relief.keepout_z": "Safe Z raised to {z:.1f} mm to clear the clamps",
     "relief.summaryBlank": "Blank: {w:.0f} × {h:.0f} mm, relief at X {x:.1f} · Y {y:.1f}",
     "relief.summaryKeepouts": "Keep-out zones: {n}",
-    "errors.relief.outside_blank": "Relief {w:.0f} × {h:.0f} mm at X {x:.1f} · Y {y:.1f} does not fit the {bw:.0f} × {bh:.0f} mm blank"
+    "errors.relief.outside_blank": "Relief {w:.0f} × {h:.0f} mm at X {x:.1f} · Y {y:.1f} does not fit the {bw:.0f} × {bh:.0f} mm blank",
+    "preview.operator": "Operator side"
   }
 }

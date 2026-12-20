@@ -928,6 +928,7 @@
     "relief.keepout_z": "Безопасная Z поднята до {z:.1f} мм, чтобы пройти над прижимами",
     "relief.summaryBlank": "Заготовка: {w:.0f} × {h:.0f} мм, рельеф в X {x:.1f} · Y {y:.1f}",
     "relief.summaryKeepouts": "Зон запрета: {n}",
-    "errors.relief.outside_blank": "Рельеф {w:.0f} × {h:.0f} мм в X {x:.1f} · Y {y:.1f} не помещается на заготовку {bw:.0f} × {bh:.0f} мм"
+    "errors.relief.outside_blank": "Рельеф {w:.0f} × {h:.0f} мм в X {x:.1f} · Y {y:.1f} не помещается на заготовку {bw:.0f} × {bh:.0f} мм",
+    "preview.operator": "Сторона оператора"
   }
 }
