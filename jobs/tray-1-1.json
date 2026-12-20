@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "name": "tray-1-1",
+ "shape": "tray",
+ "mesh": null,
+ "preset": "tray-1x1",
+ "overrides": {},
+ "material": "soft",
+ "tools": {},
+ "options": {
+  "flatten": "auto",
+  "profile_mode": "auto",
+  "roundover": "off",
+  "count": 1
+ },
+ "notes": ""
+}

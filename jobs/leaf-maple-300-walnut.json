@@ -2,10 +2,16 @@
  "schema": 1,
  "name": "leaf-maple-300-walnut",
  "shape": "leaf",
+ "mesh": null,
  "preset": "maple-300",
  "overrides": {},
  "material": "walnut",
  "tools": {},
- "options": {"flatten": "auto", "profile_mode": "auto"},
+ "options": {
+  "flatten": "auto",
+  "profile_mode": "full",
+  "roundover": "pockets",
+  "count": 1
+ },
  "notes": "кленовый лист 300 мм, один отсек по форме листа; отверстие для подвеса не делается"
 }

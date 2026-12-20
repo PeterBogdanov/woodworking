@@ -23,7 +23,7 @@
  "options": {
   "flatten": "off",
   "profile_mode": "full",
-  "roundover": "all",
+  "roundover": "pockets",
   "count": 1
  },
  "notes": ""
