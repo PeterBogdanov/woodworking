@@ -12,6 +12,7 @@ import numpy as np
 
 from ..cam.gcode import GCode
 from . import cutter
+from . import keepout
 
 
 def _surface_z(z, width_mm, height_mm, x, y):
@@ -55,7 +56,8 @@ def _tool_grid(z, width_mm, height_mm, tool):
 
 
 def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
-               stepover, z_safe, feed, plunge):
+               stepover, z_safe, feed, plunge, *, ox=0.0, oy=0.0,
+               keepouts=None, radius=0.0):
     """Черновая waterline: горизонтальные слои по stepdown, припуск finish_allowance.
 
     Слой zk режет интервалы, где поверхность глубже zk - finish_allowance
@@ -74,8 +76,15 @@ def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
     for layer in range(1, n_layers + 1):
         zk = -min(layer * stepdown, to_cut)
         for y in _rows(height_mm, stepover):
-            cut = [_surface_z(z, width_mm, height_mm, xs[j], y) < zk - finish_allowance
-                   for j in range(W)]
+            if keepouts is not None and len(keepouts) > 0:
+                blk = keepout.blocked(keepouts, np.asarray(xs) + ox, y + oy, radius)
+            else:
+                blk = None
+            cut = [
+                (_surface_z(z, width_mm, height_mm, xs[j], y) < zk - finish_allowance)
+                and not (blk is not None and blk[j])
+                for j in range(W)
+            ]
             j = 0
             while j < W:
                 if not cut[j]:
@@ -85,16 +94,17 @@ def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
                 while j1 + 1 < W and cut[j1 + 1]:
                     j1 += 1
                 g.go(z=z_safe, move='G0')
-                g.go(x=xs[j], y=y, move='G0')
+                g.go(x=xs[j] + ox, y=y + oy, move='G0')
                 g.go(z=zk, f=plunge)
-                g.go(x=xs[j1], y=y, z=zk, f=feed)
+                g.go(x=xs[j1] + ox, y=y + oy, z=zk, f=feed)
                 segs += 1
                 j = j1 + 1
         g.go(z=z_safe, move='G0')
     return segs
 
 
-def finish_pass(g, z, width_mm, height_mm, stepover, z_safe, feed, plunge):
+def finish_pass(g, z, width_mm, height_mm, stepover, z_safe, feed, plunge, *,
+                ox=0.0, oy=0.0, keepouts=None, radius=0.0):
     """Чистовой растр: кончик фрезы следует компенсированной сетке (огибающей
     инструмента), а не исходной поверхности; зигзаг вдоль X."""
     W = z.shape[1]
@@ -102,17 +112,28 @@ def finish_pass(g, z, width_mm, height_mm, stepover, z_safe, feed, plunge):
     rows = _rows(height_mm, stepover)
     for k, y in enumerate(rows):
         seq = range(W) if (k % 2 == 0) else range(W - 1, -1, -1)
-        first = True
+        if keepouts is not None and len(keepouts) > 0:
+            blk = keepout.blocked(keepouts, np.asarray(xs) + ox, y + oy, radius)
+        else:
+            blk = None
+        down = False
         for j in seq:
             zz = _surface_z(z, width_mm, height_mm, xs[j], y)
-            if first:
+            is_blocked = blk is not None and blk[j]
+            if is_blocked:
+                if down:
+                    g.go(z=z_safe, move='G0')
+                    down = False
+                continue
+            if not down:
                 g.go(z=z_safe, move='G0')
-                g.go(x=xs[j], y=y, move='G0')
+                g.go(x=xs[j] + ox, y=y + oy, move='G0')
                 g.go(z=zz, f=plunge)
-                first = False
+                down = True
             else:
-                g.go(x=xs[j], y=y, z=zz, f=feed)
-        g.go(z=z_safe, move='G0')
+                g.go(x=xs[j] + ox, y=y + oy, z=zz, f=feed)
+        if down:
+            g.go(z=z_safe, move='G0')
 
 
 def tool_params(rec, role, allowance=0.5):
@@ -159,7 +180,8 @@ def _prepare(heights, stock_thickness, machine):
     return z, z_safe
 
 
-def _emit_rough(g, z, width_mm, height_mm, rough, z_safe):
+def _emit_rough(g, z, width_mm, height_mm, rough, z_safe, *,
+                ox=0.0, oy=0.0, keepouts=None):
     """Добавить в g черновую часть траектории."""
     rough = dict(rough or {})
     allowance = float(rough.get("allowance", 0.5))
@@ -167,12 +189,17 @@ def _emit_rough(g, z, width_mm, height_mm, rough, z_safe):
     rough_stepover = float(rough.get("stepover") or rough.get("dia", 6.35) * 0.5)
     g.c("( relief roughing: stepdown %.2f mm, allowance %.2f mm, stepover %.2f mm, tool-compensated )"
         % (rough_stepdown, allowance, rough_stepover))
+    radius = float(rough.get("dia", 6.35)) / 2.0
+    if keepouts is not None and len(keepouts) > 0:
+        g.c("( keep-out zones: %d, tool radius %.2f mm )" % (len(keepouts), radius))
     zg = _tool_grid(z, width_mm, height_mm, rough)
     rough_pass(g, zg, width_mm, height_mm, rough_stepdown, allowance, rough_stepover,
-               z_safe, float(rough.get("feed", 2000.0)), float(rough.get("plunge", 500.0)))
+               z_safe, float(rough.get("feed", 2000.0)), float(rough.get("plunge", 500.0)),
+               ox=ox, oy=oy, keepouts=keepouts, radius=radius)
 
 
-def _emit_finish(g, z, width_mm, height_mm, finish, z_safe):
+def _emit_finish(g, z, width_mm, height_mm, finish, z_safe, *,
+                 ox=0.0, oy=0.0, keepouts=None):
     """Добавить в g чистовую часть траектории."""
     finish = dict(finish or {})
     finish_dia = float(finish.get("dia", 6.35))
@@ -180,29 +207,38 @@ def _emit_finish(g, z, width_mm, height_mm, finish, z_safe):
     finish_stepover = float(finish.get("stepover") or finish_dia * 0.1)
     g.c("( relief finishing: %s D%.2f, raster stepover %.2f mm, tool-compensated )"
         % (finish_type, finish_dia, finish_stepover))
+    radius = finish_dia / 2.0
+    if keepouts is not None and len(keepouts) > 0:
+        g.c("( keep-out zones: %d, tool radius %.2f mm )" % (len(keepouts), radius))
     zg = _tool_grid(z, width_mm, height_mm, finish)
     finish_pass(g, zg, width_mm, height_mm, finish_stepover, z_safe,
-                float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)))
+                float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)),
+                ox=ox, oy=oy, keepouts=keepouts, radius=radius)
     g.c("( relief done )")
 
 
-def generate_rough(heights, width_mm, height_mm, stock_thickness, rough, machine):
+def generate_rough(heights, width_mm, height_mm, stock_thickness, rough, machine, *,
+                   ox=0.0, oy=0.0, keepouts=None):
     """Черновая часть рельефа → GCode (отдельная программа)."""
     z, z_safe = _prepare(heights, stock_thickness, machine)
     g = GCode()
-    _emit_rough(g, z, width_mm, height_mm, rough, z_safe)
+    _emit_rough(g, z, width_mm, height_mm, rough, z_safe,
+                ox=ox, oy=oy, keepouts=keepouts)
     return g
 
 
-def generate_finish(heights, width_mm, height_mm, stock_thickness, finish, machine):
+def generate_finish(heights, width_mm, height_mm, stock_thickness, finish, machine, *,
+                    ox=0.0, oy=0.0, keepouts=None):
     """Чистовая часть рельефа → GCode (отдельная программа)."""
     z, z_safe = _prepare(heights, stock_thickness, machine)
     g = GCode()
-    _emit_finish(g, z, width_mm, height_mm, finish, z_safe)
+    _emit_finish(g, z, width_mm, height_mm, finish, z_safe,
+                 ox=ox, oy=oy, keepouts=keepouts)
     return g
 
 
-def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machine):
+def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machine, *,
+             ox=0.0, oy=0.0, keepouts=None):
     """heights (H,W) float32 (мм, верх = stock_thickness) → GCode тела траектории.
 
     rough:  dict(dia, type, stepover, stepdown, allowance, feed, plunge, rpm)
@@ -211,6 +247,8 @@ def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machi
     """
     z, z_safe = _prepare(heights, stock_thickness, machine)
     g = GCode()
-    _emit_rough(g, z, width_mm, height_mm, rough, z_safe)
-    _emit_finish(g, z, width_mm, height_mm, finish, z_safe)
+    _emit_rough(g, z, width_mm, height_mm, rough, z_safe,
+                ox=ox, oy=oy, keepouts=keepouts)
+    _emit_finish(g, z, width_mm, height_mm, finish, z_safe,
+                 ox=ox, oy=oy, keepouts=keepouts)
     return g

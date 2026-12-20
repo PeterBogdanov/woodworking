@@ -1604,8 +1604,54 @@ function initRelief() {
   $('#relief-rough-tool').addEventListener('change', updateReliefHints);
   $('#relief-finish-tool').addEventListener('change', updateReliefHints);
 
+  // Placement on the blank and clamp keep-out zones.
+  var reliefKeepouts = [];
+  function numVal(sel, dflt) {
+    var v = parseFloat($(sel).value);
+    return isFinite(v) ? v : dflt;
+  }
+  function reliefGeom() {
+    return {
+      w: numVal('#relief-width', 200), h: numVal('#relief-height', 200),
+      bw: numVal('#relief-blank-width', 200), bh: numVal('#relief-blank-height', 200),
+      ox: numVal('#relief-offset-x', 0), oy: numVal('#relief-offset-y', 0)
+    };
+  }
+  function setOffset(x, y) {
+    $('#relief-offset-x').value = x;
+    $('#relief-offset-y').value = y;
+  }
+  function drawReliefLayout() {
+    var g = reliefGeom();
+    g.zones = reliefKeepouts;
+    window.BoardcamReliefLayout.render($('#relief-layout'), g, setOffset);
+  }
+  function renderReliefKeepouts() {
+    window.BoardcamKeepouts.renderEditor($('#relief-keepouts'), reliefKeepouts, function (list) {
+      reliefKeepouts = list;
+      drawReliefLayout();
+    });
+  }
+  ['#relief-width', '#relief-height', '#relief-blank-width', '#relief-blank-height',
+   '#relief-offset-x', '#relief-offset-y'].forEach(function (sel) {
+    $(sel).addEventListener('input', drawReliefLayout);
+  });
+  $('#relief-center').addEventListener('click', function () {
+    var g = reliefGeom();
+    var c = window.BoardcamReliefLayout.clampOffset((g.bw - g.w) / 2, (g.bh - g.h) / 2, g.w, g.h, g.bw, g.bh);
+    setOffset(Math.round(c.x * 2) / 2, Math.round(c.y * 2) / 2);
+    drawReliefLayout();
+  });
+  renderReliefKeepouts();
+  drawReliefLayout();
+
   generateBtn.addEventListener('click', async function () {
     setErr(errorEl, '');
+    if (window.BoardcamKeepouts.errors(reliefKeepouts).length) {
+      setErr(errorEl, t('keepouts.fixFirst'));
+      return;
+    }
+    var geom = reliefGeom();
     statusEl.textContent = t('relief.generating');
     generateBtn.disabled = true;
     try {
@@ -1619,6 +1665,11 @@ function initRelief() {
         invert: $('#relief-invert').checked,
         blur: parseFloat($('#relief-blur').value) || 0,
         edge_crop: parseInt($('#relief-edge-crop').value) || 0,
+        blank_width: geom.bw,
+        blank_height: geom.bh,
+        offset_x: geom.ox,
+        offset_y: geom.oy,
+        keepouts: reliefKeepouts,
         rough: {
           tool: $('#relief-rough-tool').value,
           allowance: parseFloat($('#relief-rough-allowance').value) || 0.5
@@ -1638,6 +1689,8 @@ function initRelief() {
       var s = res.summary || {};
       $('#relief-summary').innerHTML =
         '<p>' + t('relief.summaryDims', { w: s.width, h: s.height }) + '</p>' +
+        '<p>' + t('relief.summaryBlank', { w: s.blank_width, h: s.blank_height, x: s.offset_x, y: s.offset_y }) + '</p>' +
+        (s.keepouts ? '<p>' + t('relief.summaryKeepouts', { n: s.keepouts }) + '</p>' : '') +
         '<p>' + t('relief.summaryMaxDepth', { d: s.max_depth }) + '</p>' +
         '<p>' + t('relief.summaryRoughTool', { tool: s.rough_tool }) + '</p>' +
         '<p>' + t('relief.summaryTool', { tool: s.finish_tool }) + '</p>' +

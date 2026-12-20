@@ -839,8 +839,8 @@
     "relief.edgeCrop": "Edge crop, px",
     "relief.invert": "Invert",
     "relief.stock": "Stock",
-    "relief.width": "Width, mm",
-    "relief.height": "Length, mm",
+    "relief.width": "Relief width, mm",
+    "relief.height": "Relief length, mm",
     "relief.maxDepth": "Max depth, mm",
     "relief.stockThickness": "Stock thickness, mm",
     "relief.roughTool": "Roughing tool",
@@ -880,6 +880,20 @@
     "errors.relief.bad_params": "Invalid parameter: {k}",
     "errors.relief.empty": "Empty heightmap (edge crop too large?)",
     "errors.relief.tool_not_found": "Tool not found in library: {id}",
-    "errors.relief.no_tools": "No tools in library"
+    "errors.relief.no_tools": "No tools in library",
+    "relief.blankWidth": "Blank width (X), mm",
+    "relief.blankHeight": "Blank length (Y), mm",
+    "relief.offsetX": "Relief offset X, mm",
+    "relief.offsetY": "Relief offset Y, mm",
+    "relief.center": "Center on blank",
+    "relief.layout": "Placement on blank",
+    "relief.layoutHint": "Top view, origin at the front-left corner. Drag the relief to move it.",
+    "relief.keepouts": "Keep-out zones (clamps)",
+    "relief.keepoutsHint": "Blank coordinates, mm. z is the clamp height above the stock top. The tool does not cut within its radius of a zone and travels over zones at safe Z.",
+    "relief.keepout": "Tool enters keep-out zone {id} below the clamp: X={x:.1f}, Y={y:.1f}, Z={z:.2f}",
+    "relief.keepout_z": "Safe Z raised to {z:.1f} mm to clear the clamps",
+    "relief.summaryBlank": "Blank: {w:.0f} × {h:.0f} mm, relief at X {x:.1f} · Y {y:.1f}",
+    "relief.summaryKeepouts": "Keep-out zones: {n}",
+    "errors.relief.outside_blank": "Relief {w:.0f} × {h:.0f} mm at X {x:.1f} · Y {y:.1f} does not fit the {bw:.0f} × {bh:.0f} mm blank"
   }
 }

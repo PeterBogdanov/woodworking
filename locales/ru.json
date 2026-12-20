@@ -873,8 +873,8 @@
     "relief.edgeCrop": "Кроп краёв, px",
     "relief.invert": "Инвертировать",
     "relief.stock": "Заготовка",
-    "relief.width": "Ширина, мм",
-    "relief.height": "Длина, мм",
+    "relief.width": "Ширина рельефа, мм",
+    "relief.height": "Длина рельефа, мм",
     "relief.maxDepth": "Макс. глубина, мм",
     "relief.stockThickness": "Толщина заготовки, мм",
     "relief.roughTool": "Черновая фреза",
@@ -914,6 +914,20 @@
     "errors.relief.bad_params": "Некорректный параметр: {k}",
     "errors.relief.empty": "Пустая карта высот (слишком большой кроп?)",
     "errors.relief.tool_not_found": "Фреза не найдена в библиотеке: {id}",
-    "errors.relief.no_tools": "В библиотеке нет фрез"
+    "errors.relief.no_tools": "В библиотеке нет фрез",
+    "relief.blankWidth": "Ширина заготовки (X), мм",
+    "relief.blankHeight": "Длина заготовки (Y), мм",
+    "relief.offsetX": "Смещение рельефа X, мм",
+    "relief.offsetY": "Смещение рельефа Y, мм",
+    "relief.center": "По центру заготовки",
+    "relief.layout": "Размещение на заготовке",
+    "relief.layoutHint": "Вид сверху, ноль в левом ближнем углу. Перетащите рельеф мышью.",
+    "relief.keepouts": "Зоны запрета (прижимы)",
+    "relief.keepoutsHint": "Координаты заготовки, мм. z — высота прижима над верхом заготовки. Фреза не режет ближе своего радиуса к зоне и проходит над зонами на безопасной Z.",
+    "relief.keepout": "Фреза заходит в зону запрета {id} ниже прижима: X={x:.1f}, Y={y:.1f}, Z={z:.2f}",
+    "relief.keepout_z": "Безопасная Z поднята до {z:.1f} мм, чтобы пройти над прижимами",
+    "relief.summaryBlank": "Заготовка: {w:.0f} × {h:.0f} мм, рельеф в X {x:.1f} · Y {y:.1f}",
+    "relief.summaryKeepouts": "Зон запрета: {n}",
+    "errors.relief.outside_blank": "Рельеф {w:.0f} × {h:.0f} мм в X {x:.1f} · Y {y:.1f} не помещается на заготовку {bw:.0f} × {bh:.0f} мм"
   }
 }

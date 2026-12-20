@@ -215,3 +215,11 @@ ul.files li { margin: 2px 0; }
 .ko-add { margin-top: 6px; }
 .ko-status.ko-ok { color: var(--ok); }
 .ko-status.ko-over_part, .ko-status.ko-over_profile { color: var(--bad); font-weight: 600; }
+
+/* relief placement on the blank */
+.rl-svg { background: var(--hover); border: 1px solid var(--border); border-radius: 4px; margin-bottom: 8px; }
+.rl-blank { fill: color-mix(in srgb, #c9a46a 35%, transparent); stroke: var(--muted); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
+.rl-relief { fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; touch-action: none; }
+.rl-zone { fill: color-mix(in srgb, var(--bad) 35%, transparent); stroke: var(--bad); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rl-origin { fill: var(--bad); }
+.rl-label { fill: var(--muted); pointer-events: none; user-select: none; }

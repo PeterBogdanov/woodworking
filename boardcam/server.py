@@ -617,7 +617,10 @@ def make_handler(root):
             import time
 
             from .post.masso import render as masso_render
-            from .relief import depth, relief as relmod, simulate, toolpath
+            import numpy as np
+
+            from .jobs import jobfile
+            from .relief import depth, keepout, relief as relmod, simulate, toolpath
             from .relief.validate import validate
             from .surface import _Blank
 
@@ -640,6 +643,24 @@ def make_handler(root):
             blur = num("blur", 0.0)
             edge_crop = int(num("edge_crop", 0))
             invert = bool(b.get("invert", False))
+            # Blank (stock) size and relief placement on it; defaults: blank = relief.
+            blank_w = num("blank_width", width)
+            blank_h = num("blank_height", height)
+            ox = num("offset_x", 0.0)
+            oy = num("offset_y", 0.0)
+            if min(width, height, blank_w, blank_h) <= 0:
+                raise ApiError(400, "errors.relief.bad_params", {"k": "width"})
+            if (ox < -1e-6 or oy < -1e-6 or ox + width > blank_w + 1e-6
+                    or oy + height > blank_h + 1e-6):
+                raise ApiError(400, "errors.relief.outside_blank",
+                               {"w": width, "h": height, "x": ox, "y": oy,
+                                "bw": blank_w, "bh": blank_h})
+            kos_raw = b.get("keepouts") or []
+            try:
+                jobfile._validate_keepouts(kos_raw)
+            except jobfile.JobError as e:
+                raise ApiError(400, e.code, e.params)
+            kos = keepout.normalize(kos_raw)
 
             lib = self._lib()
 
@@ -684,12 +705,18 @@ def make_handler(root):
             rough, rough_rec = resolve_tool(b.get("rough"), "rough", allowance=0.5)
             finish, finish_rec = resolve_tool(b.get("finish"), "finish")
 
-            machine = lib.machine or {}
+            machine = dict(lib.machine or {})
+            notes = []
+            if kos:
+                z_need = keepout.max_height(kos) + 2.0
+                if z_need > float(machine.get("z_safe", 9.0)):
+                    machine["z_safe"] = z_need
+                    notes.append({"code": "relief.keepout_z", "params": {"z": z_need}})
 
             def ctx_for(stamp):
                 return {
                     "z_safe": float(machine.get("z_safe", 9.0)),
-                    "blank": _Blank(width, height, stock_thickness),
+                    "blank": _Blank(blank_w, blank_h, stock_thickness),
                     "machine": machine,
                     "shape": "relief",
                     "preset": None,
@@ -712,10 +739,21 @@ def make_handler(root):
             machined = simulate.machined_heights(heights, finish_dia, width, height,
                                                 tool_type=finish.get("type", "flat"),
                                                 tool_angle=finish.get("angle"))
+            if kos:
+                # Zones stay uncut: show them as stock top in the preview.
+                mh, mw = machined.shape
+                gx = ox + width * np.arange(mw) / float(max(mw - 1, 1))
+                gy = oy + height * (1.0 - np.arange(mh) / float(max(mh - 1, 1)))
+                mask = keepout.blocked(kos, gx[None, :], gy[:, None], finish_dia / 2.0)
+                machined = np.where(mask, np.float32(stock_thickness), machined)
 
-            rough_g = toolpath.generate_rough(heights, width, height, stock_thickness, rough, machine)
-            finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine)
-            v = validate(rough_g.moves + finish_g.moves, width, height, max_depth, rough)
+            place = {"ox": ox, "oy": oy, "keepouts": kos}
+            rough_g = toolpath.generate_rough(heights, width, height, stock_thickness, rough, machine, **place)
+            finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine, **place)
+            v = validate(rough_g.moves + finish_g.moves, blank_w, blank_h, max_depth, rough)
+            v["warnings"] = notes + v["warnings"]
+            v["errors"] += keepout.check(rough_g.moves, kos, float(rough.get("dia", 6.35)) / 2.0)
+            v["errors"] += keepout.check(finish_g.moves, kos, finish_dia / 2.0)
 
             rough_g.c("M05")
             rough_g.c("M30")
@@ -762,6 +800,11 @@ def make_handler(root):
                     "height": height,
                     "max_depth": max_depth,
                     "stock_thickness": stock_thickness,
+                    "blank_width": blank_w,
+                    "blank_height": blank_h,
+                    "offset_x": ox,
+                    "offset_y": oy,
+                    "keepouts": len(kos),
                     "rough_tool": tool_name(rough_rec),
                     "finish_tool": tool_name(finish_rec),
                     "finish_dia": round(finish_dia, 2),

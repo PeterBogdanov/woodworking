@@ -10,10 +10,10 @@
 - [ ] Render relief programs with the MASSO postprocessor (`post/masso.py`) instead of `post/grbl.py`: Makita dial message per program, `z_safe` lift, spin-up dwell
 - [ ] Pick default finishing cutter by shape: ball first, then smallest diameter (today the first `finish` tool wins: bowl D19.05)
 - [ ] Warn when finishing cutter is not a ball (flat leaves terraces, large cutters leave material in narrow detail)
-- [ ] Add UI input for clamp keep-out zones
-- [ ] Pass `keepouts` parameter to `POST /api/relief`
-- [ ] Raster skips zones with retract to safe Z
-- [ ] `relief/validate.py` reports moves inside keep-out zones
+- [x] Add UI input for clamp keep-out zones
+- [x] Pass `keepouts` parameter to `POST /api/relief`
+- [x] Raster skips zones with retract to safe Z
+- [x] `relief/validate.py` reports moves inside keep-out zones
 - [ ] Raster angle option (0° / 90°) to finish along the wood grain and avoid tear-out
 
 ## Clamps
