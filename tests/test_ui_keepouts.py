@@ -115,7 +115,7 @@ checks.push(['error box appears after bad edit', function () {
   var nums = box.querySelectorAll('ko-num');
   nums[2].value = ''; nums[2].fire('input');
   var eb = box.querySelector('ko-errors');
-  var rows = box.querySelectorAll('tbody tr');
+  var rows = box.querySelectorAll('.ko-card');
   return eb.hidden === false &&
     textOf(eb).indexOf('keepouts.err.number') >= 0 &&
     rows[0].classList.contains('ko-bad') && !rows[1].classList.contains('ko-bad');

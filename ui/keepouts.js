@@ -157,21 +157,19 @@ function refreshErrors(containerDiv, zones) {
   }
   errBox.hidden = (errs.length === 0);
 
-  var rows = containerDiv.querySelectorAll('.ko-table tr');
-  for (var j = 0; j < rows.length; j++) {
-    if (j === 0) continue;
-    var row = rows[j];
+  var cards = containerDiv.querySelectorAll('.ko-card');
+  for (var j = 0; j < cards.length; j++) {
     var hasError = false;
     for (var k = 0; k < errs.length; k++) {
-      if (errs[k].index === j - 1) {
+      if (errs[k].index === j) {
         hasError = true;
         break;
       }
     }
     if (hasError) {
-      row.classList.add('ko-bad');
+      cards[j].classList.add('ko-bad');
     } else {
-      row.classList.remove('ko-bad');
+      cards[j].classList.remove('ko-bad');
     }
   }
 }
@@ -191,31 +189,19 @@ function renderEditor(container, list, onChange) {
   if (zones.length === 0) {
     containerDiv.appendChild(el('div', {class: 'muted'}, t('keepouts.empty')));
   } else {
-    var table = el('table', {class: 'tbl ko-table'});
-    var thead = el('thead');
-    var headerRow = el('tr');
-    headerRow.appendChild(el('th', {}, t('keepouts.col.id')));
-    headerRow.appendChild(el('th', {}, t('keepouts.col.kind')));
-    headerRow.appendChild(el('th', {}, t('keepouts.col.coords')));
-    headerRow.appendChild(el('th', {}, t('keepouts.col.z')));
-    headerRow.appendChild(el('th', {}, ''));
-    thead.appendChild(headerRow);
-    table.appendChild(thead);
-
-    var tbody = el('tbody');
+    var listDiv = el('div', {class: 'ko-list'});
     zones.forEach(function (zone, i) {
-      var row = el('tr');
-      var idCell = el('td');
-      var idInput = el('input', {type: 'text', class: 'ko-id', value: zone.id || ''});
+      var card = el('div', {class: 'ko-card'});
+
+      var head = el('div', {class: 'ko-head'});
+      var idInput = el('input', {type: 'text', class: 'ko-id', value: zone.id || '', title: t('keepouts.col.id')});
       idInput.addEventListener('input', function() {
         zone.id = this.value.trim();
         commit(false);
       });
-      idCell.appendChild(idInput);
-      row.appendChild(idCell);
+      head.appendChild(idInput);
 
-      var kindCell = el('td');
-      var kindSelect = el('select', {class: 'ko-kind'});
+      var kindSelect = el('select', {class: 'ko-kind', title: t('keepouts.col.kind')});
       kindSelect.appendChild(el('option', {value: 'rect'}, t('keepouts.kind.rect')));
       kindSelect.appendChild(el('option', {value: 'circle'}, t('keepouts.kind.circle')));
       if (zone.kind === 'polygon') {
@@ -226,49 +212,41 @@ function renderEditor(container, list, onChange) {
         zones[i] = changeKind(zone, this.value);
         commit(true);
       });
-      kindCell.appendChild(kindSelect);
-      row.appendChild(kindCell);
+      head.appendChild(kindSelect);
 
-      var coordsCell = el('td');
-      if (zone.kind === 'polygon') {
-        coordsCell.appendChild(el('span', {}, t('keepouts.polygonPoints', {n: zone.points.length})));
-      } else {
-        FIELDS[zone.kind || 'rect'].forEach(function (f) {
-          var label = el('label', {class: 'ko-field'});
-          label.appendChild(el('span', {}, f));
-          var input = el('input', {type: 'number', step: 'any', class: 'ko-num', value: isNum(zone[f]) ? zone[f] : ''});
-          input.addEventListener('input', function() {
-            zone[f] = parseNum(this.value);
-            commit(false);
-          });
-          label.appendChild(input);
-          coordsCell.appendChild(label);
-        });
-      }
-      row.appendChild(coordsCell);
-
-      var zCell = el('td');
-      var zInput = el('input', {type: 'number', step: 'any', min: 0, class: 'ko-num', value: isNum(zone.z) ? zone.z : ''});
-      zInput.addEventListener('input', function() {
-        zone.z = parseNum(this.value);
-        commit(false);
-      });
-      zCell.appendChild(zInput);
-      row.appendChild(zCell);
-
-      var deleteCell = el('td');
-      var deleteBtn = el('button', {type: 'button', class: 'btn small', title: t('keepouts.delete')}, '×');
+      var deleteBtn = el('button', {type: 'button', class: 'btn small ko-del', title: t('keepouts.delete')}, '×');
       deleteBtn.addEventListener('click', function() {
         zones.splice(i, 1);
         commit(true);
       });
-      deleteCell.appendChild(deleteBtn);
-      row.appendChild(deleteCell);
+      head.appendChild(deleteBtn);
+      card.appendChild(head);
 
-      tbody.appendChild(row);
+      var grid = el('div', {class: 'ko-grid'});
+      function numField(name, key, extra) {
+        var label = el('label', {class: 'ko-field'});
+        label.appendChild(el('span', {}, name));
+        var attrs = {type: 'number', step: 'any', class: 'ko-num', value: isNum(zone[key]) ? zone[key] : ''};
+        if (extra) for (var a in extra) attrs[a] = extra[a];
+        var input = el('input', attrs);
+        input.addEventListener('input', function() {
+          zone[key] = parseNum(this.value);
+          commit(false);
+        });
+        label.appendChild(input);
+        grid.appendChild(label);
+      }
+      if (zone.kind === 'polygon') {
+        grid.appendChild(el('span', {class: 'ko-poly'}, t('keepouts.polygonPoints', {n: zone.points.length})));
+      } else {
+        FIELDS[zone.kind || 'rect'].forEach(function (f) { numField(f, f); });
+      }
+      numField('z', 'z', {min: 0, title: t('keepouts.col.z')});
+      card.appendChild(grid);
+
+      listDiv.appendChild(card);
     });
-    table.appendChild(tbody);
-    containerDiv.appendChild(table);
+    containerDiv.appendChild(listDiv);
   }
 
   var addButton = el('button', {type: 'button', class: 'btn small ko-add'}, t('keepouts.add'));
