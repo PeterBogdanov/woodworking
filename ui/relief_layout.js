@@ -326,7 +326,9 @@
       height: h,
       style: 'cursor:move'
     });
-    svg.appendChild(relief);
+    // s.relief === false: blank and zones only (surfacing), no relief to place.
+    var showRelief = s.relief !== false;
+    if (showRelief) svg.appendChild(relief);
 
     // Clamp keep-out zones (above the relief so they win the pointer).
     var zoneLayerG = el('g', { 'class': 'rl-zones' });
@@ -388,7 +390,7 @@
       'font-size': fs,
       'text-anchor': 'start'
     }, 'X ' + fmt(cur.x) + ' \u00b7 Y ' + fmt(cur.y));
-    svg.appendChild(label);
+    if (showRelief) svg.appendChild(label);
 
     // Operator side label.
     svg.appendChild(el('text', {

@@ -1160,11 +1160,51 @@ function updateReliefHints() {
 function initSurface() {
   var btn = $('#surf-generate');
   if (!btn) return;
+
+  // Blank top view with editable clamp keep-out zones.
+  var surfKeepouts = [];
+  function surfNum(sel, dflt) {
+    var v = parseFloat($(sel).value);
+    return isFinite(v) && v > 0 ? v : dflt;
+  }
+  function drawSurfLayout() {
+    window.BoardcamReliefLayout.render($('#surf-layout'), {
+      bw: surfNum('#surf-width', 200), bh: surfNum('#surf-height', 300), w: 0, h: 0,
+      relief: false, zones: surfKeepouts,
+      labels: { origin: t('preview.origin_label'), operator: t('preview.operator') }
+    }, null, function (i, z) {
+      surfKeepouts = surfKeepouts.slice();
+      surfKeepouts[i] = z;
+      renderSurfKeepouts();
+      drawSurfLayout();
+    });
+  }
+  function renderSurfKeepouts() {
+    window.BoardcamKeepouts.renderEditor($('#surf-keepouts'), surfKeepouts, function (list) {
+      surfKeepouts = list;
+      drawSurfLayout();
+    });
+  }
+  ['#surf-width', '#surf-height'].forEach(function (sel) { $(sel).addEventListener('input', drawSurfLayout); });
+  renderSurfKeepouts();
+  drawSurfLayout();
+
+  function showMsgs(box, title, items) {
+    clear(box);
+    if (!items.length) return;
+    box.appendChild(h('p', {}, h('strong', { text: title })));
+    items.forEach(function (m) { box.appendChild(h('p', { text: t(m.code, m.params) })); });
+  }
+
   btn.addEventListener('click', async function () {
     var err = $('#surf-error');
     var status = $('#surf-status');
     var resCard = $('#surf-result-card');
     setErr(err, '');
+    if (window.BoardcamKeepouts.errors(surfKeepouts).length) {
+      setErr(err, t('keepouts.fixFirst'));
+      return;
+    }
     status.textContent = t('surface.generating');
     btn.disabled = true;
     try {
@@ -1174,7 +1214,8 @@ function initSurface() {
         depth: parseFloat($('#surf-depth').value) || 1.5,
         step: parseFloat($('#surf-step').value) || 0.5,
         overlap: parseFloat($('#surf-overlap').value) || 0.4,
-        tool: $('#surf-tool').value
+        tool: $('#surf-tool').value,
+        keepouts: surfKeepouts
       };
       var res = await api('POST', '/api/surface', payload);
       status.textContent = t('common.done');
@@ -1187,6 +1228,8 @@ function initSurface() {
       } else if (img) {
         img.hidden = true;
       }
+      showMsgs($('#surf-warnings'), t('relief.warnings'), res.warnings || []);
+      showMsgs($('#surf-errors'), t('relief.errors'), res.errors || []);
       $('#surf-preview').textContent = res.preview + '\n...';
       $('#surf-download').setAttribute('href', res.download_url);
     } catch (e) {

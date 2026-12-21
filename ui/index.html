@@ -364,6 +364,15 @@
         </div>
         <div id="surf-error" class="errline" style="margin-top:12px" hidden></div>
       </div>
+
+      <div class="card">
+        <h3 data-i18n="surface.layout"></h3>
+        <p class="hint" data-i18n="surface.layoutHint"></p>
+        <div id="surf-layout"></div>
+        <h3 data-i18n="relief.keepouts"></h3>
+        <p class="hint" data-i18n="relief.keepoutsHint"></p>
+        <div id="surf-keepouts"></div>
+      </div>
     </div>
     <div class="col">
       <div class="card" id="surf-result-card" hidden>
@@ -372,6 +381,8 @@
           <a id="surf-download" href="/api/surface/download" class="btn" download="surface.nc" data-i18n="surface.download"></a>
         </div>
         <div id="surf-summary" style="margin-bottom:8px; font-weight:500;"></div>
+        <div id="surf-warnings"></div>
+        <div id="surf-errors"></div>
         <img id="surf-preview-img" data-i18n-alt="surface.previewAlt" style="max-width:100%; border:1px solid #ccc; border-radius:4px; margin-bottom:8px;" hidden>
         <div class="tbl-wrap">
           <pre id="surf-preview" style="background:var(--bg-code, #181818); color:#ddd; padding:12px; border-radius:4px; max-height:400px; overflow:auto; font-size:12px; font-family:monospace; line-height:1.4"></pre>

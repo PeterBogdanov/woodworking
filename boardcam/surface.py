@@ -78,14 +78,50 @@ class _Blank:
 
 # ── Генерация G-code ─────────────────────────────────────────────────────────
 
-def generate(width, height, depth, step, overlap, tool, machine, lang=None):
-    """Возвращает объект GCode с телом торцовки."""
+def free_spans(y, width, zones, radius, res=0.25):
+    """X intervals [(xa, xb), ...] of the row at Y where the tool (radius) stays clear of zones.
+
+    The row is sampled every `res` mm; a span ends at the last clear sample, so the
+    tool never comes closer than `radius` to a zone (within the sampling step).
+    """
+    if not zones:
+        return [(0.0, float(width))]
+    import numpy as np
+    from .relief import keepout
+    n = max(2, int(math.ceil(width / res)) + 1)
+    xs = np.linspace(0.0, float(width), n)
+    ok = ~keepout.blocked(zones, xs, float(y), radius)
+    spans = []
+    i = 0
+    while i < n:
+        if not ok[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and ok[j + 1]:
+            j += 1
+        if xs[j] - xs[i] > 1e-6 or i == j:
+            spans.append((float(xs[i]), float(xs[j])))
+        i = j + 1
+    return spans
+
+
+def generate(width, height, depth, step, overlap, tool, machine, lang=None, keepouts=None):
+    """Возвращает объект GCode с телом торцовки.
+
+    keepouts: clamp zones in blank coords (X0Y0 = front-left corner); the tool keeps
+    its radius away from them and travels over them at z_safe >= max clamp z + 2.
+    """
     dia    = float(tool["dia"])
     feed   = float(tool["feed"])
     plunge = float(tool["plunge"])
 
     z_safe = float(machine.get("z_safe", 5.0))
-    z_link = float(machine.get("z_link", 3.0))
+    zones = None
+    if keepouts:
+        from .relief import keepout
+        zones = keepout.normalize(keepouts)
+        z_safe = max(z_safe, keepout.max_height(zones) + 2.0)
 
     row_step = dia * (1.0 - overlap)        # шаг строки по Y
     n_layers = math.ceil(depth / step)      # кол-во слоёв
@@ -119,19 +155,20 @@ def generate(width, height, depth, step, overlap, tool, machine, lang=None):
             y_values.append(height)
 
         for row_idx, y in enumerate(y_values):
+            spans = free_spans(y, width, zones, dia / 2.0)
             # Змейка: чётные слева направо, нечётные справа налево
-            if row_idx % 2 == 0:
-                x_start, x_end = 0.0, width
-            else:
-                x_start, x_end = width, 0.0
+            if row_idx % 2 == 1:
+                spans = [(xb, xa) for (xa, xb) in reversed(spans)]
 
-            # Позиционирование: подъём → рапид → опускание
-            g.go(z=z_safe, move="G0")
-            g.go(x=x_start, y=y, move="G0")
-            g.go(z=z, f=plunge)          # врезание
+            for x_start, x_end in spans:
+                # Позиционирование: подъём → рапид → опускание
+                g.go(z=z_safe, move="G0")
+                g.go(x=x_start, y=y, move="G0")
+                g.go(z=z, f=plunge)          # врезание
 
-            # Рабочий ход по X
-            g.go(x=x_end, y=y, f=feed)
+                # Рабочий ход по X
+                if abs(x_end - x_start) > 1e-9:
+                    g.go(x=x_end, y=y, f=feed)
 
     # Финал
     g.go(z=z_safe, move="G0")
@@ -142,8 +179,8 @@ def generate(width, height, depth, step, overlap, tool, machine, lang=None):
     return g, z_safe
 
 
-def surface_preview_svg(width, height, segs, tool, lang=None):
-    """SVG-превью торцовки: заготовка + траектория фрезы (режущие ходы)."""
+def surface_preview_svg(width, height, segs, tool, lang=None, keepouts=None):
+    """SVG-превью торцовки: заготовка + траектория фрезы (режущие ходы) + зоны запрета."""
     w = float(width)
     h = float(height)
     scale = min(760.0 / max(w, 1.0), 520.0 / max(h, 1.0))
@@ -168,6 +205,26 @@ def surface_preview_svg(width, height, segs, tool, lang=None):
         d.append("M%.2f,%.2f L%.2f,%.2f" % (px0, py0, px1, py1))
     if d:
         o.append('<path d="%s" fill="none" stroke="#888" stroke-width="1.2" opacity="0.85"/>' % " ".join(d))
+    if keepouts:
+        from xml.sax.saxutils import escape
+        from .selection.rules import _keepout_ring
+        o.append('<defs><pattern id="ko-hatch" width="6" height="6" patternUnits="userSpaceOnUse" '
+                 'patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ff9500" '
+                 'stroke-width="2"/></pattern></defs>')
+        o.append('<g id="keepouts">')
+        for zone in keepouts:
+            ring = _keepout_ring(zone, 0.0, 0.0)
+            if not ring:
+                continue
+            pts = [T(x, y) for x, y in ring]
+            o.append('<path d="M %s Z" fill="url(#ko-hatch)" stroke="#ff9500" stroke-width="1.2"/>'
+                     % " L ".join("%.2f,%.2f" % p for p in pts))
+            tx = sum(p[0] for p in pts) / len(pts)
+            ty = min(p[1] for p in pts) - 4
+            o.append('<text x="%.2f" y="%.2f" font-family="monospace" font-size="10" fill="#7a3b00" '
+                     'text-anchor="middle">%s z=%.0f</text>'
+                     % (tx, ty, escape(str(zone.get("id", ""))), float(zone.get("z", 0.0))))
+        o.append('</g>')
     o.append('<text x="12" y="20" font-family="monospace" font-size="13" fill="#222">'
              + i18n.t("preview.surface.title", lang, name=tool.get("name", ""),
                       dia=float(tool.get("dia", 0.0)), count=len(d), n=len(d))

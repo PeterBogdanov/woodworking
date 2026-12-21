@@ -543,6 +543,13 @@ def make_handler(root):
                 overlap = float(body.get("overlap", 0.4))
             except (ValueError, TypeError) as e:
                 raise ApiError(400, "errors.surface.bad_params", {"err": str(e)})
+            kos_raw = body.get("keepouts") or []
+            try:
+                jobfile._validate_keepouts(kos_raw)
+            except jobfile.JobError as e:
+                raise ApiError(400, e.code, e.params)
+            from .relief import keepout
+            kos = keepout.normalize(kos_raw)
 
             lib = self._lib()
             tools = lib.tools
@@ -561,8 +568,15 @@ def make_handler(root):
                         "rpm": 18000, "feed": 2000, "plunge": 500, "ramp": 800}
 
             machine = lib.machine
-            gcode, z_safe = generate(width, height, depth, step, overlap, tool, machine, lang=self.lang)
-            svg = surface_preview_svg(width, height, gcode.segs, tool, lang=self.lang)
+            gcode, z_safe = generate(width, height, depth, step, overlap, tool, machine, lang=self.lang,
+                                     keepouts=kos)
+            errors = keepout.check(gcode.moves[1:], kos, float(tool["dia"]) / 2.0)
+            warnings = []
+            if kos and z_safe > float(machine.get("z_safe", 5.0)) + 1e-9:
+                warnings.append({"code": "relief.keepout_z", "params": {"z": z_safe}})
+            if kos:
+                warnings.append({"code": "surface.keepoutUncut", "params": {"n": len(kos)}})
+            svg = surface_preview_svg(width, height, gcode.segs, tool, lang=self.lang, keepouts=kos)
             svg_file = os.path.join(out_dir, "surface.preview.svg")
             with open(svg_file, "w", encoding="utf-8") as f:
                 f.write(svg)
@@ -595,6 +609,9 @@ def make_handler(root):
                 "lines": len(nc_text.splitlines()),
                 "size_bytes": len(nc_text.encode("utf-8")),
                 "tool": tool["name"],
+                "keepouts": len(kos),
+                "warnings": warnings,
+                "errors": errors,
                 "preview_svg": svg,
                 "download_url": "/api/surface/download",
                 "preview": "\n".join(preview_lines)
