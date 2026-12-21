@@ -23,13 +23,13 @@
   ],
   "num": 1,
   "color": "#ff3b30",
-  "notes": "каталог IDC: D6.35, 90° drill point, 2 зуба, реж. 1.032\" = 26.2 мм, OAL 3\" (76.2 мм).",
-  "hint": "Drill mill с остриём 90°: сверление, пазы, фаски, гравировка. Остриё на 3.18 мм ниже пятки, поэтому контуром не работает — нижняя кромка получает фаску ~2 мм и «губу», а превью рисует плоское дно. Роль groove; на контур селектор её больше не ставит."
+  "notes": "IDC catalog: D6.35, 90° drill point, 2 flutes, cut length 1.032\" = 26.2 mm, OAL 3\" (76.2 mm).",
+  "hint": "Drill mill with a 90° tip: drilling, grooves, chamfers, engraving. The tip is 3.18 mm below the heel, so it is not suited for profiling: the bottom edge gets a ~2 mm chamfer and a lip, while the preview draws a flat bottom. Role: groove; the selector no longer assigns it to profiles."
  },
  {
   "id": "whiteside_1372",
-  "title": "Whiteside 1372 (чистовая)",
-  "name": "Whiteside 1372 Bowl & Tray, D19.05 / R6.35 / реж. 5/8\" (15.9 мм)",
+  "title": "Whiteside 1372",
+  "name": "Whiteside 1372 Bowl & Tray, D19.05 / R6.35 / cut length 5/8\" (15.9 mm)",
   "type": "bowl",
   "dia": 19.05,
   "corner_r": 6.35,
@@ -38,9 +38,9 @@
   "oal": 60.325,
   "rpm": 16000,
   "rpm_max": 18000,
-  "feed": 2000.0,
-  "plunge": 450.0,
-  "ramp": 1140.0,
+  "feed": 2000,
+  "plunge": 450,
+  "ramp": 1140,
   "stepover": 5.6,
   "doc": 12.7,
   "roles": [
@@ -48,13 +48,13 @@
   ],
   "num": 2,
   "color": "#0a84ff",
-  "notes": "каталог Whiteside: 3/4\" CD, 5/8\" CL, 1/4\" R, 1/4\" shank, 2-3/8\" OAL. В файле был замер 19.55 мм — по каталогу 15.875.",
-  "hint": "Чистовая: стенки и дно отсека за один проход по Z, сама формирует скругление «стенка-дно» R6.35. Глубина отсека ограничена реж. частью 15.9 мм. НЕ делает наружный roundover кромки — срежет бортик."
+  "notes": "Whiteside catalog: 3/4\" CD, 5/8\" CL, 1/4\" R, 1/4\" shank, 2-3/8\" OAL. The file contained a measurement of 19.55 mm, whereas the catalog specifies 15.875 mm.",
+  "hint": "Finishing pass: machines the walls and floor of the pocket in a single pass along the Z-axis, automatically creating an R6.35 radius where the wall meets the floor. The pocket depth is limited by the 15.9 mm cutting length. It does NOT create an external edge roundover—doing so would remove the raised rim."
  },
  {
   "id": "whiteside_1406",
-  "title": "Whiteside 1406 (жёлоб)",
-  "name": "Whiteside 1406 Round Nose (core box), D19.05 / R9.53 / реж. 7/16\" (11.1 мм)",
+  "title": "Whiteside 1406",
+  "name": "Whiteside 1406 Round Nose (core box), D19.05 / R9.53 / cut length 7/16\" (11.1 mm)",
   "type": "ball",
   "dia": 19.05,
   "corner_r": 9.525,
@@ -73,12 +73,12 @@
   ],
   "num": 4,
   "color": "#b060d0",
-  "notes": "каталог Whiteside: 3/4\" CD, 7/16\" CL, 3/8\" R, 1/4\" shank, 2\" OAL, 14-16k rpm (max 18k)",
-  "hint": "Соковый жёлоб по бортику и гравировка. Без подшипника — идёт строго по траектории, глубину держит станок. Заглубление ограничено 7/16\" (11.1 мм). НЕ делает наружный roundover и не выбирает дно отсеков: это core box, а не roundover-профиль."
+  "notes": "Whiteside catalog: 3/4\" CD, 7/16\" CL, 3/8\" R, 1/4\" shank, 2\" OAL, 14-16k rpm (max 18k)",
+  "hint": "Juice groove along the rim and engraving. No bearing: it follows the toolpath exactly and the machine controls the depth. The maximum depth of cut is 7/16\" (11.1 mm). It cannot create an external roundover or hollow out the bottom of compartments—this is a core box bit, not a roundover profile bit."
  },
  {
   "id": "surfacing_35",
-  "title": "Торцовочная B216 IRB (2+2)",
+  "title": "Surfacing B216 IRB (2+2)",
   "name": "B216 insert surfacing bit, 1/4\" shank, 1-3/8\" cut dia, 2+2 inserts",
   "type": "surfacing",
   "dia": 34.9,
@@ -97,8 +97,8 @@
   ],
   "num": 3,
   "color": "#999999",
-  "notes": "B216 insert bit: 1/4\" shank, 1-3/8\" cut (34.9 мм), 2+2 сменные пластины; вертикальный заход — рампом/сбоку",
-  "hint": "Выравнивание верха заготовки перед работой. Сменные 4-гранные карбидные пластины (2+2), переворачиваются отвёрткой. Только плоскость — стенки и карманы ею не режут."
+  "notes": "B216 insert bit: 1/4\" shank, 1-3/8\" cut (34.9 mm), 2+2 replaceable inserts; vertical entry by ramping or from the side",
+  "hint": "Flattens the top of the stock before machining. Replaceable 4-sided carbide inserts (2+2), rotated with a screwdriver. Flat surfaces only; not for walls or pockets."
  },
  {
   "id": "jenny_spiral_14",
@@ -123,8 +123,8 @@
   ],
   "num": 5,
   "color": "#22a04a",
-  "notes": "каталог IDC/Jenny: 1/4\", 2 зуба, реж. 1\" = 25.4 мм, shank 1/4\", chip load 0.0067\"/зуб. В файле был замер 38.5 мм — по каталогу 25.4.",
-  "hint": "Компрессионная: низ режет вверх, верх вниз — чистый верхний край. Реж. 25.4 мм: сквозной контур доски 27 мм в один проход больше не пройдёт (25.4 < 28.2), селектор уйдёт в режим flip. Для сквозного в один проход нужна реж. ≥ 30 мм."
+  "notes": "IDC/Jenny catalog: 1/4\", 2 flutes, cut length 1\" = 25.4 mm, shank 1/4\", chip load 0.0067\"/flute. The file had a measured 38.5 mm; the catalog says 25.4.",
+  "hint": "Compression: the bottom cuts up, the top cuts down, leaving a clean top edge. Cut length 25.4 mm: a through profile on a 27 mm board no longer fits in one pass (25.4 < 28.2), so the selector switches to flip mode. A one-pass through cut needs a cut length of at least 30 mm."
  },
  {
   "id": "mini_molly_125",
@@ -149,8 +149,8 @@
   ],
   "num": 6,
   "color": "#e0552b",
-  "notes": "каталог IDC: 1/8\" drill mill, 90° point, 2 зуба, реж. 0.75\" = 19.05 мм, shank 1/8\".",
-  "hint": "Мелкая drill mill: отверстия, пазы, фаски, тонкий контур. Остриё на 1.59 мм ниже пятки. Не черновая."
+  "notes": "IDC catalog: 1/8\" drill mill, 90° point, 2 flutes, cut length 0.75\" = 19.05 mm, shank 1/8\".",
+  "hint": "Small drill mill: holes, grooves, chamfers, fine profiles. The tip is 1.59 mm below the heel. Not for roughing."
  },
  {
   "id": "jenny_125dj",
@@ -175,8 +175,8 @@
   ],
   "num": 7,
   "color": "#2b9fd0",
-  "notes": "каталог IDC/Jenny: 1/8\", 2 зуба, реж. 0.75\" = 19.05 мм, shank 1/8\", chip load 0.0028\"/зуб.",
-  "hint": "Даункат: чистый верхний край на тонких деталях, гравировке, инкрустации. Глубокие карманы не ею — плохо выводит стружку."
+  "notes": "IDC/Jenny catalog: 1/8\", 2 flutes, cut length 0.75\" = 19.05 mm, shank 1/8\", chip load 0.0028\"/flute.",
+  "hint": "Down-cut: clean top edge on thin parts, engraving and inlay. Not for deep pockets: poor chip evacuation."
  },
  {
   "id": "skinny_jenny_116",
@@ -203,8 +203,8 @@
   ],
   "num": 8,
   "color": "#8e6bd8",
-  "notes": "Cadence/IDC: ball D .0625\" (R .0312\"), конус 5° (в каталоге не сказано, полный это угол или на сторону), 3 зуба, реж. 1.125\" = 28.575 мм, OAL 3\", shank 1/4\", ZrN.",
-  "hint": "Чистовая рельефа и мелких канавок. Конус 5°: диаметр растёт ~0.175 мм на 1 мм глубины (на 10 мм — уже ~3.3 мм), а модель считает её цилиндром."
+  "notes": "Cadence/IDC: ball D .0625\" (R .0312\"), 5° taper (the catalog does not say whether this is the included or per-side angle), 3 flutes, cut length 1.125\" = 28.575 mm, OAL 3\", shank 1/4\", ZrN.",
+  "hint": "Relief finishing and fine grooves. 5° taper: the diameter grows ~0.175 mm per 1 mm of depth (~3.3 mm at 10 mm), but the model treats it as a cylinder."
  },
  {
   "id": "groovee_v60",
@@ -231,8 +231,8 @@
   ],
   "num": 9,
   "color": "#c9a227",
-  "notes": "Cadence/IDC: max D 3/8\" (9.525), 60° included, cut length 0.300\" = 7.62 mm, 3 flutes, OAL 2\" (50.8 mm), shank 1/4\", down-shear, ZrN; maker start: 85 ipm @ 14k rpm. Раньше в файле было «2-3 зуба»: по Cadence — 3.",
-  "hint": "Фаски, гравировка, V-пазы. Ширина паза = 1.155 × глубина, полные 9.5 мм — на 8.25 мм глубины. Угол 60° учитывается в огибающей рельефа (cutter.kernel); превью заданий по-прежнему считает её плоской."
+  "notes": "Cadence/IDC: max D 3/8\" (9.525), 60° included, cut length 0.300\" = 7.62 mm, 3 flutes, OAL 2\" (50.8 mm), shank 1/4\", down-shear, ZrN; maker start: 85 ipm @ 14k rpm. The file previously said \"2-3 flutes\"; Cadence specifies 3.",
+  "hint": "Chamfers, engraving, V-grooves. Groove width = 1.155 × depth; the full 9.5 mm is reached at 8.25 mm depth. The 60° angle is accounted for in the relief envelope (cutter.kernel); the job preview still treats it as flat."
  },
  {
   "id": "roundover_18",
@@ -255,8 +255,8 @@
   ],
   "num": 10,
   "color": "#ff9500",
-  "notes": "IDC RO-SET-48 (RB-18): остриё (pointed tip), офсет по XY не нужен; глубина 0.12\" = 3.048 мм, ось идёт прямо по кромке.",
-  "hint": "Скругление верхних кромок R1/8\". Ось фрезы по кромке, остриё на Z −3.048. Выпуклый радиус наружу."
+  "notes": "IDC RO-SET-48 (RB-18): pointed tip, no XY offset needed; depth 0.12\" = 3.048 mm, the axis runs directly along the edge.",
+  "hint": "Rounds over top edges, R1/8\". Bit axis on the edge, tip at Z −3.048. Convex radius facing out."
  },
  {
   "id": "roundover_14",
@@ -279,7 +279,7 @@
   ],
   "num": 11,
   "color": "#ff9500",
-  "notes": "IDC RO-SET-48 (RB-14): остриё (pointed tip), офсет по XY не нужен; глубина 0.245\" = 6.223 мм, ось идёт прямо по кромке.",
-  "hint": "Скругление верхних кромок R1/4\". Ось фрезы по кромке, остриё на Z −6.223. Выпуклый радиус наружу."
+  "notes": "IDC RO-SET-48 (RB-14): pointed tip, no XY offset needed; depth 0.245\" = 6.223 mm, the axis runs directly along the edge.",
+  "hint": "Rounds over top edges, R1/4\". Bit axis on the edge, tip at Z −6.223. Convex radius facing out."
  }
 ]
