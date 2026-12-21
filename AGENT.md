@@ -26,7 +26,7 @@ lead reads it before every task, decides who gets it, and controls the result.
 
 | Role | Model | Where | Cost |
 |------|--------|-----|-----------|
-| **Local** | `qwen3-coder:30b` | `http://localhost:11434` | Free |
+| **Local** | `qwen3-coder:30b` | `$OLLAMA_HOST` | Free |
 | **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Cheap — for verification |
 | **DeepSeek strong (API)** | `deepseek-v4-pro` | `https://api.deepseek.com` | More expensive — backup |
 | **Orchestrator** | lead | — | Control and architecture |
@@ -34,7 +34,7 @@ lead reads it before every task, decides who gets it, and controls the result.
 **Keys** are stored in `~/.zshrc` (not in code):
 ```
 DEEPSEEK_API_KEY=sk-...  # DeepSeek API
-OLLAMA_HOST=http://localhost:11434
+OLLAMA_HOST=http://<ollama-host>:11434
 ```
 
 **Dispatcher:** `python3 dispatcher.py` — see below.

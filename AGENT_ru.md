@@ -26,7 +26,7 @@ lead reads it before every task, decides who gets it, and controls the result.
 
 | Роль | Модель | Где | Стоимость |
 |------|--------|-----|-----------|
-| **Local** | `qwen3-coder:30b` | `http://localhost:11434` | Бесплатно |
+| **Local** | `qwen3-coder:30b` | `$OLLAMA_HOST` | Бесплатно |
 | **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Дёшево — для проверки |
 | **DeepSeek strong (API)** | `deepseek-v4-pro` | `https://api.deepseek.com` | Дороже — резерв |
 | **Оркестратор** | lead | — | Контроль и архитектура |
@@ -34,7 +34,7 @@ lead reads it before every task, decides who gets it, and controls the result.
 **Ключи** хранятся в `~/.zshrc` (не в коде):
 ```
 DEEPSEEK_API_KEY=sk-...  # DeepSeek API
-OLLAMA_HOST=http://localhost:11434
+OLLAMA_HOST=http://<ollama-host>:11434
 ```
 
 **Диспетчер:** `python3 dispatcher.py` — см. ниже.
