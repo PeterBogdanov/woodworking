@@ -81,6 +81,162 @@
     return e;
   }
 
+  // Keep-out zones layer: draws zones into group g of svg and, when
+  // opts.onZone is a function, lets the user move them and resize rects
+  // (corner handles) and circles (radius handle).
+  // Machine (mm) -> svg: X = x0 + mx * k, Y = y0 - my * k.
+  // opts: zones, k, x0, y0, unit (svg size for labels/handles), hatch (fill), onZone(i, zone).
+  function zoneLayer(svg, g, opts) {
+    var zones = opts.zones || [];
+    var k = opts.k || 1, X0 = num(opts.x0), Y0 = num(opts.y0), u = opts.unit || 10;
+    var onZone = opts.onZone;
+    var editable = typeof onZone === 'function';
+    var hs = u * 0.45;
+    var groups = [];
+
+    function X(mx) { return X0 + mx * k; }
+    function Y(my) { return Y0 - my * k; }
+
+    function handle(i, mode, x, y) {
+      return el('rect', {
+        'class': 'rl-handle', x: x - hs / 2, y: y - hs / 2, width: hs, height: hs,
+        'data-zone': i, 'data-mode': mode
+      });
+    }
+
+    function draw(zg, z, i) {
+      while (zg.firstChild) zg.removeChild(zg.firstChild);
+      if (!z || typeof z !== 'object') return false;
+      var node = null, left = 0, right = 0, top = 0, j, p, pts, ok, xa, xb, ya, yb;
+      var at = { 'class': 'rl-zone' + (editable ? ' rl-zone-edit' : ''), fill: opts.hatch || 'none',
+                 'data-zone': i, 'data-mode': 'move' };
+      if (!editable) at['pointer-events'] = 'none';
+
+      if (z.kind === 'circle') {
+        if (!isFin(z.cx) || !isFin(z.cy) || !isFin(z.r)) return false;
+        at.cx = X(z.cx); at.cy = Y(z.cy); at.r = z.r * k;
+        node = el('circle', at);
+        left = X(z.cx - z.r); right = X(z.cx + z.r); top = Y(z.cy + z.r);
+      } else if (z.kind === 'polygon') {
+        if (!z.points || typeof z.points.length !== 'number' || z.points.length < 3) return false;
+        pts = []; ok = true; left = Infinity; right = -Infinity; top = Infinity;
+        for (j = 0; j < z.points.length; j++) {
+          p = z.points[j];
+          if (!p || !isFin(p[0]) || !isFin(p[1])) { ok = false; break; }
+          var px = X(p[0]), py = Y(p[1]);
+          pts.push(px + ',' + py);
+          left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py);
+        }
+        if (!ok) return false;
+        at.points = pts.join(' ');
+        node = el('polygon', at);
+      } else if (z.kind === 'rect' || z.kind == null) {
+        if (!isFin(z.x0) || !isFin(z.y0) || !isFin(z.x1) || !isFin(z.y1)) return false;
+        xa = Math.min(z.x0, z.x1); xb = Math.max(z.x0, z.x1);
+        ya = Math.min(z.y0, z.y1); yb = Math.max(z.y0, z.y1);
+        at.x = X(xa); at.y = Y(yb); at.width = (xb - xa) * k; at.height = (yb - ya) * k;
+        node = el('rect', at);
+        left = X(xa); right = X(xb); top = Y(yb);
+      }
+      if (!node) return false;
+
+      node.appendChild(el('title', null,
+        String(z.id == null ? '' : z.id) + ' \u00b7 ' + fmt(z.z) + ' mm'));
+      zg.appendChild(node);
+
+      var zoneId = z.id == null ? '' : String(z.id);
+      zg.appendChild(el('text', {
+        'class': 'rl-zone-label',
+        x: (left + right) / 2,
+        y: top - u * 0.3,
+        'font-size': u * 0.8,
+        'text-anchor': 'middle',
+        'pointer-events': 'none'
+      }, (zoneId ? zoneId + ' ' : '') + 'z=' + num(z.z).toFixed(0)));
+
+      if (editable) {
+        if (z.kind === 'circle') {
+          zg.appendChild(handle(i, 'radius', X(z.cx + z.r), Y(z.cy)));
+        } else if (z.kind !== 'polygon') {
+          zg.appendChild(handle(i, 'x0y0', X(xa), Y(ya)));
+          zg.appendChild(handle(i, 'x1y0', X(xb), Y(ya)));
+          zg.appendChild(handle(i, 'x0y1', X(xa), Y(yb)));
+          zg.appendChild(handle(i, 'x1y1', X(xb), Y(yb)));
+        }
+      }
+      return true;
+    }
+
+    var i;
+    for (i = 0; i < zones.length; i++) {
+      var zg = el('g', { 'class': 'rl-zone-g' });
+      draw(zg, zones[i], i);
+      g.appendChild(zg);
+      groups.push(zg);
+    }
+    if (!editable) return function () {};
+
+    function toSvg(ev) {
+      var pt = svg.createSVGPoint();
+      pt.x = ev.clientX;
+      pt.y = ev.clientY;
+      var ctm = svg.getScreenCTM();
+      if (!ctm) return { x: pt.x, y: pt.y };
+      var q = pt.matrixTransform(ctm.inverse());
+      return { x: q.x, y: q.y };
+    }
+    function mm(q) { return { x: (q.x - X0) / k, y: (Y0 - q.y) / k }; }
+
+    var drag = null;
+
+    function down(ev) {
+      var t = ev.target;
+      if (!t || !t.getAttribute) return;
+      var idx = t.getAttribute('data-zone'), mode = t.getAttribute('data-mode');
+      if (idx == null || !mode || !g.contains || !g.contains(t)) return;
+      if (ev.button !== undefined && ev.button !== 0) return;
+      ev.preventDefault();
+      var zi = +idx;
+      drag = { i: zi, mode: mode, start: mm(toSvg(ev)), orig: copyZone(zones[zi]), cur: null, id: ev.pointerId };
+      if (svg.setPointerCapture && ev.pointerId != null) {
+        try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+    }
+
+    function move(ev) {
+      if (!drag) return;
+      ev.preventDefault();
+      var q = mm(toSvg(ev)), z = drag.orig, nz;
+      if (drag.mode === 'move') nz = moveZone(z, q.x - drag.start.x, q.y - drag.start.y);
+      else if (drag.mode === 'radius') nz = resizeCircle(z, q.x, q.y);
+      else nz = resizeRect(z, drag.mode, q.x, q.y);
+      drag.cur = nz;
+      draw(groups[drag.i], nz, drag.i);
+    }
+
+    function end(ev) {
+      if (!drag) return;
+      if (svg.releasePointerCapture && drag.id != null) {
+        try { svg.releasePointerCapture(drag.id); } catch (e) {}
+      }
+      var d = drag;
+      drag = null;
+      if (ev && ev.preventDefault) ev.preventDefault();
+      if (d.cur) onZone(d.i, d.cur);
+    }
+    svg.addEventListener('pointerdown', down);
+    svg.addEventListener('pointermove', move);
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    // Detach: call before drawing a new layer into the same svg.
+    return function () {
+      svg.removeEventListener('pointerdown', down);
+      svg.removeEventListener('pointermove', move);
+      svg.removeEventListener('pointerup', end);
+      svg.removeEventListener('pointercancel', end);
+    };
+  }
+
   function render(container, s, onMove, onZone) {
     if (!container) return;
     container.innerHTML = '';
@@ -172,94 +328,9 @@
     });
     svg.appendChild(relief);
 
-    // Clamp keep-out zones; invalid ones are skipped silently.
-    // Each zone lives in its own <g>, redrawn in place while it is dragged.
-    var zones = s.zones || [];
-    var editable = typeof onZone === 'function';
-    var hs = m * 0.45;
-    var zoneGroups = [];
-
-    function handle(i, mode, x, y) {
-      return el('rect', {
-        'class': 'rl-handle', x: x - hs / 2, y: y - hs / 2, width: hs, height: hs,
-        'data-zone': i, 'data-mode': mode
-      });
-    }
-
-    function drawZone(g, z, i) {
-      while (g.firstChild) g.removeChild(g.firstChild);
-      if (!z || typeof z !== 'object') return false;
-      var node = null, left = 0, right = 0, top = 0, j, p, pts, ok;
-      var zattrs = { 'class': 'rl-zone' + (editable ? ' rl-zone-edit' : ''), fill: 'url(#rl-hatch)',
-                     'data-zone': i, 'data-mode': 'move' };
-      if (!editable) zattrs['pointer-events'] = 'none';
-
-      if (z.kind === 'circle') {
-        if (!isFin(z.cx) || !isFin(z.cy) || !isFin(z.r)) return false;
-        zattrs.cx = z.cx; zattrs.cy = bh - z.cy; zattrs.r = z.r;
-        node = el('circle', zattrs);
-        left = z.cx - z.r; right = z.cx + z.r; top = bh - z.cy - z.r;
-      } else if (z.kind === 'polygon') {
-        if (!z.points || typeof z.points.length !== 'number' || z.points.length < 3) return false;
-        pts = []; ok = true;
-        var minX = Infinity, maxX = -Infinity, minY = Infinity;
-        for (j = 0; j < z.points.length; j++) {
-          p = z.points[j];
-          if (!p || !isFin(p[0]) || !isFin(p[1])) { ok = false; break; }
-          var px = p[0], py = bh - p[1];
-          pts.push(px + ',' + py);
-          if (px < minX) minX = px;
-          if (px > maxX) maxX = px;
-          if (py < minY) minY = py;
-        }
-        if (!ok) return false;
-        zattrs.points = pts.join(' ');
-        node = el('polygon', zattrs);
-        left = minX; right = maxX; top = minY;
-      } else if (z.kind === 'rect' || z.kind == null) {
-        if (!isFin(z.x0) || !isFin(z.y0) || !isFin(z.x1) || !isFin(z.y1)) return false;
-        var xa = Math.min(z.x0, z.x1), xb = Math.max(z.x0, z.x1);
-        var ya = Math.min(z.y0, z.y1), yb = Math.max(z.y0, z.y1);
-        zattrs.x = xa; zattrs.y = bh - yb; zattrs.width = xb - xa; zattrs.height = yb - ya;
-        node = el('rect', zattrs);
-        left = xa; right = xb; top = bh - yb;
-      }
-      if (!node) return false;
-
-      node.appendChild(el('title', null,
-        String(z.id == null ? '' : z.id) + ' \u00b7 ' + fmt(z.z) + ' mm'));
-      g.appendChild(node);
-
-      var zoneId = z.id == null ? '' : String(z.id);
-      var zoneText = (zoneId ? zoneId + ' ' : '') + 'z=' + num(z.z).toFixed(0);
-      g.appendChild(el('text', {
-        'class': 'rl-zone-label',
-        x: (left + right) / 2,
-        y: top - m * 0.3,
-        'font-size': m * 0.8,
-        'text-anchor': 'middle',
-        'pointer-events': 'none'
-      }, zoneText));
-
-      if (editable) {
-        if (z.kind === 'circle') {
-          g.appendChild(handle(i, 'radius', z.cx + z.r, bh - z.cy));
-        } else if (z.kind !== 'polygon') {
-          g.appendChild(handle(i, 'x0y0', xa, bh - ya));
-          g.appendChild(handle(i, 'x1y0', xb, bh - ya));
-          g.appendChild(handle(i, 'x0y1', xa, bh - yb));
-          g.appendChild(handle(i, 'x1y1', xb, bh - yb));
-        }
-      }
-      return true;
-    }
-
-    var zi;
-    for (zi = 0; zi < zones.length; zi++) {
-      var zg = el('g', { 'class': 'rl-zone-g' });
-      if (drawZone(zg, zones[zi], zi)) svg.appendChild(zg);
-      zoneGroups.push(zg);
-    }
+    // Clamp keep-out zones (above the relief so they win the pointer).
+    var zoneLayerG = el('g', { 'class': 'rl-zones' });
+    svg.appendChild(zoneLayerG);
 
     // Axes from the origin (front-left of the blank).
     var L = m * 3.2;
@@ -389,58 +460,14 @@
     relief.addEventListener('pointerup', endDrag);
     relief.addEventListener('pointercancel', endDrag);
 
-    if (!editable) return;
-
-    // Zone drag: move the whole zone, or resize by a corner / radius handle.
-    var zdrag = null;
-
-    svg.addEventListener('pointerdown', function (ev) {
-      var t = ev.target;
-      if (!t || !t.getAttribute) return;
-      var idx = t.getAttribute('data-zone'), mode = t.getAttribute('data-mode');
-      if (idx == null || !mode) return;
-      if (ev.button !== undefined && ev.button !== 0) return;
-      ev.preventDefault();
-      var i = +idx;
-      var q = toSvg(ev);
-      zdrag = { i: i, mode: mode, px: q.x, py: q.y, orig: copyZone(zones[i]), cur: null, id: ev.pointerId };
-      if (svg.setPointerCapture && ev.pointerId != null) {
-        try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
-      }
+    zoneLayer(svg, zoneLayerG, {
+      zones: s.zones || [], k: 1, x0: 0, y0: bh, unit: m,
+      hatch: 'url(#rl-hatch)', onZone: onZone
     });
-
-    svg.addEventListener('pointermove', function (ev) {
-      if (!zdrag) return;
-      ev.preventDefault();
-      var q = toSvg(ev), z = zdrag.orig, nz;
-      if (zdrag.mode === 'move') {
-        nz = moveZone(z, q.x - zdrag.px, -(q.y - zdrag.py));
-      } else if (zdrag.mode === 'radius') {
-        nz = resizeCircle(z, q.x, bh - q.y);
-      } else {
-        nz = resizeRect(z, zdrag.mode, q.x, bh - q.y);
-      }
-      zdrag.cur = nz;
-      drawZone(zoneGroups[zdrag.i], nz, zdrag.i);
-    });
-
-    function endZoneDrag(ev) {
-      if (!zdrag) return;
-      if (svg.releasePointerCapture && zdrag.id != null) {
-        try { svg.releasePointerCapture(zdrag.id); } catch (e) {}
-      }
-      var d = zdrag;
-      zdrag = null;
-      if (ev && ev.preventDefault) ev.preventDefault();
-      if (d.cur) onZone(d.i, d.cur);
-    }
-
-    svg.addEventListener('pointerup', endZoneDrag);
-    svg.addEventListener('pointercancel', endZoneDrag);
   }
 
   global.BoardcamReliefLayout = {
     render: render, clampOffset: clampOffset,
-    moveZone: moveZone, resizeRect: resizeRect, resizeCircle: resizeCircle
+    zoneLayer: zoneLayer, moveZone: moveZone, resizeRect: resizeRect, resizeCircle: resizeCircle
   };
 })(typeof window !== 'undefined' ? window : this);

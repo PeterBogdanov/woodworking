@@ -302,7 +302,7 @@ function renderKeepouts() {
   var j = state.job;
   window.BoardcamKeepouts.renderEditor($('#job-keepouts'), j.options.keepouts || [], function (list) {
     if (list.length) j.options.keepouts = list; else delete j.options.keepouts;
-    schedulePreview();
+    drawJobZones();
   });
 }
 /* Zone errors block Save/Plan/Generate: the server would refuse them anyway, but less clearly. */
@@ -414,15 +414,16 @@ function renderToolSelects() {
   });
 }
 
-/* --- превью: debounce 400 мс, не больше одного запроса одновременно --- */
-var preview = { timer: null, loading: false, queued: false, lastUrl: '' };
+/* --- превью: debounce 400 мс, не больше одного запроса одновременно ---
+   The server SVG is inlined so keep-out zones can be drawn over it and
+   dragged; zones are not sent to the server, the overlay draws them. */
+var preview = { timer: null, loading: false, queued: false, lastUrl: '', svg: null, detach: null };
 function previewUrl() {
   var j = state.job;
   if (!j || !j.shape) return '';
   var q = ['shape=' + enc(j.shape)];
   if (j.preset) q.push('preset=' + enc(j.preset));
   Object.keys(j.overrides).forEach(function (k) { q.push(enc(k) + '=' + enc(j.overrides[k])); });
-  if (Array.isArray(j.options.keepouts) && j.options.keepouts.length && !window.BoardcamKeepouts.errors(j.options.keepouts).length) q.push('keepouts=' + enc(JSON.stringify(j.options.keepouts)));
   return '/api/preview.svg?' + q.join('&');
 }
 function schedulePreview() {
@@ -432,21 +433,72 @@ function schedulePreview() {
 function requestPreview() {
   preview.timer = null;
   var url = previewUrl();
-  var img = $('#job-preview');
-  if (!url) { img.removeAttribute('src'); preview.lastUrl = ''; return; }
+  var box = $('#job-preview');
+  if (!url) { box.innerHTML = ''; preview.svg = null; preview.lastUrl = ''; return; }
   if (preview.loading) { preview.queued = true; return; }
-  if (url === preview.lastUrl) return;
+  if (url === preview.lastUrl) { drawJobZones(); return; }
   preview.loading = true;
   preview.lastUrl = url;
   $('#preview-spin').hidden = false;
   setErr($('#preview-error'), '');
-  img.src = url;
+  fetch(url).then(function (r) {
+    if (!r.ok) throw new Error(String(r.status));
+    return r.text();
+  }).then(function (txt) {
+    if (url !== preview.lastUrl) return previewDone(true);
+    box.innerHTML = txt;
+    preview.svg = box.querySelector('svg');
+    if (preview.svg) {
+      preview.svg.removeAttribute('width');
+      preview.svg.removeAttribute('height');
+    }
+    preview.detach = null;
+    drawJobZones();
+    previewDone(true);
+  }, function () { previewDone(false); });
 }
 function previewDone(ok) {
   preview.loading = false;
   $('#preview-spin').hidden = true;
-  if (!ok) setErr($('#preview-error'), t('jobs.previewFailed', { url: preview.lastUrl }));
+  if (!ok) { preview.lastUrl = ''; setErr($('#preview-error'), t('jobs.previewFailed', { url: previewUrl() })); }
   if (preview.queued) { preview.queued = false; requestPreview(); }
+}
+/* Editable keep-out zones over the Jobs top view (machine coords, blank corner = X0Y0). */
+function drawJobZones() {
+  var svg = preview.svg, j = state.job;
+  if (preview.detach) { preview.detach(); preview.detach = null; }
+  if (!svg) return;
+  var old = svg.querySelector('g.rl-zones');
+  if (old) old.parentNode.removeChild(old);
+  if (!j) return;
+  var k = parseFloat(svg.getAttribute('data-mm-k'));
+  var x0 = parseFloat(svg.getAttribute('data-mm-x0')), y0 = parseFloat(svg.getAttribute('data-mm-y0'));
+  if (!isFinite(k) || !isFinite(x0) || !isFinite(y0)) return;
+  var NS = 'http://www.w3.org/2000/svg';
+  if (!svg.querySelector('#job-ko-hatch')) {
+    var defs = document.createElementNS(NS, 'defs');
+    var pat = document.createElementNS(NS, 'pattern');
+    [['id', 'job-ko-hatch'], ['width', 6], ['height', 6], ['patternUnits', 'userSpaceOnUse'],
+     ['patternTransform', 'rotate(45)']].forEach(function (a) { pat.setAttribute(a[0], a[1]); });
+    var ln = document.createElementNS(NS, 'line');
+    [['x1', 0], ['y1', 0], ['x2', 0], ['y2', 6], ['stroke', '#ff9500'], ['stroke-width', 2]]
+      .forEach(function (a) { ln.setAttribute(a[0], a[1]); });
+    pat.appendChild(ln); defs.appendChild(pat); svg.appendChild(defs);
+  }
+  var g = document.createElementNS(NS, 'g');
+  g.setAttribute('class', 'rl-zones');
+  svg.appendChild(g);
+  preview.detach = window.BoardcamReliefLayout.zoneLayer(svg, g, {
+    zones: j.options.keepouts || [], k: k, x0: x0, y0: y0, unit: 12,
+    hatch: 'url(#job-ko-hatch)',
+    onZone: function (i, z) {
+      var list = (j.options.keepouts || []).slice();
+      list[i] = z;
+      j.options.keepouts = list;
+      renderKeepouts();
+      drawJobZones();
+    }
+  });
 }
 
 /* --- кнопки задания --- */
@@ -699,9 +751,6 @@ function initJobs() {
   $('#job-delete').addEventListener('click', askDeleteJob);
   $('#job-plan').addEventListener('click', planJob);
   $('#job-generate').addEventListener('click', generateJob);
-  var img = $('#job-preview');
-  img.addEventListener('load', function () { previewDone(true); });
-  img.addEventListener('error', function () { previewDone(false); });
 }
 
 /* ================= БИБЛИОТЕКА ================= */

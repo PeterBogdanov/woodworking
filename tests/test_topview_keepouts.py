@@ -100,3 +100,29 @@ def test_legend():
     svg = topview_svg(design, [], paths, lang="en", keepouts=keepouts)
     
     assert "keep-out" in svg
+
+
+def test_svg_maps_machine_coords():
+    from boardcam.selection.rules import _keepout_ring
+    import re
+    
+    blank = SimpleNamespace(size_x=249.0, size_y=208.0, origin="corner")
+    outline = SimpleNamespace(kind="circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    
+    zone = {'kind':'rect','x0':10,'y0':20,'x1':40,'y1':60}
+    ring = _keepout_ring(zone, 124.5, 104)
+    
+    svg = topview_svg(design, [], [], lang='en', keepouts=[{'id':'a','ring':ring,'z':5}])
+    
+    # Parse data-mm-x0, data-mm-y0, data-mm-k from root svg tag
+    match = re.search(r'<svg[^>]*data-mm-x0="([^"]*)"[^>]*data-mm-y0="([^"]*)"[^>]*data-mm-k="([^"]*)"', svg)
+    x0, y0, k = map(float, match.groups())
+    
+    # Parse the first point of the path with class="ko"
+    path_match = re.search(r'<path d="M ([\d.]+),([\d.]+)[^"]*" class="ko', svg)
+    px, py = map(float, path_match.groups())
+    
+    assert abs(x0 + 10*k - px) < 0.01
+    assert abs(y0 - 20*k - py) < 0.01
+    assert k == 1.7
