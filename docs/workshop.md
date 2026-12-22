@@ -9,7 +9,7 @@ Values used in calculations live in `data/machine.json`, `data/tools.json` and `
 |---|---|---|
 | CNC | Onefinity Elite 2 Woodworker | field 812 × 812 mm |
 | Controller | Redline RTS-2 + HMI-600 | G-code: [supported codes](https://docs.realtimecnc.com/gcodes/) |
-| I/O box | Redline Mini I/O (DB25), 12 V 500 mA power supply | ATC port, outputs 1 and 2 (5 V DC, 100 mA). Outputs need the power supply. Labels 1 / 2 are swapped on the first batch: check by the LEDs |
+| I/O box | Redline Mini I/O (DB25), 12 V 500 mA power supply | ATC port, outputs 1 and 2 (5 V DC, 100 mA). Checked on the machine 2026-12-22: outputs switch with the power supply plugged in, without it there is no voltage on output 1. Labels 1 / 2 are swapped on the first batch: check by the LEDs |
 | Router | Bauer 23121E-B | switched by its own toggle until the relay is connected; dial table from the manual, not checked with a tachometer |
 
 The Makita RT0701C is dead; it stays in `data/machine.json` as a second router profile.
