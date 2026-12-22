@@ -55,6 +55,24 @@ function verdictLabel(v) {
   if (v === 'bad') return t('report.verdict.bad');
   return (v === undefined || v === null) ? '' : String(v);
 }
+/* Machine-safety gate for a generated program: banner + NC download links.
+   safe === false (keep-out or blank violations) disables the links. */
+function gateRun(banner, links, safe) {
+  banner.hidden = false;
+  banner.className = 'banner ' + (safe ? 'ok' : 'bad');
+  banner.textContent = safe ? verdictLabel('ok') : t('common.doNotRun') + '\n' + verdictLabel('bad');
+  links.forEach(function (a) {
+    if (!a) return;
+    if (safe) {
+      if (a.dataset.href) a.setAttribute('href', a.dataset.href);
+      a.removeAttribute('aria-disabled');
+    } else {
+      if (a.getAttribute('href')) a.dataset.href = a.getAttribute('href');
+      a.removeAttribute('href');
+      a.setAttribute('aria-disabled', 'true');
+    }
+  });
+}
 function spinner(text) { return h('span', { class: 'status' }, [h('span', { class: 'spin' }), text || '']); }
 function msgClass(level) {
   var l = String(level || '').toLowerCase();
@@ -1232,6 +1250,8 @@ function initSurface() {
       showMsgs($('#surf-errors'), t('relief.errors'), res.errors || []);
       $('#surf-preview').textContent = res.preview + '\n...';
       $('#surf-download').setAttribute('href', res.download_url);
+      $('#surf-download').dataset.href = res.download_url;
+      gateRun($('#surf-banner'), [$('#surf-download')], res.safe !== false);
     } catch (e) {
       setErr(err, t('surface.error', { msg: e.message }));
       status.textContent = '';
@@ -1814,6 +1834,9 @@ function initRelief() {
       $('#relief-download-stl').setAttribute('href', res.download.stl);
       $('#relief-download-rough-nc').setAttribute('href', res.download.rough_nc);
       $('#relief-download-finish-nc').setAttribute('href', res.download.finish_nc);
+      $('#relief-download-rough-nc').dataset.href = res.download.rough_nc;
+      $('#relief-download-finish-nc').dataset.href = res.download.finish_nc;
+      gateRun($('#relief-banner'), [$('#relief-download-rough-nc'), $('#relief-download-finish-nc')], res.safe !== false);
       $('#relief-preview').textContent = res.preview + '\n...';
     } catch (e) {
       setErr(errorEl, t('relief.error', { msg: e.message }));

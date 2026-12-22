@@ -117,6 +117,7 @@ textarea { resize: vertical; }
 }
 .btn:hover { background: var(--hover); }
 .btn:disabled { opacity: .5; cursor: default; }
+a.btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; pointer-events: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.danger { color: var(--bad); border-color: var(--bad); }

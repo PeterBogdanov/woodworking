@@ -605,6 +605,9 @@ def make_handler(root):
             preview_lines = nc_text.splitlines()[:60]
             return self._json({
                 "ok": True,
+                # ok = the request succeeded; safe/verdict = the program may run on the machine.
+                "safe": not errors,
+                "verdict": "bad" if errors else "ok",
                 "filename": "surface.nc",
                 "lines": len(nc_text.splitlines()),
                 "size_bytes": len(nc_text.encode("utf-8")),
@@ -815,6 +818,9 @@ def make_handler(root):
 
             return self._json({
                 "ok": True,
+                # ok = the request succeeded; safe/verdict = the program may run on the machine.
+                "safe": not v["errors"],
+                "verdict": "bad" if v["errors"] else "ok",
                 "depth_png": depth_png,
                 "relief_png": relief_png,
                 "machined_png": machined_png,
