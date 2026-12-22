@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Траектории рельефа: черновая (waterline по уровням) + чистовая (растр по поверхности).
+"""Траектории рельефа: черновая (слои + проход по форме) + чистовая (растр по поверхности).
 
 Координаты: X ∈ [0, width], Y ∈ [0, height], Z = 0 на верхней поверхности
 заготовки, рез вниз отрицательный (как в boardcam.surface). Шапка/хвост файла
@@ -13,6 +13,9 @@ import numpy as np
 from ..cam.gcode import GCode
 from . import cutter
 from . import keepout
+
+GAP_MM = 20.0            # короче - фреза не поднимается, а идёт по верху заготовки
+MAX_FINISH_LOAD = 1.5    # мм, больше чистовой за проход - предупреждение
 
 
 def _surface_z(z, width_mm, height_mm, x, y):
@@ -76,12 +79,12 @@ def rank_finish_tools(tools):
 def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
                stepover, z_safe, feed, plunge, *, ox=0.0, oy=0.0,
                keepouts=None, radius=0.0):
-    """Черновая waterline: горизонтальные слои по stepdown, припуск finish_allowance.
+    """Черновая: горизонтальные слои по stepdown, затем проход по форме.
 
     Слой zk режет интервалы, где поверхность глубже zk - finish_allowance
-    (т.е. ниже плоскости слоя ещё есть материал). Никогда не режет глубже
-    поверхности + припуск; в самых глубоких точках может оставить до stepdown
-    лишнего материала — его снимает чистовая.
+    (т.е. ниже плоскости слоя ещё есть материал). После слоёв над припуском
+    остаётся не больше stepdown; его снимает contour_pass, и чистовой
+    достаётся только finish_allowance.
     """
     W = z.shape[1]
     xs = _xs(width_mm, W)
@@ -89,10 +92,11 @@ def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
     to_cut = max_cut - finish_allowance
     if to_cut <= 1e-9:
         return 0
-    n_layers = max(1, int(math.ceil(to_cut / stepdown)))
+    # слой на самом дне пуст: до него доходит проход по форме
+    n_layers = int(math.ceil(to_cut / stepdown - 1e-9)) - 1
     segs = 0
     for layer in range(1, n_layers + 1):
-        zk = -min(layer * stepdown, to_cut)
+        zk = -layer * stepdown
         for y in _rows(height_mm, stepover):
             if keepouts is not None and len(keepouts) > 0:
                 blk = keepout.blocked(keepouts, np.asarray(xs) + ox, y + oy, radius)
@@ -118,7 +122,80 @@ def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
                 segs += 1
                 j = j1 + 1
         g.go(z=z_safe, move='G0')
+    segs += contour_pass(g, z, width_mm, height_mm, finish_allowance, stepover, z_safe,
+                         feed, plunge, ox=ox, oy=oy, keepouts=keepouts, radius=radius)
     return segs
+
+
+def _runs(active, blocked, max_gap):
+    """Интервалы [(i, j)] активных точек; короткие разрывы без запретных точек сшиты."""
+    runs = []
+    n = len(active)
+    i = 0
+    while i < n:
+        if not active[i] or blocked[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and active[j + 1] and not blocked[j + 1]:
+            j += 1
+        if runs and i - runs[-1][1] <= max_gap and not any(blocked[runs[-1][1]:i]):
+            runs[-1] = (runs[-1][0], j)
+        else:
+            runs.append((i, j))
+        i = j + 1
+    return runs
+
+
+def contour_pass(g, z, width_mm, height_mm, allowance, stepover, z_safe, feed, plunge, *,
+                 ox=0.0, oy=0.0, keepouts=None, radius=0.0):
+    """Проход черновой фрезы по форме рельефа на высоте поверхность + allowance.
+
+    На спусках подача ограничена так, чтобы вертикальная скорость не превышала
+    plunge. Участки, где снимать нечего, длиннее GAP_MM проходятся на z_safe.
+    """
+    W = z.shape[1]
+    xs = _xs(width_mm, W)
+    max_gap = GAP_MM / (width_mm / float(W - 1))
+    segs = 0
+    for k, y in enumerate(_rows(height_mm, stepover)):
+        zs = [min(0.0, _surface_z(z, width_mm, height_mm, x, y) + allowance) for x in xs]
+        if keepouts is not None and len(keepouts) > 0:
+            blk = list(keepout.blocked(keepouts, np.asarray(xs) + ox, y + oy, radius))
+        else:
+            blk = [False] * W
+        runs = _runs([v < -1e-6 for v in zs], blk, max_gap)
+        for i, j in (runs if k % 2 == 0 else reversed(runs)):
+            seq = range(i, j + 1) if k % 2 == 0 else range(j, i - 1, -1)
+            prev = None
+            for n in seq:
+                if prev is None:
+                    g.go(z=z_safe, move='G0')
+                    g.go(x=xs[n] + ox, y=y + oy, move='G0')
+                    g.go(z=zs[n], f=plunge)
+                else:
+                    drop = zs[prev] - zs[n]
+                    f = feed
+                    if drop > 0.0:
+                        f = min(feed, plunge * math.hypot(xs[n] - xs[prev], drop) / drop)
+                    g.go(x=xs[n] + ox, y=y + oy, z=zs[n], f=f)
+                    segs += 1
+                prev = n
+    g.go(z=z_safe, move='G0')
+    return segs
+
+
+def finish_load(heights, width_mm, height_mm, stock_thickness, rough, finish):
+    """Сколько черновая оставляет чистовой: (максимум мм, доля площади глубже MAX_FINISH_LOAD).
+
+    Больше припуска остаётся там, куда черновая фреза не пролезает.
+    """
+    z = np.asarray(heights, dtype=np.float32) - float(stock_thickness)
+    tip = np.minimum(0.0, _tool_grid(z, width_mm, height_mm, rough) + float(rough.get("allowance", 0.5)))
+    left = cutter.sweep(tip, width_mm, height_mm, float(rough.get("dia", 6.35)),
+                        rough.get("type", "flat"), angle=rough.get("angle"))
+    left = left - _tool_grid(z, width_mm, height_mm, finish)
+    return float(left.max()), float((left > MAX_FINISH_LOAD).mean())
 
 
 def normalize_raster_angle(raster_angle):

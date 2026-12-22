@@ -783,6 +783,12 @@ def make_handler(root, user_jobs_dir=None):
                 mask = keepout.blocked(kos, gx[None, :], gy[:, None], finish_dia / 2.0)
                 machined = np.where(mask, np.float32(stock_thickness), machined)
 
+            left, share = toolpath.finish_load(heights, width, height, stock_thickness, rough, finish)
+            if left > toolpath.MAX_FINISH_LOAD:
+                notes.append({"code": "relief.finish_load",
+                              "params": {"left": left, "limit": toolpath.MAX_FINISH_LOAD,
+                                         "area": share * 100.0, "dia": float(rough["dia"])}})
+
             place = {"ox": ox, "oy": oy, "keepouts": kos}
             rough_g = toolpath.generate_rough(heights, width, height, stock_thickness, rough, machine, **place)
             finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine,
