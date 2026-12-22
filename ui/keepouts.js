@@ -11,7 +11,17 @@ function newZone(list) {
   }
   var n = 1;
   while (ids['clamp-' + n]) { n++; }
-  return {id: 'clamp-' + n, kind: 'rect', x0: 0, y0: 0, x1: 30, y1: 30, z: 10};
+  // Height of a new zone: the tallest known clamp, so that a forgotten field is not dangerous.
+  var z = 10;
+  (list || []).concat(presets).forEach(function (c) { if (isNum(c.z)) z = Math.max(z, c.z); });
+  return {id: 'clamp-' + n, kind: 'rect', x0: 0, y0: 0, x1: 30, y1: 30, z: z};
+}
+
+/* List with a zone drawn over the top view: box is {x0, y0, x1, y1}. */
+function addDrawn(list, box) {
+  var zone = newZone(list);
+  for (var k in box) zone[k] = box[k];
+  return (list || []).concat([zone]);
 }
 
 /* Clamp presets (data/clamps.json) offered by every editor. */
@@ -368,6 +378,7 @@ function renderStatus(container, planKeepouts) {
 global.BoardcamKeepouts = {
   FIELDS: FIELDS,
   newZone: newZone,
+  addDrawn: addDrawn,
   setPresets: setPresets,
   fromPreset: fromPreset,
   turn: turn,

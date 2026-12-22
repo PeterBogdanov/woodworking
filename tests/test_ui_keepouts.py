@@ -77,6 +77,13 @@ checks.push(['fromPreset puts clamps side by side', function () {
     check('circle', K.fromPreset([], {id:'c',kind:'circle',r:10,z:5}), {id:'c-1',kind:'circle',cx:10,cy:10,r:10,z:5});
 }]);
 
+checks.push(['drawn zone takes the tallest clamp height', function () {
+  K.setPresets([{id:'p',title:'P',kind:'rect',size:[30,20],z:25}]);
+  var l = K.addDrawn([{id:'clamp-1',kind:'rect',x0:0,y0:0,x1:9,y1:9,z:12}], {x0:50,y0:5,x1:80,y1:25});
+  K.setPresets([]);
+  return l.length === 2 && check('drawn', l[1], {id:'clamp-2',kind:'rect',x0:50,y0:5,x1:80,y1:25,z:25});
+}]);
+
 checks.push(['turn swaps the sides', check('turn',
   K.turn({id:'a',kind:'rect',x0:10,y0:5,x1:40,y1:25,z:9}), {id:'a',kind:'rect',x0:10,y0:5,x1:30,y1:35,z:9})]);
 

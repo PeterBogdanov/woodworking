@@ -31,6 +31,8 @@ const out = {
   resizeMin: L.resizeRect(rect, 'x1y1', 0, 0),
   radius: L.resizeCircle(circ, 13, 14),
   radiusMin: L.resizeCircle(circ, 10, 10),
+  drawn: L.drawnRect({x: 40.2, y: 5}, {x: 10, y: 25.6}),
+  click: L.drawnRect({x: 40, y: 5}, {x: 41, y: 30}),
 };
 out.unchanged = JSON.stringify([rect, circ, poly]) === before;
 console.log(JSON.stringify(out));
@@ -77,3 +79,8 @@ def test_resize_rect(res):
 def test_resize_circle(res):
     assert res["radius"]["r"] == 5
     assert res["radiusMin"]["r"] == 0.5
+
+
+def test_drawn_rect_is_normalized_and_ignores_clicks(res):
+    assert box(res["drawn"]) == [10, 5, 40, 25.5]
+    assert res["click"] is None

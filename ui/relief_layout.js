@@ -62,6 +62,14 @@
     return r;
   }
 
+  // Rectangle between two machine points, snapped to 0.5 mm; null when it is just a click.
+  var MIN_DRAW = 3;
+  function drawnRect(a, b) {
+    var r = { x0: snap(Math.min(a.x, b.x)), y0: snap(Math.min(a.y, b.y)),
+              x1: snap(Math.max(a.x, b.x)), y1: snap(Math.max(a.y, b.y)) };
+    return r.x1 - r.x0 < MIN_DRAW || r.y1 - r.y0 < MIN_DRAW ? null : r;
+  }
+
   // Integer -> 0 decimals, otherwise 1 decimal.
   function fmt(v) {
     v = num(v);
@@ -85,7 +93,8 @@
   // opts.onZone is a function, lets the user move them and resize rects
   // (corner handles) and circles (radius handle).
   // Machine (mm) -> svg: X = x0 + mx * k, Y = y0 - my * k.
-  // opts: zones, k, x0, y0, unit (svg size for labels/handles), hatch (fill), onZone(i, zone).
+  // opts: zones, k, x0, y0, unit (svg size for labels/handles), hatch (fill), onZone(i, zone),
+  // onDraw({x0, y0, x1, y1}): a new rectangle dragged over an empty place.
   function zoneLayer(svg, g, opts) {
     var zones = opts.zones || [];
     var k = opts.k || 1, X0 = num(opts.x0), Y0 = num(opts.y0), u = opts.unit || 10;
@@ -193,8 +202,18 @@
       var t = ev.target;
       if (!t || !t.getAttribute) return;
       var idx = t.getAttribute('data-zone'), mode = t.getAttribute('data-mode');
-      if (idx == null || !mode || !g.contains || !g.contains(t)) return;
       if (ev.button !== undefined && ev.button !== 0) return;
+      if (idx == null || !mode || !g.contains || !g.contains(t)) {
+        // the relief rectangle has its own drag; a finger scrolls the page
+        if (typeof opts.onDraw !== 'function' || t.getAttribute('class') === 'rl-relief' || ev.pointerType === 'touch') return;
+        ev.preventDefault();
+        drag = { mode: 'draw', start: mm(toSvg(ev)), cur: null, id: ev.pointerId, node: el('g', { 'class': 'rl-zone-g' }) };
+        g.appendChild(drag.node);
+        if (svg.setPointerCapture && ev.pointerId != null) {
+          try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
+        }
+        return;
+      }
       ev.preventDefault();
       var zi = +idx;
       drag = { i: zi, mode: mode, start: mm(toSvg(ev)), orig: copyZone(zones[zi]), cur: null, id: ev.pointerId };
@@ -207,6 +226,18 @@
       if (!drag) return;
       ev.preventDefault();
       var q = mm(toSvg(ev)), z = drag.orig, nz;
+      if (drag.mode === 'draw') {
+        drag.cur = drawnRect(drag.start, q);
+        while (drag.node.firstChild) drag.node.removeChild(drag.node.firstChild);
+        if (drag.cur) {
+          drag.node.appendChild(el('rect', { 'class': 'rl-zone', fill: opts.hatch || 'none', 'pointer-events': 'none',
+            x: X(drag.cur.x0), y: Y(drag.cur.y1), width: (drag.cur.x1 - drag.cur.x0) * k, height: (drag.cur.y1 - drag.cur.y0) * k }));
+          drag.node.appendChild(el('text', { 'class': 'rl-zone-label', x: X((drag.cur.x0 + drag.cur.x1) / 2), y: Y(drag.cur.y1) - u * 0.3,
+            'font-size': u * 0.8, 'text-anchor': 'middle', 'pointer-events': 'none' },
+            fmt(drag.cur.x1 - drag.cur.x0) + ' \u00d7 ' + fmt(drag.cur.y1 - drag.cur.y0)));
+        }
+        return;
+      }
       if (drag.mode === 'move') nz = moveZone(z, q.x - drag.start.x, q.y - drag.start.y);
       else if (drag.mode === 'radius') nz = resizeCircle(z, q.x, q.y);
       else nz = resizeRect(z, drag.mode, q.x, q.y);
@@ -222,8 +253,14 @@
       var d = drag;
       drag = null;
       if (ev && ev.preventDefault) ev.preventDefault();
+      if (d.mode === 'draw') {
+        g.removeChild(d.node);
+        if (d.cur && ev.type !== 'pointercancel') opts.onDraw(d.cur);
+        return;
+      }
       if (d.cur) onZone(d.i, d.cur);
     }
+    if (typeof opts.onDraw === 'function') svg.style.cursor = 'crosshair';
     svg.addEventListener('pointerdown', down);
     svg.addEventListener('pointermove', move);
     svg.addEventListener('pointerup', end);
@@ -237,7 +274,7 @@
     };
   }
 
-  function render(container, s, onMove, onZone) {
+  function render(container, s, onMove, onZone, onDraw) {
     if (!container) return;
     container.innerHTML = '';
     if (!s) return;
@@ -464,12 +501,13 @@
 
     zoneLayer(svg, zoneLayerG, {
       zones: s.zones || [], k: 1, x0: 0, y0: bh, unit: m,
-      hatch: 'url(#rl-hatch)', onZone: onZone
+      hatch: 'url(#rl-hatch)', onZone: onZone, onDraw: onDraw
     });
   }
 
   global.BoardcamReliefLayout = {
     render: render, clampOffset: clampOffset,
-    zoneLayer: zoneLayer, moveZone: moveZone, resizeRect: resizeRect, resizeCircle: resizeCircle
+    zoneLayer: zoneLayer, moveZone: moveZone, resizeRect: resizeRect, resizeCircle: resizeCircle,
+    drawnRect: drawnRect
   };
 })(typeof window !== 'undefined' ? window : this);

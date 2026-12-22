@@ -538,6 +538,11 @@ function drawJobZones() {
       j.options.keepouts = list;
       renderKeepouts();
       drawJobZones();
+    },
+    onDraw: function (box) {
+      j.options.keepouts = window.BoardcamKeepouts.addDrawn(j.options.keepouts, box);
+      renderKeepouts();
+      drawJobZones();
     }
   });
 }
@@ -1302,6 +1307,10 @@ function initSurface() {
       surfKeepouts[i] = z;
       renderSurfKeepouts();
       drawSurfLayout();
+    }, function (box) {
+      surfKeepouts = window.BoardcamKeepouts.addDrawn(surfKeepouts, box);
+      renderSurfKeepouts();
+      drawSurfLayout();
     });
   }
   function renderSurfKeepouts() {
@@ -1868,6 +1877,10 @@ function initRelief() {
     window.BoardcamReliefLayout.render($('#relief-layout'), g, setOffset, function (i, z) {
       reliefKeepouts = reliefKeepouts.slice();
       reliefKeepouts[i] = z;
+      renderReliefKeepouts();
+      drawReliefLayout();
+    }, function (box) {
+      reliefKeepouts = window.BoardcamKeepouts.addDrawn(reliefKeepouts, box);
       renderReliefKeepouts();
       drawReliefLayout();
     });
