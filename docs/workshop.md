@@ -9,7 +9,7 @@ Values used in calculations live in `data/machine.json`, `data/tools.json` and `
 |---|---|---|
 | CNC | Onefinity Elite 2 Woodworker | field 812 × 812 mm |
 | Controller | Redline RTS-2 + HMI-600 | G-code: [supported codes](https://docs.realtimecnc.com/gcodes/) |
-| I/O box | small square DB25 Mini I/O, own power supply | ATC port, outputs 1 and 2 |
+| I/O box | Redline Mini I/O (DB25), 12 V 500 mA power supply | ATC port, outputs 1 and 2 (5 V DC, 100 mA). Outputs need the power supply. Labels 1 / 2 are swapped on the first batch: check by the LEDs |
 | Router | Bauer 23121E-B | switched by its own toggle until the relay is connected; dial table from the manual, not checked with a tachometer |
 
 The Makita RT0701C is dead; it stays in `data/machine.json` as a second router profile.
@@ -27,7 +27,8 @@ Order: Home All → measure the bit on the tool setter → probe X Y Z → start
 ## Ordered, not here yet
 
 - IoT Power Relay (Amazon B00WV7GMA2): lets the controller switch the router with `M3` / `M5`.
-  The RealTime CNC [wiring guide](https://docs.realtimecnc.com/iot-relay/) also lists a separate 5 V DC power supply for the relay control input.
+  Wired straight to an output of the Mini I/O, + to + and - to -, no extra power supply ([wiring guide](https://forum.onefinitycnc.com/t/redline-cnc-mini-i-o-wiring-guide-iot-relay-faq/38000), loads up to 10 A at 120 V).
+  The router goes to the socket driven by controller Output 0: `M3` / `M5` switch it when the spindle is set to On/Off.
 
 ## Bits
 
