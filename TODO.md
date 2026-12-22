@@ -17,7 +17,7 @@
 - [x] Raster angle option (0° / 90°) to finish along the wood grain and avoid tear-out
 
 ## Clamps
-- [ ] Clamp presets in `data/clamps.json`, shared by job keep-outs and relief keep-outs
+- [x] Clamp presets in `data/clamps.json`, shared by job keep-outs and relief keep-outs
 - [ ] Draw keep-out zones with the mouse in the job editor (today: form fields only)
 - [ ] Tab or detour where a keep-out crosses the profile line (today: refusal)
 

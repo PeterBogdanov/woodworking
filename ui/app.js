@@ -8,7 +8,7 @@ var NAME_RE = /^[A-Za-z0-9_.-]+$/;
 
 var state = {
   shapes: [],
-  library: { tools: [], materials: [], machine: {}, dials: {} },
+  library: { tools: [], materials: [], machine: {}, dials: {}, clamps: [] },
   jobs: [],
   job: null,          // редактируемое задание
   runs: [],
@@ -198,7 +198,7 @@ function paramHint(shape, name) {
 async function loadLibrary() {
   try {
     var lib = await api('GET', '/api/library');
-    state.library = { tools: lib.tools || [], materials: lib.materials || [], machine: lib.machine || {}, dials: lib.dials || {} };
+    state.library = { tools: lib.tools || [], materials: lib.materials || [], machine: lib.machine || {}, dials: lib.dials || {}, clamps: lib.clamps || [] };
     setErr($('#library-error'), '');
   } catch (e) {
     setErr($('#library-error'), t('errors.load.library', { msg: e.message }));
@@ -835,6 +835,29 @@ var MATERIAL_FIELDS = [
   { k: 'hint', l: 'library.field.hint', t: 'textarea', span: true },
   { k: 'hint_en', l: 'library.field.hintEn', t: 'textarea', span: true }
 ];
+var CLAMP_FIELDS = [
+  { k: 'id', l: 'id', raw: true, t: 'text' },
+  { k: 'title', l: 'common.title', t: 'text' },
+  { k: 'title_en', l: 'library.field.titleEn', t: 'text' },
+  { k: 'kind', l: 'keepouts.col.kind', t: 'select', opts: ['rect', 'circle'] },
+  { k: 'size_x', l: 'library.field.sizeX', t: 'number', step: 0.1, opt: true },
+  { k: 'size_y', l: 'library.field.sizeY', t: 'number', step: 0.1, opt: true },
+  { k: 'r', l: 'library.field.clampR', t: 'number', step: 0.1, opt: true },
+  { k: 'z', l: 'library.field.clampZ', t: 'number', step: 0.1 },
+  { k: 'measured', l: 'library.field.measured', t: 'bool' }
+];
+// clamps.json keeps the rectangle as size: [x, y], the form edits two numbers.
+function clampToForm(rec) {
+  return Object.assign({}, rec, rec.size ? { size_x: rec.size[0], size_y: rec.size[1] } : {});
+}
+function clampFromForm(data) {
+  var out = Object.assign({}, data);
+  delete out.size_x; delete out.size_y; delete out.size; delete out.r;
+  if (data.kind === 'circle') out.r = data.r;
+  else out.size = [data.size_x, data.size_y];
+  if (!out.title_en) delete out.title_en;
+  return out;
+}
 
 function buildForm(fields, rec) {
   var inputs = {};
@@ -893,7 +916,8 @@ function buildForm(fields, rec) {
 /* Секция библиотеки: kind = 'tools' | 'materials' */
 var LIB = {
   tools: { fields: TOOL_FIELDS, formId: '#tool-form', bodyId: '#tools-body', nounKey: 'library.tool.noun', titleKey: 'library.tool.title', endpoint: '/api/library/tools', editing: null },
-  materials: { fields: MATERIAL_FIELDS, formId: '#material-form', bodyId: '#materials-body', nounKey: 'library.material.noun', titleKey: 'library.material.title', endpoint: '/api/library/materials', editing: null }
+  materials: { fields: MATERIAL_FIELDS, formId: '#material-form', bodyId: '#materials-body', nounKey: 'library.material.noun', titleKey: 'library.material.title', endpoint: '/api/library/materials', editing: null },
+  clamps: { fields: CLAMP_FIELDS, formId: '#clamp-form', bodyId: '#clamps-body', nounKey: 'library.clamp.noun', titleKey: 'library.clamp.title', endpoint: '/api/library/clamps', editing: null, toForm: clampToForm, fromForm: clampFromForm }
 };
 function renderLibrary() {
   var tb = clear($('#tools-body'));
@@ -914,6 +938,16 @@ function renderLibrary() {
     ]));
   });
   if (!state.library.materials.length) mb.appendChild(h('tr', {}, h('td', { colspan: 7, class: 'muted', text: t('library.noMaterials') })));
+  var cb = clear($('#clamps-body'));
+  state.library.clamps.forEach(function (c) {
+    cb.appendChild(h('tr', { class: 'click' + (LIB.clamps.editing === c.id ? ' sel' : ''), onclick: function () { openLibForm('clamps', c); } }, [
+      h('td', { text: c.id }), h('td', { text: fmt(localized(c, 'title')) }), h('td', { text: t('keepouts.kind.' + c.kind) }),
+      h('td', { text: c.kind === 'circle' ? 'R' + num(c.r) : num(c.size[0]) + ' × ' + num(c.size[1]) }), h('td', { text: num(c.z) }),
+      h('td', {}, h('input', { type: 'checkbox', checked: !!c.measured, disabled: true }))
+    ]));
+  });
+  if (!state.library.clamps.length) cb.appendChild(h('tr', {}, h('td', { colspan: 6, class: 'muted', text: t('library.noClamps') })));
+  window.BoardcamKeepouts.setPresets(state.library.clamps.map(function (c) { return Object.assign({ label: localized(c, 'title') }, c); }));
   var ta = $('#machine-json');
   if (document.activeElement !== ta) ta.value = JSON.stringify(state.library.machine, null, 2);
   var routers = state.library.machine.routers || [];
@@ -938,7 +972,7 @@ function openLibForm(kind, rec) {
   L.editing = rec ? rec.id : null;
   var box = clear($(L.formId));
   box.hidden = false;
-  var form = buildForm(L.fields, rec);
+  var form = buildForm(L.fields, rec && L.toForm ? L.toForm(rec) : rec);
   var errNode = h('div', { class: 'errline', hidden: true });
   var confirmBox = h('div', { class: 'confirm', hidden: true });
   var status = h('span', { class: 'status' });
@@ -954,6 +988,7 @@ function openLibForm(kind, rec) {
   btnSave.addEventListener('click', async function () {
     setErr(errNode, '');
     var data = Object.assign({}, rec || {}, form.read());
+    if (L.fromForm) data = L.fromForm(data);
     if (!data.id) { setErr(errNode, t('library.needId')); return; }
     busy(true, t('common.saving'));
     try {
@@ -961,7 +996,7 @@ function openLibForm(kind, rec) {
       if (!r || r.ok === false) throw new Error(errorText(r) || t('common.serverRefused'));
       L.editing = data.id;
       await loadLibrary();
-      var fresh = kind === 'tools' ? findTool(data.id) : findMaterial(data.id);
+      var fresh = state.library[kind].filter(function (r) { return r.id === data.id; })[0];
       openLibForm(kind, fresh || data);
     } catch (e) {
       setErr(errNode, e.message);
@@ -1011,6 +1046,7 @@ async function saveMachine() {
 }
 function initLibrary() {
   $('#tool-add').addEventListener('click', function () { openLibForm('tools', null); });
+  $('#clamp-add').addEventListener('click', function () { openLibForm('clamps', null); });
   $('#material-add').addEventListener('click', function () { openLibForm('materials', null); });
   $('#machine-save').addEventListener('click', saveMachine);
   $('#machine-router').addEventListener('change', selectRouter);

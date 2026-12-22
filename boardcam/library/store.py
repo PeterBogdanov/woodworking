@@ -193,12 +193,36 @@ def validate_machine(rec):
     return errors
 
 
+def validate_clamp(rec):
+    """Заготовка прижима: rect с size [X, Y] или circle с r; z - высота над заготовкой."""
+    errors = []
+    what = "clamp %r" % rec.get("id", "?")
+    for k in ("id", "title", "kind", "z"):
+        if rec.get(k) in (None, ""):
+            errors.append(_err("errors.library.missing_field", what=what, field=k))
+    if errors:
+        return errors
+    size = rec.get("size")
+    if rec["kind"] == "rect":
+        ok = isinstance(size, list) and len(size) == 2 and all(_is_num(v) and v > 0 for v in size)
+    else:
+        ok = rec["kind"] == "circle" and _is_num(rec.get("r")) and rec["r"] > 0
+    if not ok:
+        errors.append(_err("errors.library.clamp_size", id=str(rec["id"])))
+    if not _is_num(rec["z"]) or rec["z"] < 0:
+        errors.append(_err("errors.library.clamp_z", id=str(rec["id"])))
+    return errors
+
+
 class Library(object):
-    def __init__(self, tools, materials, machine, data_dir=None):
+    def __init__(self, tools, materials, machine, data_dir=None, clamps=None):
         self.tools = list(tools)
         self.materials = list(materials)
         self.machine = dict(machine)
         self.data_dir = data_dir
+        # весь документ clamps.json: note и schema сохраняются при записи
+        self.clamps_doc = dict(clamps or {"schema": 1})
+        self.clamps = list(self.clamps_doc.get("clamps") or [])
 
     def validate(self):
         errors = []
@@ -219,6 +243,12 @@ class Library(object):
         if self.materials and refs != 1:
             errors.append(_err("errors.library.reference_count", count=refs))
         errors += validate_machine(self.machine)
+        ids = set()
+        for c in self.clamps:
+            errors += validate_clamp(c)
+            if c.get("id") in ids:
+                errors.append(_err("errors.library.duplicate_clamp", id=str(c["id"])))
+            ids.add(c.get("id"))
         return errors
 
     def tool(self, tid):
@@ -274,7 +304,8 @@ def load(data_dir):
                 return json.load(f)
             except ValueError as e:
                 raise LibraryError(i18n.t("errors.library.not_json", None, path=p, err=str(e)))
-    lib = Library(rd("tools.json"), rd("materials.json"), rd("machine.json"), data_dir)
+    lib = Library(rd("tools.json"), rd("materials.json"), rd("machine.json"), data_dir,
+                  rd("clamps.json") if os.path.isfile(os.path.join(data_dir, "clamps.json")) else None)
     errors = lib.validate()
     if errors:
         raise LibraryError(i18n.t("errors.library.heading", None, dir=data_dir)
@@ -287,7 +318,10 @@ def save(lib, data_dir=None):
     errors = lib.validate()
     if errors:
         raise LibraryError("\n".join(_resolve(errors)))
-    for name, obj in (("tools.json", lib.tools), ("materials.json", lib.materials), ("machine.json", lib.machine)):
+    files = [("tools.json", lib.tools), ("materials.json", lib.materials), ("machine.json", lib.machine)]
+    if lib.clamps or os.path.isfile(os.path.join(data_dir, "clamps.json")):
+        files.append(("clamps.json", dict(lib.clamps_doc, clamps=lib.clamps)))
+    for name, obj in files:
         p = os.path.join(data_dir, name)
         tmp = p + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -297,13 +331,16 @@ def save(lib, data_dir=None):
 
 
 def upsert(lib, kind, rec):
-    """Добавить или заменить запись; kind = tools | materials. Возвращает список ошибок."""
+    """Добавить или заменить запись; kind = tools | materials | clamps. Возвращает список ошибок."""
     if kind == "tools":
         errors = validate_tool(rec)
         coll = lib.tools
     elif kind == "materials":
         errors = validate_material(rec)
         coll = lib.materials
+    elif kind == "clamps":
+        errors = validate_clamp(rec)
+        coll = lib.clamps
     else:
         return [_err("errors.library.unknown_kind", kind=kind)]
     if errors:
@@ -344,7 +381,7 @@ def references_in_jobs(jobs_dir, kind, rid):
 
 
 def remove(lib, kind, rid, jobs_dir=None):
-    coll = lib.tools if kind == "tools" else lib.materials if kind == "materials" else None
+    coll = {"tools": lib.tools, "materials": lib.materials, "clamps": lib.clamps}.get(kind)
     if coll is None:
         return [_err("errors.library.unknown_kind", kind=kind)]
     if not any(r["id"] == rid for r in coll):

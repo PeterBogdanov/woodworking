@@ -279,6 +279,21 @@
     <div id="material-form" hidden></div>
   </div>
 
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-head">
+      <h2 data-i18n="library.clamps"></h2>
+      <button type="button" id="clamp-add" class="btn" data-i18n="library.addClamp"></button>
+    </div>
+    <small class="hint" data-i18n="library.clampsHint"></small>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>id</th><th data-i18n="common.title"></th><th data-i18n="keepouts.col.kind"></th><th data-i18n="library.clampSize"></th><th data-i18n="keepouts.col.z"></th><th data-i18n="library.field.measured"></th></tr></thead>
+        <tbody id="clamps-body"></tbody>
+      </table>
+    </div>
+    <div id="clamp-form" hidden></div>
+  </div>
+
   <div class="card">
     <h2 data-i18n="machine.title"></h2>
     <label class="field"><span data-i18n="machine.router"></span> <select id="machine-router"></select></label>

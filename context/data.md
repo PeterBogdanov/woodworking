@@ -17,3 +17,6 @@ feed/plunge/ramp, stepover, doc, roles, num, color). Known:
 
 materials.json: species (id, title, janka, feed_scale, rpm, dial, reference). Maple, walnut, etc.
 Optional title_en / notes_en / hint_en hold the English text; store.localized(rec, field, lang) falls back to the base field.
+
+clamps.json (optional): clamp presets {id, title, title_en, kind rect|circle, size [x, y] or r, z, measured}.
+Edited in the Library tab, offered by every keep-out editor (jobs, surfacing, relief). A placed zone is a copy of the preset.

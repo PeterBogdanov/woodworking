@@ -68,6 +68,30 @@ const checks = [];
 checks.push(['newZone', K.newZone([]).id === 'clamp-1']);
 checks.push(['newZone with existing ids', K.newZone([{id:'clamp-1'},{id:'clamp-3'}]).id === 'clamp-2']);
 
+checks.push(['fromPreset puts clamps side by side', function () {
+  var p = {id: 'a', title: 'A', kind: 'rect', size: [30, 20], z: 25};
+  var one = K.fromPreset([], p);
+  var two = K.fromPreset([one], p);
+  return check('one', one, {id:'a-1',kind:'rect',x0:0,y0:0,x1:30,y1:20,z:25}) &&
+    check('two', two, {id:'a-2',kind:'rect',x0:35,y0:0,x1:65,y1:20,z:25}) &&
+    check('circle', K.fromPreset([], {id:'c',kind:'circle',r:10,z:5}), {id:'c-1',kind:'circle',cx:10,cy:10,r:10,z:5});
+}]);
+
+checks.push(['turn swaps the sides', check('turn',
+  K.turn({id:'a',kind:'rect',x0:10,y0:5,x1:40,y1:25,z:9}), {id:'a',kind:'rect',x0:10,y0:5,x1:30,y1:35,z:9})]);
+
+checks.push(['presets reach editors that are already open', function () {
+  var got = null, box = document.createElement('div');
+  K.renderEditor(box, [], function (l) { got = l; });
+  if (box.querySelector('ko-preset')) return false;
+  K.setPresets([{id:'a',title:'A',kind:'rect',size:[30,20],z:25,measured:false}]);
+  var sel = box.querySelector('ko-preset');
+  if (textOf(sel).indexOf('keepouts.unmeasured') < 0) return false;
+  sel.value = 'a'; sel.fire('change');
+  K.setPresets([]);
+  return got.length === 1 && got[0].z === 25;
+}]);
+
 checks.push(['changeKind rect->circle', check('changeKind rect->circle',
   K.changeKind({id:'a',kind:'rect',x0:0,y0:0,x1:20,y1:10,z:5}, 'circle'),
   {id:'a',z:5,kind:'circle',cx:10,cy:5,r:5}

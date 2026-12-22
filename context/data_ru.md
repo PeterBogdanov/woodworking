@@ -17,3 +17,6 @@ feed/plunge/ramp, stepover, doc, roles, num, color). Известные:
 
 materials.json: породы (id, title, janka, feed_scale, rpm, dial, reference). Клён (maple), орех (walnut), и др.
 Необязательные title_en / notes_en / hint_en хранят английский текст; store.localized(rec, field, lang) при их отсутствии берёт основное поле.
+
+clamps.json (необязателен): заготовки прижимов {id, title, title_en, kind rect|circle, size [x, y] или r, z, measured}.
+Правятся на вкладке «Библиотека», доступны во всех редакторах зон (задания, торцовка, рельеф). Поставленная зона - копия заготовки.

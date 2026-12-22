@@ -1,0 +1,28 @@
+{
+ "schema": 1,
+ "note": "Clamp presets for keep-out zones (jobs and relief). z = max height above the blank top, mm. Pad sizes are NOT measured: taken from the tray-3x2-walnut zones; measure and replace.",
+ "clamps": [
+  {
+   "id": "clamp-a",
+   "title": "Clamp (pad ~30x27, unmeasured)",
+   "kind": "rect",
+   "size": [
+    29.5,
+    27.0
+   ],
+   "z": 25.0,
+   "measured": false
+  },
+  {
+   "id": "clamp-b",
+   "title": "Clamp (pad ~33x26, unmeasured)",
+   "kind": "rect",
+   "size": [
+    33.5,
+    26.0
+   ],
+   "z": 25.0,
+   "measured": false
+  }
+ ]
+}

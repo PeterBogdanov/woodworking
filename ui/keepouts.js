@@ -14,6 +14,53 @@ function newZone(list) {
   return {id: 'clamp-' + n, kind: 'rect', x0: 0, y0: 0, x1: 30, y1: 30, z: 10};
 }
 
+/* Clamp presets (data/clamps.json) offered by every editor. */
+var presets = [];
+var editors = new Map();   // container -> {zones, onChange}
+
+function setPresets(list) {
+  presets = list || [];
+  editors.forEach(function (e, container) { renderEditor(container, e.zones, e.onChange); });
+}
+
+/* Zone from a preset: front-left corner of the blank, or right of the zones already there. */
+function fromPreset(list, preset) {
+  var ids = {};
+  (list || []).forEach(function (z) { ids[z.id] = true; });
+  var n = 1;
+  while (ids[preset.id + '-' + n]) n++;
+  var circle = preset.kind === 'circle';
+  var w = circle ? 2 * preset.r : preset.size[0];
+  var d = circle ? 2 * preset.r : preset.size[1];
+  var x = 0, moved = true;
+  while (moved) {
+    moved = false;
+    (list || []).forEach(function (z) {
+      var b = bbox(z);
+      if (b.x0 < x + w && b.x1 > x && b.y0 < d && b.y1 > 0) { x = b.x1 + 5; moved = true; }
+    });
+  }
+  var zone = { id: preset.id + '-' + n, kind: circle ? 'circle' : 'rect' };
+  if (circle) { zone.cx = x + preset.r; zone.cy = preset.r; zone.r = preset.r; }
+  else { zone.x0 = x; zone.y0 = 0; zone.x1 = x + w; zone.y1 = d; }
+  zone.z = preset.z;
+  return zone;
+}
+
+/* Rectangle turned by 90 degrees around its corner x0, y0. */
+function turn(zone) {
+  var out = {};
+  for (var k in zone) out[k] = zone[k];
+  out.x1 = zone.x0 + (zone.y1 - zone.y0);
+  out.y1 = zone.y0 + (zone.x1 - zone.x0);
+  return out;
+}
+
+function presetLabel(p) {
+  var size = p.kind === 'circle' ? 'Ø' + 2 * p.r : p.size[0] + '×' + p.size[1];
+  return (p.label || p.title) + ' · ' + size + ', z ' + p.z + (p.measured ? '' : ' · ' + t('keepouts.unmeasured'));
+}
+
 function bbox(zone) {
   /* Bounding box of any zone kind: {x0, y0, x1, y1}. */
   if (zone.kind === 'circle') {
@@ -176,6 +223,7 @@ function refreshErrors(containerDiv, zones) {
 
 function renderEditor(container, list, onChange) {
   var zones = (list || []).map(function(z) { var r = {}; for (var k in z) r[k] = z[k]; return r; });
+  editors.set(container, { zones: zones, onChange: onChange });
   var containerDiv = el('div');
   container.innerHTML = '';
   container.appendChild(containerDiv);
@@ -213,6 +261,16 @@ function renderEditor(container, list, onChange) {
         commit(true);
       });
       head.appendChild(kindSelect);
+
+      if ((zone.kind || 'rect') === 'rect') {
+        var turnBtn = el('button', {type: 'button', class: 'btn small ko-turn', title: t('keepouts.turn')}, '↻');
+        turnBtn.addEventListener('click', function() {
+          if (errors([zone]).length) return;
+          zones[i] = turn(zone);
+          commit(true);
+        });
+        head.appendChild(turnBtn);
+      }
 
       var deleteBtn = el('button', {type: 'button', class: 'btn small ko-del', title: t('keepouts.delete')}, '×');
       deleteBtn.addEventListener('click', function() {
@@ -256,6 +314,20 @@ function renderEditor(container, list, onChange) {
   });
   containerDiv.appendChild(addButton);
 
+  if (presets.length) {
+    var presetSelect = el('select', {class: 'ko-preset', title: t('keepouts.presetTitle')});
+    presetSelect.appendChild(el('option', {value: ''}, t('keepouts.preset')));
+    presets.forEach(function (p) { presetSelect.appendChild(el('option', {value: p.id}, presetLabel(p))); });
+    presetSelect.addEventListener('change', function() {
+      var id = this.value;
+      var preset = presets.filter(function (p) { return p.id === id; })[0];
+      if (!preset) return;
+      zones.push(fromPreset(zones, preset));
+      commit(true);
+    });
+    containerDiv.appendChild(presetSelect);
+  }
+
   refreshErrors(containerDiv, zones);
 }
 
@@ -296,6 +368,9 @@ function renderStatus(container, planKeepouts) {
 global.BoardcamKeepouts = {
   FIELDS: FIELDS,
   newZone: newZone,
+  setPresets: setPresets,
+  fromPreset: fromPreset,
+  turn: turn,
   changeKind: changeKind,
   errors: errors,
   renderEditor: renderEditor,
