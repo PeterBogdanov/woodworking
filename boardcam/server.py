@@ -125,10 +125,12 @@ class ApiError(Exception):
 def make_handler(root, user_jobs_dir=None):
     """user_jobs_dir: where user jobs are saved; default $BOARDCAM_JOBS_DIR or ~/boardcam-data/jobs.
     <root>/jobs holds the read-only example jobs."""
-    from .jobs.dirs import JobDirs, user_jobs_dir as _default_user_dir
+    from .design.artwork import ArtworkError
+    from .jobs.dirs import JobDirs, save_artwork, user_art_dir, user_jobs_dir as _default_user_dir
     ui_dir = os.path.join(root, "ui")
     out_dir = os.path.join(root, "out")
     jobs = JobDirs(os.path.join(root, "jobs"), user_jobs_dir or _default_user_dir())
+    art_dir = user_art_dir(jobs.user)
     data_dir = os.path.join(root, "data")
     shapes_dir = os.path.join(root, "shapes")
 
@@ -178,6 +180,8 @@ def make_handler(root, user_jobs_dir=None):
                 self._dispatch(method, path, parts, q)
             except ApiError as e:
                 self._json({"error": {"code": e.code, "params": e.params}}, e.status)
+            except ArtworkError as e:
+                self._json({"error": {"code": e.code, "params": e.params}}, 400)
             except Exception as e:      # noqa: BLE001 - любую ошибку показываем клиенту кодом
                 print("[boardcam.server] %s %s: %s" % (method, self.path, e), file=sys.stderr)
                 traceback.print_exc()
@@ -218,6 +222,8 @@ def make_handler(root, user_jobs_dir=None):
                 return self._sketch_open()
             if method == "POST" and parts == ["api", "shapes", "import"]:
                 return self._shape_import()
+            if method == "POST" and parts == ["api", "artwork"]:
+                return self._artwork()
             if parts[:2] == ["api", "jobs"]:
                 return self._jobs(method, parts[2:])
             if method == "POST" and parts == ["api", "plan"]:
@@ -439,6 +445,24 @@ def make_handler(root, user_jobs_dir=None):
                                "size": res.size_mm, "points": len(res.outline_pts),
                                "pocket": bool(res.pocket_pts), "assumptions": assumptions})
 
+        def _artwork(self):
+            """SVG или DXF {name, data: base64} -> папка рисунков; в ответе размер и что не прочиталось."""
+            import base64
+            from .design import artwork
+            b = self._body()
+            name, raw = b.get("name"), b.get("data")
+            if not isinstance(name, str) or not isinstance(raw, str):
+                raise ApiError(400, "errors.art.type", {"name": str(name)[:80]})
+            try:
+                data = base64.b64decode(raw.split(",", 1)[-1])
+            except ValueError as e:
+                raise ApiError(400, "errors.art.read", {"err": str(e)})
+            geom, notes = artwork.parse(data, name)
+            x0, y0, x1, y1 = geom.bounds
+            return self._json({"file": save_artwork(name, data, art_dir), "width": round(x1 - x0, 2),
+                               "height": round(y1 - y0, 2),
+                               "notes": [{"code": c, "params": dict(p, name=name)} for c, p in notes]})
+
         def _sketch_open(self):
             from . import sketch
             b = self._body()
@@ -517,7 +541,7 @@ def make_handler(root, user_jobs_dir=None):
             from .selection import rules
             job = self._job_from_body()
             lib = self._lib()
-            design, _stl = runmod.design_for_job(job, root, lib, want_stl=False)
+            design, _stl = runmod.design_for_job(job, root, lib, want_stl=False, art_dir=art_dir)
             plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"), lang=self.lang)
             d = design.to_dict()
             d.pop("outline", None)
@@ -529,7 +553,7 @@ def make_handler(root, user_jobs_dir=None):
         def _generate(self):
             job = self._job_from_body()
             lib = self._lib()
-            design, plan, res = runmod.run_job(job, root, lib, lang=self.lang)
+            design, plan, res = runmod.run_job(job, root, lib, lang=self.lang, art_dir=art_dir)
             if res is None:
                 return self._json({"ok": False, "refused": True, "plan": plan.to_dict(),
                                    "design_messages": [m.to_dict() for m in design.messages]})
@@ -1006,7 +1030,7 @@ def make_handler(root, user_jobs_dir=None):
                     raise ApiError(400, e.code, e.params)
                 except ValueError:
                     raise ApiError(400, "errors.job.engrave")
-                design.engravings = runmod.build_engravings(items, root, lang=self.lang)
+                design.engravings = runmod.build_engravings(items, root, lang=self.lang, art_dir=art_dir)
             pockets = [pk for pk, dp in cam_pockets_for(design)]
             keepouts = self._preview_keepouts(raw_ko, design.blank)
             self._send(200, "image/svg+xml", topview_svg(design, pockets, [], lang=self.lang, keepouts=keepouts))

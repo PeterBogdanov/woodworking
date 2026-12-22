@@ -38,7 +38,7 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
 | `count` | 1…99 | number of copies on the blank |
 | `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | top edge rounding |
 | `programs` | `separate` / `single` | a file per operation / one file with tool changes (see below) |
-| `engrave` | list of texts (see below) | V-carved text |
+| `engrave` | list of texts and drawings (see below) | V-carved text, SVG and DXF drawings |
 | `keepouts` | list of zones (see below) | excluded zones — clamps |
 
 ## Pocket roughing (`roughing`)
@@ -79,6 +79,22 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
 - The operation runs after the pockets and before the profile; the bit is `tools.engrave` (a `vee` tool with the role `engrave`).
 - The report checks the finished moves: outside the letters no more than 0.05 mm, not cut no more than 1 % of the area.
 - The width of the letters depends on Z: an error of 0.1 mm in the zero or in the flatness makes a stroke 0.12 mm wider or narrower.
+
+### Drawings (SVG, DXF)
+
+```json
+"engrave": [{ "file": "logo.svg", "size": 40, "x": 0, "y": 0, "angle": 0 }]
+```
+
+- "Add drawing" in the job editor uploads the file to `artwork` next to the user jobs folder (`~/boardcam-data/artwork`).
+  A new file with a taken name gets a number (`logo-2.svg`), so older jobs keep their drawing. A job copied to another computer needs the file too.
+- `size` is the height of the whole drawing in mm; the width follows. The editor starts with the size stored in the file (kept within 3-500 mm).
+- SVG: filled shapes and strokes are cut in any colour except near-white, which is treated as background and erases what lies under it.
+  A drawing that is white only is cut whole. Text and embedded images are skipped, masks and clipping are ignored: the plan warns about each.
+  Convert text to curves in the editor first.
+- DXF (ASCII): closed contours are filled by the even-odd rule, so a contour inside another one is a hole. LINE, ARC, CIRCLE, ELLIPSE,
+  LWPOLYLINE, POLYLINE, SPLINE and blocks are read, pieces are joined by their ends. Open lines and other objects are skipped with a warning.
+- Placement and depth rules are the same as for text: solid areas wider than the bit can cut are refused.
 
 ## Top edge rounding (`roundover`)
 

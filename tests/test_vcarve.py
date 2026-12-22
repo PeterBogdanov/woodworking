@@ -127,7 +127,7 @@ def test_run_checks_the_text_and_writes_the_program(tmp_path):
     assert res.ok, res.report
     assert "ENGRAVING CHECK" in res.report
     text = (tmp_path / "run" / "nc" / "01_all_tools.nc").read_text(encoding="utf-8")
-    assert "\nT9\nM6\n" in text and "Text: T0" in text
+    assert "\nT9\nM6\n" in text and "Engraving: T0" in text
     assert 'class="engrave"' in (tmp_path / "run" / "preview.svg").read_text(encoding="utf-8")
 
 

@@ -10,6 +10,8 @@ from .. import i18n
 
 _NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 
+_ART = re.compile(r"^\w[\w.\-]{0,95}\.(svg|dxf)\Z")      # рисунок в папке artwork
+
 
 class JobError(ValueError):
     """Ошибка валидации задания: несёт i18n-ключ и параметры (не готовый текст)."""
@@ -69,7 +71,7 @@ def _validate_keepouts(kos):
 
 
 def _validate_engrave(items):
-    """options.engrave: [{text, size, x, y, angle, font}]; x, y - от центра детали."""
+    """options.engrave: [{text | file, size, x, y, angle, font}]; x, y - от центра детали."""
     if not isinstance(items, list) or len(items) > 20:
         raise JobError("errors.job.engrave")
     for i, item in enumerate(items):
@@ -78,7 +80,10 @@ def _validate_engrave(items):
         if not isinstance(item, dict):
             bad("object")
         text = item.get("text")
-        if not isinstance(text, str) or not text.strip() or len(text) > 200:
+        if "file" in item:
+            if text is not None or not isinstance(item["file"], str) or not _ART.match(item["file"]):
+                bad("file")
+        elif not isinstance(text, str) or not text.strip() or len(text) > 200:
             bad("text")
         for key, lo, hi in (("size", 3.0, 500.0), ("x", -2000.0, 2000.0), ("y", -2000.0, 2000.0),
                             ("angle", -360.0, 360.0)):

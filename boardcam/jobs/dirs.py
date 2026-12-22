@@ -2,6 +2,8 @@
 """Двухкаталоговое хранилище заданий: примеры (только чтение, git) и пользовательские."""
 
 import os
+import re
+import unicodedata
 
 from . import jobfile
 
@@ -13,6 +15,34 @@ def user_jobs_dir(environ=None):
     if environ is None:
         environ = os.environ
     return os.path.abspath(os.path.expanduser(environ.get(ENV_VAR) or DEFAULT_USER_DIR))
+
+
+def user_art_dir(jobs_dir=None):
+    """Папка загруженных рисунков (SVG, DXF): рядом с папкой заданий."""
+    return os.path.join(os.path.dirname(os.path.abspath(jobs_dir or user_jobs_dir())), 'artwork')
+
+
+def save_artwork(name, data, art_dir):
+    """Сохраняет рисунок и возвращает имя файла.
+
+    Занятое другим содержимым имя получает номер: на старый файл ссылаются задания."""
+    stem, ext = os.path.splitext(unicodedata.normalize('NFC', os.path.basename(name.replace('\\', '/'))))
+    stem = re.sub(r'[^\w.\-]+', '_', stem).strip('._-')[:80] or 'art'
+    os.makedirs(art_dir, exist_ok=True)
+    n = 1
+    while True:
+        fn = stem + ('' if n == 1 else '-%d' % n) + ext.lower()
+        path = os.path.join(art_dir, fn)
+        if not os.path.exists(path):
+            tmp = path + '.tmp'
+            with open(tmp, 'wb') as f:
+                f.write(data)
+            os.replace(tmp, path)
+            return fn
+        with open(path, 'rb') as f:
+            if f.read() == data:
+                return fn
+        n += 1
 
 
 class ExampleReadOnly(jobfile.JobError):

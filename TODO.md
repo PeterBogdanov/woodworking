@@ -27,10 +27,12 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] Air cut of a program with tool changes on the machine
 - [x] V-carve text on the top or on a pocket floor (V60 bit)
 - [ ] Test cut of V-carve text on scrap
-- [ ] V-carve of logos (after SVG / DXF import) and wide letters with a flat bottom
+- [x] V-carve of logos from SVG / DXF
+- [ ] Flat bottom for wide letters and solid logo areas (today: refusal)
 - [ ] Rest machining: a large bit clears the bulk, a small one cuts only the corners
 - [ ] V-carve inlay: pocket and plug with a glue gap (after V-carve)
-- [ ] SVG / DXF import
+- [x] SVG / DXF import for engraving
+- [ ] SVG / DXF contours as part outline and pockets
 - [ ] Two-sided machining: pockets and handles on both sides, dowel registration
 - [ ] 3D toolpath playback before the run
 - [ ] Nesting of different parts on one blank

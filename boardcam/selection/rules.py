@@ -168,7 +168,7 @@ class Plan(object):
 
 
 def _plan_engravings(pl, tool, inner_margin):
-    """Надписи: место (верх детали или дно кармана), глубина под фрезу, прижимы.
+    """Надписи и рисунки: место (верх детали или дно кармана), глубина под фрезу, прижимы.
 
     Глубину задаёт ширина штриха, поэтому слишком толстые буквы - отказ, а не плоское дно."""
     import shapely
@@ -188,6 +188,8 @@ def _plan_engravings(pl, tool, inner_margin):
         if not e.regions:
             pl.refuse("ENGRAVE_EMPTY", text=e.text)
             continue
+        for code, params in e.notes:
+            pl.note(code, name=e.text, **params)
         shape = shapely.union_all([vcarve.polygon(r) for r in e.regions])
         base, thick_left = None, design.thick
         for poly, p in pockets:

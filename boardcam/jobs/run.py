@@ -279,7 +279,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     if engrave_moves:
         rep.section(i18n.t("report.section.engrave", lang))
         for e, base, letters in plan.engravings:
-            rep.line(i18n.t("report.engrave.text", lang, text=" / ".join(e.text.split("\n")), base=base,
+            rep.line(i18n.t("report.engrave.art" if e.file else "report.engrave.text", lang, text=" / ".join(e.text.split("\n")), base=base,
                             depth=max(vcarve.max_radius(c) for c in letters) / vcarve.half_tan(plan.tools["engrave"]),
                             font=e.family or "?"))
         for base in sorted({b for _, b, _ in plan.engravings}):
@@ -414,20 +414,27 @@ def build_design(root, shape, preset=None, overrides=None, openscad=None, want_s
     return design, res
 
 
-def design_for_job(job, root, lib, openscad=None, want_stl=True):
-    """-> (Design с надписями из options.engrave, путь к STL или None)."""
+def design_for_job(job, root, lib, openscad=None, want_stl=True, art_dir=None):
+    """-> (Design с гравировкой из options.engrave, путь к STL или None)."""
     design, stl = _shape_for_job(job, root, lib, openscad, want_stl)
-    design.engravings = build_engravings((job.get("options") or {}).get("engrave"), root, openscad)
+    design.engravings = build_engravings((job.get("options") or {}).get("engrave"), root, openscad, art_dir=art_dir)
     return design, stl
 
 
-def build_engravings(items, root, openscad=None, lang=None):
-    """options.engrave -> [design.Engraving] в координатах детали."""
+def build_engravings(items, root, openscad=None, lang=None, art_dir=None):
+    """options.engrave -> [design.Engraving] в координатах детали. art_dir - папка рисунков."""
+    from ..design import artwork
     from ..design.model import Engraving
     from ..geometry.region import Region
     from ..scad.text import text_regions
+    from .dirs import user_art_dir
     out = []
     for i, it in enumerate(items or []):
+        if it.get("file"):
+            geom, notes = artwork.load(os.path.join(art_dir or user_art_dir(), it["file"]))
+            regions = artwork.place(geom, it["size"], it.get("x", 0.0), it.get("y", 0.0), it.get("angle", 0.0))
+            out.append(Engraving("art%d" % (i + 1), it["file"], regions, file=it["file"], notes=notes))
+            continue
         regions, family = text_regions(it["text"], it["size"], os.path.join(root, "out", ".cache"),
                                        it.get("font"), it.get("angle", 0.0), openscad, lang)
         dx, dy = float(it.get("x", 0.0)), float(it.get("y", 0.0))
@@ -455,10 +462,11 @@ def _shape_for_job(job, root, lib, openscad=None, want_stl=True):
     return design, bres.stl_path
 
 
-def run_job(job, root, lib, out_root=None, openscad=None, heightmap=True, stamp=None, lang=None):
+def run_job(job, root, lib, out_root=None, openscad=None, heightmap=True, stamp=None, lang=None,
+            art_dir=None):
     """Задание -> (design, plan, RunResult|None). RunResult=None при отказах плана."""
     from ..selection import rules
-    design, stl_path = design_for_job(job, root, lib, openscad)
+    design, stl_path = design_for_job(job, root, lib, openscad, art_dir=art_dir)
     plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"), lang=lang)
     if not plan.ok:
         return design, plan, None

@@ -185,19 +185,22 @@ class Groove(object):
 
 
 class Engraving(object):
-    """Надпись для V-фрезы: контуры букв в координатах детали."""
+    """Надпись или рисунок для V-фрезы: контуры в координатах детали.
 
-    def __init__(self, fid, text, regions, font=None, family=None):
+    text рисунка - имя файла; notes - [(ключ, параметры)], что из файла не взято."""
+
+    def __init__(self, fid, text, regions, font=None, family=None, file=None, notes=()):
         self.id, self.text, self.regions = str(fid), text, list(regions)
+        self.file, self.notes = file, list(notes)
         self.font, self.family = font, family
 
     def to_dict(self):
         return {"id": self.id, "text": self.text, "regions": [r.to_dict() for r in self.regions],
-                "font": self.font, "family": self.family}
+                "font": self.font, "family": self.family, "file": self.file}
 
     @classmethod
     def from_dict(cls, d):
-        return cls(d["id"], d["text"], [Region.from_dict(r) for r in d["regions"]], d.get("font"), d.get("family"))
+        return cls(d["id"], d["text"], [Region.from_dict(r) for r in d["regions"]], d.get("font"), d.get("family"), d.get("file"))
 
 
 class Design(object):

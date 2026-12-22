@@ -347,6 +347,7 @@ var ENGRAVE_FIELDS = [
   { k: 'text' }, { k: 'font' }, { k: 'size', num: true, min: 3 }, { k: 'angle', num: true },
   { k: 'x', num: true }, { k: 'y', num: true }
 ];
+var ART_FIELDS = ENGRAVE_FIELDS.filter(function (f) { return f.num; });
 function engraveField(item, f) {
   var value = item[f.k] === undefined ? (f.num ? 0 : '') : item[f.k];
   var input;
@@ -365,9 +366,11 @@ function engraveField(item, f) {
 function renderEngrave() {
   var j = state.job, items = j.options.engrave || [];
   var box = clear($('#job-engrave'));
+  $('#job-artwork-status').textContent = '';
   items.forEach(function (item, i) {
     box.appendChild(h('div', { class: 'engrave-item' }, [
-      h('div', { class: 'grid2' }, ENGRAVE_FIELDS.map(function (f) { return engraveField(item, f); })),
+      item.file ? h('div', { class: 'engrave-file', text: item.file }) : null,
+      h('div', { class: 'grid2' }, (item.file ? ART_FIELDS : ENGRAVE_FIELDS).map(function (f) { return engraveField(item, f); })),
       h('button', { type: 'button', class: 'btn small', text: t('engrave.remove'), onclick: function () {
         items.splice(i, 1);
         if (!items.length) delete j.options.engrave;
@@ -382,6 +385,29 @@ function addEngrave() {
   o.engrave = (o.engrave || []).concat({ text: 'Text', size: 20, x: 0, y: 0, angle: 0 });
   renderEngrave();
   schedulePreview();
+}
+async function addArtwork(file) {
+  var status = $('#job-artwork-status');
+  var job = state.job;
+  status.textContent = t('import.working');
+  try {
+    var data = await new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(r.result); };
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+    var res = await api('POST', '/api/artwork', { name: file.name, data: data });
+    if (state.job !== job) { status.textContent = ''; return; }
+    var size = Math.min(500, Math.max(3, Math.round(res.height * 10) / 10));
+    job.options.engrave = (job.options.engrave || []).concat({ file: res.file, size: size, x: 0, y: 0, angle: 0 });
+    renderEngrave();
+    schedulePreview();
+    status.textContent = [t('artwork.added', { file: res.file, w: res.width, h: res.height })]
+      .concat(res.notes.map(function (n) { return t(n.code, n.params); })).join(' ');
+  } catch (e) {
+    status.textContent = e.message;
+  }
 }
 function renderKeepouts() {
   var j = state.job;
@@ -510,7 +536,7 @@ function previewUrl() {
   var q = ['shape=' + enc(j.shape)];
   if (j.preset) q.push('preset=' + enc(j.preset));
   Object.keys(j.overrides).forEach(function (k) { q.push(enc(k) + '=' + enc(j.overrides[k])); });
-  var texts = (j.options.engrave || []).filter(function (e) { return e.text && e.text.trim() && e.size >= 3; });
+  var texts = (j.options.engrave || []).filter(function (e) { return (e.file || (e.text && e.text.trim())) && e.size >= 3; });
   if (texts.length) q.push('engrave=' + enc(JSON.stringify(texts)));
   return '/api/preview.svg?' + q.join('&');
 }
@@ -848,6 +874,11 @@ function initJobs() {
     else delete state.job.options.programs;
   });
   $('#job-engrave-add').addEventListener('click', addEngrave);
+  $('#job-artwork-add').addEventListener('click', function () { $('#job-artwork-file').click(); });
+  $('#job-artwork-file').addEventListener('change', function () {
+    if (this.files[0]) addArtwork(this.files[0]);
+    this.value = '';
+  });
   $('#job-bridge').addEventListener('change', function () {
     if (this.checked) state.job.options.keepout_profile = 'bridge';
     else delete state.job.options.keepout_profile;
