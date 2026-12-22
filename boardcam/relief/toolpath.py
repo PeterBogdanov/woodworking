@@ -15,7 +15,7 @@ from . import cutter
 from . import keepout
 
 GAP_MM = 20.0            # короче - фреза не поднимается, а идёт по верху заготовки
-MAX_FINISH_LOAD = 1.5    # мм, больше чистовой за проход - предупреждение
+MAX_FINISH_LOAD = 1.5    # мм за проход чистовой; больше - несколько заходов
 
 
 def _surface_z(z, width_mm, height_mm, x, y):
@@ -154,17 +154,31 @@ def contour_pass(g, z, width_mm, height_mm, allowance, stepover, z_safe, feed, p
     На спусках подача ограничена так, чтобы вертикальная скорость не превышала
     plunge. Участки, где снимать нечего, длиннее GAP_MM проходятся на z_safe.
     """
-    W = z.shape[1]
+    target = np.minimum(0.0, z + allowance)
+    return _follow(g, target, target < -1e-6, width_mm, height_mm, stepover, z_safe,
+                   feed, plunge, ox=ox, oy=oy, keepouts=keepouts, radius=radius)
+
+
+def _follow(g, target, active, width_mm, height_mm, stepover, z_safe, feed, plunge, *,
+            ox=0.0, oy=0.0, keepouts=None, radius=0.0):
+    """Растр по X на высоте target (сетка) по участкам, где active."""
+    W = target.shape[1]
+    H = target.shape[0]
     xs = _xs(width_mm, W)
     max_gap = GAP_MM / (width_mm / float(W - 1))
     segs = 0
     for k, y in enumerate(_rows(height_mm, stepover)):
-        zs = [min(0.0, _surface_z(z, width_mm, height_mm, x, y) + allowance) for x in xs]
+        gy = y / float(height_mm) * (H - 1)
+        i0 = min(int(gy), H - 1)
+        on = active[i0] | active[min(i0 + 1, H - 1)]
+        if not on.any():
+            continue
+        zs = [_surface_z(target, width_mm, height_mm, x, y) for x in xs]
         if keepouts is not None and len(keepouts) > 0:
             blk = list(keepout.blocked(keepouts, np.asarray(xs) + ox, y + oy, radius))
         else:
             blk = [False] * W
-        runs = _runs([v < -1e-6 for v in zs], blk, max_gap)
+        runs = _runs(list(on), blk, max_gap)
         for i, j in (runs if k % 2 == 0 else reversed(runs)):
             seq = range(i, j + 1) if k % 2 == 0 else range(j, i - 1, -1)
             prev = None
@@ -185,16 +199,51 @@ def contour_pass(g, z, width_mm, height_mm, allowance, stepover, z_safe, feed, p
     return segs
 
 
-def finish_load(heights, width_mm, height_mm, stock_thickness, rough, finish):
+def _rough_surface(z, width_mm, height_mm, rough, *, ox=0.0, oy=0.0, keepouts=None):
+    """Поверхность после черновой; z - карта в осях станка (строка 0 = Y0)."""
+    dia = float(rough.get("dia", 6.35))
+    tip = np.minimum(0.0, _tool_grid(z, width_mm, height_mm, rough) + float(rough.get("allowance", 0.5)))
+    if keepouts is not None and len(keepouts) > 0:
+        gx = ox + np.linspace(0.0, width_mm, tip.shape[1])
+        gy = oy + np.linspace(0.0, height_mm, tip.shape[0])
+        # центр черновой сюда не заходит, материал остаётся целым
+        tip = np.where(keepout.blocked(keepouts, gx[None, :], gy[:, None], dia / 2.0), 0.0, tip)
+    return cutter.sweep(tip.astype(np.float32), width_mm, height_mm, dia,
+                        rough.get("type", "flat"), angle=rough.get("angle"))
+
+
+def step_passes(g, zg, left, width_mm, height_mm, stepover, z_safe, feed, plunge, *,
+                ox=0.0, oy=0.0, keepouts=None, radius=0.0):
+    """Предварительные заходы чистовой там, где материала больше MAX_FINISH_LOAD.
+
+    zg - сетка кончика чистовой, left - материал над ней. Каждый заход опускается
+    на MAX_FINISH_LOAD, последний слой снимает обычный чистовой растр.
+    """
+    n = 0
+    while bool((left > (n + 1) * MAX_FINISH_LOAD + 1e-3).any()):
+        n += 1
+        depth = n * MAX_FINISH_LOAD
+        _follow(g, zg + np.maximum(0.0, left - depth), left > depth + 1e-3,
+                width_mm, height_mm, stepover, z_safe, feed, plunge,
+                ox=ox, oy=oy, keepouts=keepouts, radius=radius)
+    return n
+
+
+def finish_load(heights, width_mm, height_mm, stock_thickness, rough, finish, *,
+                ox=0.0, oy=0.0, keepouts=None):
     """Сколько черновая оставляет чистовой: (максимум мм, доля площади глубже MAX_FINISH_LOAD).
 
-    Больше припуска остаётся там, куда черновая фреза не пролезает.
+    Больше припуска остаётся там, куда черновая фреза не пролезает. Полосы внутри
+    запретных зон, куда не заходит и чистовая, не считаются.
     """
-    z = np.asarray(heights, dtype=np.float32) - float(stock_thickness)
-    tip = np.minimum(0.0, _tool_grid(z, width_mm, height_mm, rough) + float(rough.get("allowance", 0.5)))
-    left = cutter.sweep(tip, width_mm, height_mm, float(rough.get("dia", 6.35)),
-                        rough.get("type", "flat"), angle=rough.get("angle"))
+    z, _ = _prepare(heights, stock_thickness, None)
+    left = _rough_surface(z, width_mm, height_mm, rough, ox=ox, oy=oy, keepouts=keepouts)
     left = left - _tool_grid(z, width_mm, height_mm, finish)
+    if keepouts is not None and len(keepouts) > 0:
+        gx = ox + np.linspace(0.0, width_mm, left.shape[1])
+        gy = oy + np.linspace(0.0, height_mm, left.shape[0])
+        left = np.where(keepout.blocked(keepouts, gx[None, :], gy[:, None],
+                                        float(finish.get("dia", 6.35)) / 2.0), 0.0, left)
     return float(left.max()), float((left > MAX_FINISH_LOAD).mean())
 
 
@@ -338,8 +387,12 @@ def _emit_rough(g, z, width_mm, height_mm, rough, z_safe, *,
 
 
 def _emit_finish(g, z, width_mm, height_mm, finish, z_safe, *,
-                 ox=0.0, oy=0.0, keepouts=None, raster_angle=0):
-    """Добавить в g чистовую часть траектории."""
+                 ox=0.0, oy=0.0, keepouts=None, raster_angle=0, rough=None):
+    """Добавить в g чистовую часть траектории.
+
+    rough - параметры черновой, которая прошла раньше: по ним места, где
+    она оставила много, проходятся в несколько заходов.
+    """
     angle = normalize_raster_angle(raster_angle)
     finish = dict(finish or {})
     finish_dia = float(finish.get("dia", 6.35))
@@ -351,6 +404,11 @@ def _emit_finish(g, z, width_mm, height_mm, finish, z_safe, *,
     if keepouts is not None and len(keepouts) > 0:
         g.c("( keep-out zones: %d, tool radius %.2f mm )" % (len(keepouts), radius))
     zg = _tool_grid(z, width_mm, height_mm, finish)
+    if rough:
+        left = _rough_surface(z, width_mm, height_mm, rough, ox=ox, oy=oy, keepouts=keepouts) - zg
+        step_passes(g, zg, left, width_mm, height_mm, finish_stepover, z_safe,
+                    float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)),
+                    ox=ox, oy=oy, keepouts=keepouts, radius=radius)
     finish_pass(g, zg, width_mm, height_mm, finish_stepover, z_safe,
                 float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)),
                 ox=ox, oy=oy, keepouts=keepouts, radius=radius, raster_angle=angle)
@@ -368,12 +426,12 @@ def generate_rough(heights, width_mm, height_mm, stock_thickness, rough, machine
 
 
 def generate_finish(heights, width_mm, height_mm, stock_thickness, finish, machine, *,
-                    ox=0.0, oy=0.0, keepouts=None, raster_angle=0):
+                    ox=0.0, oy=0.0, keepouts=None, raster_angle=0, rough=None):
     """Чистовая часть рельефа → GCode (отдельная программа)."""
     z, z_safe = _prepare(heights, stock_thickness, machine)
     g = GCode()
     _emit_finish(g, z, width_mm, height_mm, finish, z_safe,
-                 ox=ox, oy=oy, keepouts=keepouts, raster_angle=raster_angle)
+                 ox=ox, oy=oy, keepouts=keepouts, raster_angle=raster_angle, rough=rough)
     return g
 
 
@@ -391,5 +449,5 @@ def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machi
     _emit_rough(g, z, width_mm, height_mm, rough, z_safe,
                 ox=ox, oy=oy, keepouts=keepouts)
     _emit_finish(g, z, width_mm, height_mm, finish, z_safe,
-                 ox=ox, oy=oy, keepouts=keepouts, raster_angle=raster_angle)
+                 ox=ox, oy=oy, keepouts=keepouts, raster_angle=raster_angle, rough=rough)
     return g

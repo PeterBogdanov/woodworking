@@ -99,3 +99,73 @@ def test_finish_load_reports_narrow_places():
     slot[:, 57:64] = STOCK - 4.0      # 3 mm wide, the 6.35 mm tool does not fit
     left, share = toolpath.finish_load(slot, SIZE, SIZE, STOCK, ROUGH, FINISH)
     assert left == pytest.approx(4.0, abs=0.05) and 0.0 < share < 0.1
+
+
+def slot(depth):
+    """3 mm wide slot: the 6.35 mm roughing tool does not fit."""
+    heights = np.full((N, N), STOCK, dtype=np.float32)
+    heights[:, 57:64] = STOCK - depth
+    return heights
+
+
+def max_bite(moves, field, dia):
+    """Largest depth the tool centre removes in one cutting move; field is updated."""
+    step = SIZE / (N - 1)
+    yy, xx = np.mgrid[0:N, 0:N] * step
+    bite = 0.0
+    for x0, y0, z0, x1, y1, z1, cutting in moves:
+        if not cutting:
+            continue
+        i, j = int(round(y1 / step)), int(round(x1 / step))
+        bite = max(bite, field[i, j] - z1)
+        mask = (xx - x1) ** 2 + (yy - y1) ** 2 <= (dia / 2.0) ** 2
+        field[mask] = np.minimum(field[mask], z1)
+    return bite
+
+
+@pytest.mark.parametrize("depth, extra", [(1.4, 0), (4.0, 2), (6.0, 3)])
+def test_finishing_takes_narrow_places_in_steps(depth, extra):
+    heights = slot(depth)
+    finish = dict(FINISH, stepover=0.5)
+    single = toolpath.generate_finish(heights, SIZE, SIZE, STOCK, finish, MACHINE)
+    steps = toolpath.generate_finish(heights, SIZE, SIZE, STOCK, finish, MACHINE, rough=ROUGH)
+    assert min(m[5] for m in steps.moves) == pytest.approx(-depth, abs=0.01)
+    assert steps.L[-len(single.L) + 1:] == single.L[1:], "the last pass is the usual raster"
+    levels = {round(m[5], 2) for m in steps.moves[:len(steps.moves) - len(single.moves)] if m[6]}
+    assert {-1.5 * k for k in range(1, extra + 1)} <= levels
+    assert bool(levels) == bool(extra)
+    rough = toolpath.generate_rough(heights, SIZE, SIZE, STOCK, ROUGH, MACHINE)
+    left = cut(rough.moves, ROUGH["dia"])
+    if depth > toolpath.MAX_FINISH_LOAD:
+        assert max_bite(single.moves, left.copy(), FINISH["dia"]) > toolpath.MAX_FINISH_LOAD + 0.5
+    assert max_bite(steps.moves, left.copy(), FINISH["dia"]) <= toolpath.MAX_FINISH_LOAD + 0.05
+
+
+def test_steps_only_where_needed():
+    steps = toolpath.generate_finish(slot(4.0), SIZE, SIZE, STOCK, FINISH, MACHINE, rough=ROUGH)
+    single = toolpath.generate_finish(slot(4.0), SIZE, SIZE, STOCK, FINISH, MACHINE)
+    extra = steps.moves[:len(steps.moves) - len(single.moves)]
+    xs = [m[3] for m in extra if m[6]]
+    assert xs and min(xs) > 27.0 and max(xs) < 33.0
+    wide = toolpath.generate_finish(bowl(8.0), SIZE, SIZE, STOCK, FINISH, MACHINE, rough=ROUGH)
+    assert wide.L == toolpath.generate_finish(bowl(8.0), SIZE, SIZE, STOCK, FINISH, MACHINE).L
+
+
+def test_steps_stay_clear_of_a_clamp():
+    from boardcam.relief import keepout
+    zones = keepout.normalize([{"x0": 20, "y0": 20, "x1": 35, "y1": 35, "z": 5}])
+    heights = slot(4.0)
+    steps = toolpath.generate_finish(heights, SIZE, SIZE, STOCK, FINISH, MACHINE, keepouts=zones, rough=ROUGH)
+    assert keepout.check(steps.moves, zones, FINISH["dia"] / 2.0) == []
+    levels = {round(m[5], 2) for m in steps.moves if m[6]}
+    assert {-1.5, -3.0, -4.0} <= levels
+
+
+def test_warning_text_has_all_parameters():
+    """The warning text gets all its parameters in both languages."""
+    from boardcam import i18n
+    left, share = toolpath.finish_load(slot(4.0), SIZE, SIZE, STOCK, ROUGH, FINISH)
+    params = {"left": left, "limit": toolpath.MAX_FINISH_LOAD, "area": share * 100.0, "dia": 6.35, "count": 3}
+    for lang in ("en", "ru"):
+        text = i18n.t("relief.finish_load", lang, **params)
+        assert "4.0" in text and "1.5" in text and "3" in text and "{" not in text

@@ -911,7 +911,7 @@
     "relief.keepout": "Tool enters keep-out zone {id} below the clamp: X={x:.1f}, Y={y:.1f}, Z={z:.2f}",
     "relief.keepout_z": "Safe Z raised to {z:.1f} mm to clear the clamps",
     "relief.finish_not_ball": "Finishing tool {tool} is {type}, not a ball nose: expect terraces on slopes; a D{dia:.2f} cutter also leaves material in narrow detail",
-    "relief.finish_load": "The D{dia:.2f} roughing tool does not fit everywhere: up to {left:.1f} mm is left for the finishing tool in one pass (over {limit:.1f} mm on {area:.1f}% of the area). Lower the finishing feed, or use a smaller roughing tool",
+    "relief.finish_load": "The D{dia:.2f} roughing tool does not fit everywhere: up to {left:.1f} mm is left on {area:.1f}% of the area. The finishing tool takes these places in steps of {limit:.1f} mm, passes: {count}",
     "relief.summaryBlank": "Blank: {w:.0f} × {h:.0f} mm, relief at X {x:.1f} · Y {y:.1f}",
     "relief.summaryKeepouts": "Keep-out zones: {n}",
     "errors.relief.outside_blank": "Relief {w:.0f} × {h:.0f} mm at X {x:.1f} · Y {y:.1f} does not fit the {bw:.0f} × {bh:.0f} mm blank",

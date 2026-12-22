@@ -26,6 +26,7 @@
 import http.server
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -783,16 +784,18 @@ def make_handler(root, user_jobs_dir=None):
                 mask = keepout.blocked(kos, gx[None, :], gy[:, None], finish_dia / 2.0)
                 machined = np.where(mask, np.float32(stock_thickness), machined)
 
-            left, share = toolpath.finish_load(heights, width, height, stock_thickness, rough, finish)
+            left, share = toolpath.finish_load(heights, width, height, stock_thickness, rough, finish,
+                                               ox=ox, oy=oy, keepouts=kos)
             if left > toolpath.MAX_FINISH_LOAD:
                 notes.append({"code": "relief.finish_load",
                               "params": {"left": left, "limit": toolpath.MAX_FINISH_LOAD,
-                                         "area": share * 100.0, "dia": float(rough["dia"])}})
+                                         "area": share * 100.0, "dia": float(rough["dia"]),
+                                         "count": int(math.ceil(left / toolpath.MAX_FINISH_LOAD - 1e-3))}})
 
             place = {"ox": ox, "oy": oy, "keepouts": kos}
             rough_g = toolpath.generate_rough(heights, width, height, stock_thickness, rough, machine, **place)
             finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine,
-                                                raster_angle=raster_angle, **place)
+                                                raster_angle=raster_angle, rough=rough, **place)
             v = validate(rough_g.moves + finish_g.moves, blank_w, blank_h, max_depth, rough)
             v["warnings"] = notes + v["warnings"]
             v["errors"] += keepout.check(rough_g.moves, kos, float(rough.get("dia", 6.35)) / 2.0)
