@@ -22,6 +22,11 @@ def zero_note(blank, side="top", lang=None):
     return s
 
 
+def spindle_start(rpm, lang=None):
+    """Пуск шпинделя с паузой на разгон."""
+    return ["S%d M3" % rpm, "G4 P3.0 (" + i18n.t("gcode.header.spinup_pause", lang) + ")"]
+
+
 def header_lines(title, tool, ctx, lang=None):
     """ctx: dict(openscad_version, shape, preset, job, stamp, zero, blank, material, machine)."""
     m = ctx.get("machine") or {}
@@ -57,8 +62,7 @@ def header_lines(title, tool, ctx, lang=None):
     L.append("( MSG: " + i18n.t("gcode.header.spindle_msg", lang, router=router_name,
                                dial=dial_val, rpm=tool["rpm"]) + " )")
     L.append("M5")
-    L.append("S%d M3" % tool["rpm"])
-    L.append("G4 P3.0 (" + i18n.t("gcode.header.spinup_pause", lang) + ")")
+    L += spindle_start(tool["rpm"], lang)
     L.append("G0 Z" + _fnum(ctx["z_safe"]))
     return L
 

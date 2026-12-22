@@ -73,3 +73,25 @@ def test_job_count_validation():
         except JobError:
             continue
         raise AssertionError("count %r accepted" % (bad,))
+
+
+def test_copies_share_one_program(tmp_path):
+    """Every copy is cut before the single M30, each spindle start has a spin-up pause."""
+    from boardcam.jobs.run import generate
+    lib = store.load(os.path.join(ROOT, "data"))
+    design = _design()
+    plan = rules.plan(design, lib, None, {}, {"count": 2})
+    out = tmp_path / "run"
+    assert generate(design, plan, lib, str(out)).ok
+    programs = list((out / "nc").glob("*.nc"))
+    assert programs
+    for path in programs:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert lines.count("M30") == 1 and lines[-2:] == ["M5", "M30"]
+        starts = [i for i, line in enumerate(lines) if line.endswith(" M3")]
+        assert len(starts) == 2
+        for i in starts:
+            assert lines[i + 1].startswith("G4 P3.0")
+        # between the copies the tool is lifted before the spindle stops
+        assert lines[starts[1] - 1] == "M5"
+        assert lines[starts[1] - 2].startswith("G0 Z")

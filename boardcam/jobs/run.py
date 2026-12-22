@@ -95,8 +95,12 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
             # копии одинаковые: геометрия считается один раз, меняется только смещение
             for k, (dx, dy) in enumerate(offsets):
                 if k:
-                    # предыдущая копия закончилась M05 - шпиндель надо включить снова
-                    g.c("S%d M03" % tool["rpm"])
+                    # предыдущая копия закончилась M05 M30: конец программы убираем,
+                    # шпиндель включаем снова с паузой на разгон
+                    if g.L and g.L[-1] == "M30":
+                        g.L.pop()
+                    for line in redline.spindle_start(tool["rpm"], lang):
+                        g.c(line)
                 g.ox, g.oy = off[0] + dx, off[1] + (dy if side == "top" else -dy)
                 if op.kind == "rough":
                     ops.op_rough(g, [(pk, depths[pk.fid], fillets[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
