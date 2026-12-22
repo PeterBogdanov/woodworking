@@ -177,7 +177,8 @@ def cmd_library(args, lang=None):
         rec = json.loads(args.what)
         errors = store.upsert(lib, args.kind, rec)
     elif args.action == "remove":
-        errors = store.remove(lib, args.kind, args.what, os.path.join(root, "jobs"))
+        from .jobs.dirs import user_jobs_dir
+        errors = store.remove(lib, args.kind, args.what, [user_jobs_dir(), os.path.join(root, "jobs")])
     else:
         raise SystemExit("library: list | add <kind> <json> | remove <kind> <id>")
     if errors:

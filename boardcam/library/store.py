@@ -252,22 +252,27 @@ def upsert(lib, kind, rec):
 
 
 def references_in_jobs(jobs_dir, kind, rid):
-    """Какие задания ссылаются на запись (материал или фрезу)."""
+    """Какие задания ссылаются на запись (материал или фрезу).
+
+    jobs_dir — каталог или список каталогов (пользовательские + примеры).
+    """
     out = []
-    if not jobs_dir or not os.path.isdir(jobs_dir):
-        return out
-    for fn in sorted(os.listdir(jobs_dir)):
-        if not fn.endswith(".json"):
+    dirs = [jobs_dir] if isinstance(jobs_dir, str) else list(jobs_dir or [])
+    for d in dirs:
+        if not d or not os.path.isdir(d):
             continue
-        try:
-            with open(os.path.join(jobs_dir, fn), encoding="utf-8") as f:
-                j = json.load(f)
-        except (OSError, ValueError):
-            continue
-        if kind == "materials" and j.get("material") == rid:
-            out.append(fn)
-        if kind == "tools" and rid in (j.get("tools") or {}).values():
-            out.append(fn)
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".json") or fn in out:
+                continue
+            try:
+                with open(os.path.join(d, fn), encoding="utf-8") as f:
+                    j = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if kind == "materials" and j.get("material") == rid:
+                out.append(fn)
+            if kind == "tools" and rid in (j.get("tools") or {}).values():
+                out.append(fn)
     return out
 
 

@@ -121,10 +121,13 @@ class ApiError(Exception):
         self.params = dict(params) if params else {}
 
 
-def make_handler(root):
+def make_handler(root, user_jobs_dir=None):
+    """user_jobs_dir: where user jobs are saved; default $BOARDCAM_JOBS_DIR or ~/boardcam-data/jobs.
+    <root>/jobs holds the read-only example jobs."""
+    from .jobs.dirs import JobDirs, user_jobs_dir as _default_user_dir
     ui_dir = os.path.join(root, "ui")
     out_dir = os.path.join(root, "out")
-    jobs_dir = os.path.join(root, "jobs")
+    jobs = JobDirs(os.path.join(root, "jobs"), user_jobs_dir or _default_user_dir())
     data_dir = os.path.join(root, "data")
     shapes_dir = os.path.join(root, "shapes")
 
@@ -464,7 +467,7 @@ def make_handler(root):
                     store.save(lib)
                 return self._json({"ok": not errors, "errors": errors})
             if method == "DELETE" and len(rest) == 2 and rest[0] in ("tools", "materials"):
-                errors = store.remove(lib, rest[0], rest[1], jobs_dir)
+                errors = store.remove(lib, rest[0], rest[1], jobs.dirs())
                 if not errors:
                     store.save(lib)
                 return self._json({"ok": not errors, "errors": errors})
@@ -472,10 +475,10 @@ def make_handler(root):
 
         def _jobs(self, method, rest):
             if method == "GET" and not rest:
-                return self._json(jobfile.list_jobs(jobs_dir))
+                return self._json(jobs.list())
             if method == "GET" and len(rest) == 1:
-                p = os.path.join(jobs_dir, rest[0] + ".json")
-                if not os.path.isfile(p):
+                p = jobs.find(rest[0])
+                if p is None:
                     raise ApiError(404, "errors.http.not_found")
                 return self._json(jobfile.load_job(p))
             if method == "POST" and not rest:
@@ -483,22 +486,23 @@ def make_handler(root):
                     job = jobfile.validate_job(self._body())
                 except jobfile.JobError as e:
                     raise ApiError(400, e.code, e.params)
-                os.makedirs(jobs_dir, exist_ok=True)
-                jobfile.save_job(job, jobs_dir)
+                jobs.save(job)
                 return self._json({"ok": True, "name": job["name"]})
             if method == "DELETE" and len(rest) == 1:
-                p = os.path.join(jobs_dir, rest[0] + ".json")
-                if not os.path.isfile(p):
+                try:
+                    removed = jobs.delete(rest[0])
+                except jobfile.JobError as e:
+                    raise ApiError(403, e.code, e.params)
+                if not removed:
                     raise ApiError(404, "errors.http.not_found")
-                os.remove(p)
                 return self._json({"ok": True})
             raise ApiError(404, "errors.http.not_found")
 
         def _job_from_body(self):
             body = self._body()
             if set(body.keys()) <= {"name"} and body.get("name"):
-                p = os.path.join(jobs_dir, body["name"] + ".json")
-                if not os.path.isfile(p):
+                p = jobs.find(str(body["name"]))
+                if p is None:
                     raise ApiError(404, "errors.http.not_found")
                 return jobfile.load_job(p)
             try:

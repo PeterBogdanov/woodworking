@@ -234,10 +234,17 @@ function renderJobList() {
       onclick: function () { selectJob(j.name); }
     }, [
       h('b', { text: j.name }),
+      j.source === 'example' ? h('span', { class: 'muted', text: t('jobs.exampleTag'), title: t('jobs.exampleHint') }) : null,
       h('span', { class: 'muted', text: [j.shape, j.preset].filter(Boolean).join(' / ') }),
       h('span', { class: 'muted', text: j.material || '' })
     ]));
   });
+}
+// Built-in examples (source 'example') are read-only on the server: only user jobs can be deleted.
+function jobDeletable(j) {
+  if (!j || !j._saved) return false;
+  var listed = (state.jobs || []).filter(function (x) { return x.name === j.name; })[0];
+  return !listed || listed.source !== 'example';
 }
 function normalizeJob(j) {
   j.schema = 1;
@@ -312,7 +319,7 @@ function fillEditor() {
   if ($('#job-count-hint')) $('#job-count-hint').textContent = t('jobs.countHint');
   $('#job-notes').value = j.notes;
   renderKeepouts();
-  $('#job-delete').disabled = !j._saved;
+  $('#job-delete').disabled = !jobDeletable(j);
   $('#job-confirm').hidden = true;
   schedulePreview();
 }
@@ -522,7 +529,7 @@ function drawJobZones() {
 /* --- кнопки задания --- */
 function jobBusy(on, statusNode) {
   ['#job-save', '#job-delete', '#job-plan', '#job-generate'].forEach(function (s) { $(s).disabled = on; });
-  if (!on && state.job) $('#job-delete').disabled = !state.job._saved;
+  if (!on && state.job) $('#job-delete').disabled = !jobDeletable(state.job);
   var st = clear($('#job-status'));
   if (statusNode) st.appendChild(statusNode);
 }
