@@ -91,7 +91,7 @@ def test_copies_share_one_program(tmp_path):
         starts = [i for i, line in enumerate(lines) if line.endswith(" M3")]
         assert len(starts) == 2
         for i in starts:
-            assert lines[i + 1].startswith("G4 P3.0")
+            assert lines[i + 1].startswith("G4 P5.0")
         # between the copies the tool is lifted before the spindle stops
         assert lines[starts[1] - 1] == "M5"
         assert lines[starts[1] - 2].startswith("G0 Z")

@@ -296,7 +296,7 @@
     "gcode.header.stock_whole": "STOCK    : {x:.1f} x {y:.1f} x {t:.1f} mm, whole blank, zero at corner",
     "gcode.header.control": "CONTROL  : {controller} - {name}, field {fx:.0f} x {fy:.0f} mm",
     "gcode.header.spindle_msg": "CHECK SPINDLE: {router} DIAL ~{dial:.1f}, S{rpm}",
-    "gcode.header.spinup_pause": "3-SECOND PAUSE TO SPIN UP THE SPINDLE",
+    "gcode.header.spinup_pause": "{sec:.0f}-SECOND PAUSE TO SPIN UP THE SPINDLE",
     "gcode.contour_pass": {
       "one": "contour pass at {rt:.3f} from wall: {runs} run, {nbad} pts skipped (too narrow)",
       "other": "contour pass at {rt:.3f} from wall: {runs} runs, {nbad} pts skipped (too narrow)"

@@ -80,7 +80,7 @@ class TestReliefApi(unittest.TestCase):
 
         for program in (rough_nc, finish_nc):
             self.assertEqual(program.count("( MSG: "), 1)
-            self.assertIn("G4 P3.0", program)
+            self.assertIn("G4 P5.0", program)
             lines = [line.strip() for line in program.splitlines() if line.strip()]
             self.assertGreaterEqual(len(lines), 2)
             self.assertEqual(lines[-2:], ["M5", "M30"])

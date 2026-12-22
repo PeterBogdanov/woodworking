@@ -22,9 +22,12 @@ def zero_note(blank, side="top", lang=None):
     return s
 
 
+SPINUP_SEC = 5.0    # пауза на разгон роутера, с
+
+
 def spindle_start(rpm, lang=None):
     """Пуск шпинделя с паузой на разгон."""
-    return ["S%d M3" % rpm, "G4 P3.0 (" + i18n.t("gcode.header.spinup_pause", lang) + ")"]
+    return ["S%d M3" % rpm, "G4 P%.1f (" % SPINUP_SEC + i18n.t("gcode.header.spinup_pause", lang, sec=SPINUP_SEC) + ")"]
 
 
 def header_lines(title, tool, ctx, lang=None):

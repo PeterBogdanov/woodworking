@@ -6,7 +6,7 @@
 - [x] **Safe MASSO G3 + Makita RT0701C postprocessor**:
   - Pre-raise to safe height `z_safe` (from `machine.json`, default 9 mm).
   - Operator warning `( MSG: CHECK SPINDLE: Makita RT0701C DIAL ~X, S... )`.
-  - `G4 P3.0` delay (3 seconds) after `M03` to guarantee the manual router reaches speed before plunging.
+  - `G4 P5.0` delay (5 seconds) after `M3` to guarantee the manual router reaches speed before plunging.
   - Re-check of `z_safe` height.
 
 ---

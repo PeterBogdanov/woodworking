@@ -44,5 +44,5 @@ def test_program_matches_controller_dialect(lang):
     code = "\n".join(line.partition("(")[0] for line in lines)
     assert "G94" not in code
     assert not re.search(r"\b[GM]0\d", code)
-    assert code.index("S16000 M3") < code.index("G4 P3.0") < code.index("G1 X1")
+    assert code.index("S16000 M3") < code.index("G4 P5.0") < code.index("G1 X1")
     assert lines[-2:] == ["M5", "M30"]

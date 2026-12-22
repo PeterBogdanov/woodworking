@@ -307,7 +307,7 @@
     "gcode.header.stock_whole": "STOCK    : {x:.1f} x {y:.1f} x {t:.1f} мм, вся заготовка, ноль в углу",
     "gcode.header.control": "CONTROL  : {controller} - {name}, поле {fx:.0f} x {fy:.0f} мм",
     "gcode.header.spindle_msg": "ПРОВЕРЬТЕ ШПИНДЕЛЬ: {router} ДИСК ~{dial:.1f}, S{rpm}",
-    "gcode.header.spinup_pause": "ПАУЗА 3 СЕК НА РАСКРУТКУ ШПИНДЕЛЯ",
+    "gcode.header.spinup_pause": "ПАУЗА {sec:.0f} СЕК НА РАСКРУТКУ ШПИНДЕЛЯ",
     "gcode.contour_pass": {
       "one": "обход контура на {rt:.3f} от стенки: {runs} проход, {nbad} точек пропущено (узко)",
       "few": "обход контура на {rt:.3f} от стенки: {runs} прохода, {nbad} точек пропущено (узко)",
