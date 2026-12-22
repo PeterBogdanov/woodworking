@@ -638,6 +638,7 @@ def make_handler(root):
 
             from .jobs import jobfile
             from .relief import depth, keepout, relief as relmod, simulate, toolpath
+            from .relief import preview as relpreview
             from .relief.validate import validate
             from .surface import _Blank
 
@@ -794,7 +795,12 @@ def make_handler(root):
 
             depth_png = _png_b64((hm // 257).astype("uint8"))
             relief_png = _hillshade_b64(heights)
-            machined_png = _hillshade_b64(machined)
+            # Whole-blank preview: clamp zones outside the relief stay visible,
+            # the band marks the strip the larger tool stays out of.
+            clearance = max(float(rough.get("dia") or 0.0), finish_dia) / 2.0
+            machined_png = _png_b64(relpreview.machined_preview(
+                machined, width, height, ox, oy, blank_w, blank_h,
+                stock_thickness, kos, clearance=clearance))
 
             os.makedirs(out_dir, exist_ok=True)
             stl_path = os.path.join(out_dir, "relief.%s.stl" % stamp)

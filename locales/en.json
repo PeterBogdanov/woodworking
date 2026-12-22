@@ -861,7 +861,7 @@
     "relief.depthPreview": "Heightmap",
     "relief.reliefPreview": "Relief (preview)",
     "relief.machinedPreview": "Machined result (simulation)",
-    "relief.machinedHint": "Features finer than the finish tool diameter are smoothed — the thicker the tool, the coarser the result.",
+    "relief.machinedHint": "Features finer than the finish tool diameter are smoothed — the thicker the tool, the coarser the result. The image covers the whole blank: orange hatching marks keep-out zones, the yellow band is the strip the tool stays out of (tool radius).",
     "relief.summary": "Summary",
     "relief.summaryRoughTool": "Roughing tool: {tool}",
     "relief.summaryTool": "Finish tool: {tool}",
