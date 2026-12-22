@@ -1,0 +1,9 @@
+{
+ "fileFormatVersion": "1",
+ "parameterSets": {
+  "figurine-200": {
+   "blank_x": "170", "blank_y": "230", "blank_thick": "18", "height": "200", "width": "140", "thick": "18",
+   "tiers": "4", "trunk_w": "30", "trunk_h": "20", "star": "true", "star_r": "20", "tip_r": "2", "notch_r": "4"
+  }
+ }
+}

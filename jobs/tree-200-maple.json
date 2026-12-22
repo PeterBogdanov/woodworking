@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "name": "tree-200-maple",
+ "shape": "tree",
+ "mesh": null,
+ "preset": "figurine-200",
+ "overrides": {},
+ "material": "maple",
+ "tools": {},
+ "options": {
+  "flatten": "auto",
+  "profile_mode": "auto",
+  "roundover": "off",
+  "count": 1
+ },
+ "notes": "flat Christmas-tree figurine 200 mm, 4 tiers, star; profile only"
+}
