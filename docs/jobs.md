@@ -37,6 +37,7 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
 | `profile_mode` | `auto` / `full` / `flip` | profile in one setup / with a flip |
 | `count` | 1…99 | number of copies on the blank |
 | `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | top edge rounding |
+| `programs` | `separate` / `single` | a file per operation / one file with tool changes (see below) |
 | `keepouts` | list of zones (see below) | excluded zones — clamps |
 
 ## Pocket roughing (`roughing`)
@@ -47,6 +48,19 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
   A pocket barely wider than the bit is still cut at full width by the wall pass.
 - Feed and depth per level come from the tool library and are the same for both, so `adaptive` takes about twice as long.
   It pays off in hard wood, or after a cutting test with a larger `doc`.
+
+## One file with tool changes (`programs`)
+
+- `separate` (default): a file per operation, no tool change commands. Change the bit by hand and probe Z before each file.
+- `single`: all operations of the top side go into `01_all_tools.nc`; the controller asks for each bit and measures it.
+  Surfacing (Z is zeroed again after it) and the side cut after a flip stay in their own files.
+- Needs a tool setter and, on the RTS-2, Tool Change Mode = Manual. If the mode is Disabled, the controller skips `M6` silently;
+  the `M0` pause after every change shows the expected bit, so compare it before pressing Start.
+- Before the relay is connected set the spindle to Manual: the controller asks to switch the router on and off.
+  With the relay set it to On/Off. The program is the same.
+- Order: Home All → tool number on the screen matches the bit → measure the bit → probe X Y Z → start.
+- Every bit needs its own number (`num`, T) in the library: a repeated number would skip the change, so such a job is refused.
+- Not checked on the machine yet: run the first program in the air.
 
 ## Top edge rounding (`roundover`)
 

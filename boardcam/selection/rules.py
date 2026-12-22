@@ -21,7 +21,7 @@ from . import messages as M
 
 
 class OpSpec(object):
-    """Одна операция = один файл .nc."""
+    """Одна операция. Операции с одинаковым filename пишутся в один файл .nc."""
 
     def __init__(self, kind, filename, role, title, **extra):
         self.kind, self.filename, self.role, self.title = kind, filename, role, title
@@ -131,6 +131,7 @@ class Plan(object):
         self.keepouts = []       # зоны запрета (прижимы): id, ring (деталь), ring_m (машина), z
         self.keepout_clearance = None  # (profile path in part coords, half width mm) or None
         self.roughing = "raster"  # черновая карманов: "raster" или "adaptive"
+        self.programs = "separate"  # "separate" - файл на операцию, "single" - один файл с M6
         self.bridges = []        # прижимы на линии контура: (кольцо в машинных коорд., зазор центра фрезы)
         self.roundover_scope = "off"   # off | outer | pockets | holes | all
 
@@ -155,11 +156,35 @@ class Plan(object):
                 "layout": self.layout,
                 "raster": getattr(self, "raster_strategy", "polar"),
                 "roughing": self.roughing,
+                "programs": self.programs,
                 "flatten_total": self.flatten_total,
                 "material": self.material["id"] if self.material else None,
                 "keepouts": [{"id": ko["id"], "z": ko["z"], "status": ko.get("status", "ok"),
                               "ring_m": [[round(x, 3), round(y, 3)] for (x, y) in ko["ring_m"]]}
                              for ko in self.keepouts]}
+
+
+def _join_programs(pl):
+    """Операции верхней стороны - в один файл со сменой фрез (M6).
+
+    Торцовка остаётся отдельной (после неё Z обнуляют заново), низ после переворота тоже;
+    он уходит в конец списка. Контроллер различает фрезы только по номеру, поэтому
+    номера обязаны быть и не должны совпадать."""
+    seen = {}
+    for op in pl.ops:
+        tool = pl.tools[op.role]
+        num = tool.get("num")
+        if isinstance(num, bool) or not isinstance(num, int) or num < 1:
+            pl.refuse("TOOL_NUM_MISSING", tool=tool["id"])
+        elif seen.setdefault(num, tool["id"]) != tool["id"]:
+            pl.refuse("TOOL_NUM_DUPLICATE", num=num, a=seen[num], b=tool["id"])
+    flat = [op for op in pl.ops if op.kind == "flatten"]
+    bottom = [op for op in pl.ops if op.extra.get("side") == "bottom"]
+    top = [op for op in pl.ops if op not in flat and op not in bottom]
+    if len(top) > 1:
+        for op in top:
+            op.filename = "01_all_tools.nc"
+    pl.ops = flat + top + bottom
 
 
 def cam_pockets_for(design):
@@ -222,6 +247,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
         pk.strategy = strategy
     pl.raster_strategy = strategy
     pl.roughing = options.get("roughing", "raster")
+    pl.programs = options.get("programs", "separate")
     blank, thick = design.blank, design.thick
     min_floor = float(lib.machine.get("min_floor", 3.0))
 
@@ -470,4 +496,6 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
         pl.ops.append(OpSpec("roundover", "04_roundover_%s.nc" % roundover_tool["id"], "roundover",
                              i18n.t("selection.op_title.roundover", pl.lang, name=roundover_tool["name"]),
                              depth=float(roundover_tool.get("doc", 0.0))))
+    if pl.programs == "single":
+        _join_programs(pl)
     return pl

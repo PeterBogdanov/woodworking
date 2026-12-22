@@ -38,8 +38,11 @@ def _hits_keepout(x0, y0, z0, x1, y1, z1, ko, r):
     return any(_in_keepout(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, ko, r) for i in range(n + 1))
 
 
-def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=None, tool_radius=0.0):
-    """Список проблем (пустой = OK)."""
+def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=None, tool_radius=0.0, tool_radii=None):
+    """Список проблем (пустой = OK).
+
+    tool_radii = {номер: радиус} - для программы со сменой фрез (строки T<номер>).
+    G53 G0 Z0 - подъём на верх оси Z: до следующего Z высота считается бесконечной."""
     if blank.origin == 'corner':
         lox, hix = -0.02, blank.size_x + 0.02
         loy, hiy = -0.02, blank.size_y + 0.02
@@ -56,6 +59,13 @@ def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=N
         for ln, line in enumerate(fh, 1):
             line = line.split('(')[0].strip()
             if not line:
+                continue
+            if tool_radii:
+                t = re.match(r'T(\d+)$', line)
+                if t:
+                    tool_radius = tool_radii[int(t.group(1))]
+            if line == "G53 G0 Z0":
+                mode, z = 0, math.inf
                 continue
             m = re.match(r'G0*([013])\b', line)
             if m:
@@ -80,7 +90,7 @@ def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=N
                 probs.append(i18n.t("lint.outside", lang, ln=ln, x=nx, y=ny))
             if nz < zmin:
                 probs.append(i18n.t("lint.z_too_deep", lang, ln=ln, z=nz, limit=zmin))
-            if nz > z_retract + 15.0:
+            if math.isfinite(nz) and nz > z_retract + 15.0:
                 probs.append(i18n.t("lint.z_too_high", lang, ln=ln, z=nz))
             if keepouts and (moved_xy or nz < z):
                 for ko in keepouts:

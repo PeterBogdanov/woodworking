@@ -301,26 +301,39 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     rep.section(i18n.t("report.section.files", lang))
     total = 0.0
     sheet_files = []
-    for fn, g, tool, title, side in files:
+    programs = {}                    # имя файла -> операции в порядке выполнения
+    for item in files:
+        programs.setdefault(item[0], []).append(item)
+    for fn, items in programs.items():
+        side = items[0][4]
         c = dict(ctx)
         c["zero"] = redline.zero_note(blank, side, lang=lang)
         if fn.startswith("00"):
             c["zero"] += i18n.t("report.files.before_flatten", lang)
-        text = redline.render(title, tool, c, g, lang=lang)
+        if plan.programs == "single":
+            title = items[0][3] if len(items) == 1 else i18n.t("gcode.all_tools", lang, n=len(items))
+            text = redline.render_multi(title, [(t, tool, g) for _, g, tool, t, _ in items], c, lang=lang)
+        else:
+            _, g, tool, title, _ = items[0]
+            text = redline.render(title, tool, c, g, lang=lang)
         with open(os.path.join(tmp_dir, "nc", fn), "w", encoding="utf-8") as f:
             f.write(text)
-        mins = g.cut_len / max(tool['feed'], 1.0) * 1.35
+        op_mins = [g.cut_len / max(tool['feed'], 1.0) * 1.35 for _, g, tool, _, _ in items]
+        mins = sum(op_mins)
         total += mins
-        rep.line(i18n.t("report.files.line", lang, fn=fn, n=text.count("\n"),
-                        kb=len(text.encode("utf-8")) / 1024.0, path=g.cut_len / 1000.0, mins=mins))
-        res.files.append({"name": fn, "size": len(text.encode("utf-8")), "minutes": int(round(mins)), "role": tool["id"]})
-        sheet_files.append((fn, g, tool, title, side, mins))
+        size = len(text.encode("utf-8"))
+        rep.line(i18n.t("report.files.line", lang, fn=fn, n=text.count("\n"), kb=size / 1024.0,
+                        path=sum(it[1].cut_len for it in items) / 1000.0, mins=mins))
+        res.files.append({"name": fn, "size": size, "minutes": int(round(mins)),
+                          "role": ", ".join(dict.fromkeys(it[2]["id"] for it in items))})
+        sheet_files.extend(it + (m,) for it, m in zip(items, op_mins))
     rep.line(i18n.t("report.files.total", lang, total=total))
 
     rep.section(i18n.t("report.section.lint", lang))
-    for fn, g, tool, title, side in files:
+    for fn, items in programs.items():
+        radii = {it[2]["num"]: it[2]["dia"] / 2.0 for it in items} if plan.programs == "single" else None
         probs = lint.check_nc(os.path.join(tmp_dir, "nc", fn), blank, design.thick, cfg.profile_extra, cfg.z_retract,
-                              lang=lang, keepouts=plan.keepouts, tool_radius=tool["dia"] / 2.0)
+                              lang=lang, keepouts=plan.keepouts, tool_radius=items[0][2]["dia"] / 2.0, tool_radii=radii)
         rep.line(i18n.t("report.lint.line", lang, fn=fn,
                         result="OK" if not probs else "!! " + "; ".join(probs[:3])))
         if probs:

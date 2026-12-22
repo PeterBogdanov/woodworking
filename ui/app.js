@@ -333,6 +333,7 @@ function fillEditor() {
   $('#job-count').value = j.options.count || 1;
   if ($('#job-count-hint')) $('#job-count-hint').textContent = t('jobs.countHint');
   $('#job-roughing').value = j.options.roughing || 'raster';
+  $('#job-programs').value = j.options.programs || 'separate';
   $('#job-bridge').checked = j.options.keepout_profile === 'bridge';
   $('#job-notes').value = j.notes;
   renderKeepouts();
@@ -797,6 +798,10 @@ function initJobs() {
   $('#job-roughing').addEventListener('change', function () {
     if (this.value === 'adaptive') state.job.options.roughing = 'adaptive';
     else delete state.job.options.roughing;
+  });
+  $('#job-programs').addEventListener('change', function () {
+    if (this.value === 'single') state.job.options.programs = 'single';
+    else delete state.job.options.programs;
   });
   $('#job-bridge').addEventListener('change', function () {
     if (this.checked) state.job.options.keepout_profile = 'bridge';

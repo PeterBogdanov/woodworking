@@ -119,6 +119,8 @@ def validate_job(j, name=None):
         raise JobError("errors.job.roughing")
     if out["options"].get("keepout_profile", "stop") not in ("stop", "bridge"):
         raise JobError("errors.job.keepout_profile")
+    if out["options"].get("programs", "separate") not in ("separate", "single"):
+        raise JobError("errors.job.programs")
     if "keepouts" in out["options"]:
         _validate_keepouts(out["options"]["keepouts"])
     return out

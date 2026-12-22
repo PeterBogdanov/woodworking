@@ -40,17 +40,23 @@ def job_sheet(design, plan, files, verdict, ctx, lang=None):
     L.append("")
     L.append(i18n.t("sheet.order_header", lang))
     L.append("")
+    full_title = next((op.title for op in plan.ops if op.kind == "profile"), None)
+    single = plan.programs == "single"
+    if single:
+        L.append(i18n.t("sheet.toolset_setup", lang))
+        L.append("")
     n = 0
     for fn, g, tool, title, side, minutes in files:
         n += 1
         note = ""
+        name = "T%d %s" % (tool["num"], tool["name"]) if single else tool["name"]
         if fn.startswith("00"):
             note = i18n.t("sheet.note_after_flatten", lang)
         if side == "bottom":
             note = i18n.t("sheet.note_flip", lang, tabs=plan.cfg.tabs, tab_len=plan.cfg.tab_len)
-        elif fn.startswith("03") and "FLIP" not in fn and plan.profile.get("mode") == "full":
+        elif title == full_title and plan.profile.get("mode") == "full":
             note = i18n.t("sheet.note_full", lang, tabs=plan.cfg.tabs, tab_len=plan.cfg.tab_len)
-        L.append(i18n.t("sheet.step", lang, n=n, fn=fn, tool=tool["name"], minutes=minutes, note=note))
+        L.append(i18n.t("sheet.step", lang, n=n, fn=fn, tool=name, minutes=minutes, note=note))
     L.append("")
     L.append(i18n.t("sheet.notes_header", lang))
     L.append("")
