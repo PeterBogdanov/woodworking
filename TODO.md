@@ -21,6 +21,19 @@
 - [x] Draw keep-out zones with the mouse in the job editor (today: form fields only)
 - [x] Tab or detour where a keep-out crosses the profile line (today: refusal)
 
+## Features
+Popular CNC features, in the order of the 2026-12-22 review.
+- [x] One program with tool changes (`T` + `M6`) for the RTS-2 with a tool setter
+- [ ] Air cut of a program with tool changes on the machine
+- [ ] V-carve and text: signs, logos, names (V60 bit is in the library)
+- [ ] Rest machining: a large bit clears the bulk, a small one cuts only the corners
+- [ ] V-carve inlay: pocket and plug with a glue gap (after V-carve)
+- [ ] SVG / DXF import
+- [ ] Two-sided machining: pockets and handles on both sides, dowel registration
+- [ ] 3D toolpath playback before the run
+- [ ] Nesting of different parts on one blank
+- [ ] Time estimate with machine acceleration, fewer retracts between levels
+
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement
 - [ ] Laser support (engraving and cutting), after a laser module is bought: no hardware yet

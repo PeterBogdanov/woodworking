@@ -25,7 +25,8 @@ python3 -m pytest tests/
 - Координаты станка: **X0 Y0 — передний-левый угол заготовки**, **Z0 — верх**; X — вдоль длины, Y — вдоль ширины.
 - Скругление верхних кромок: опция `options.roundover` (`off` / `outer` / `pockets` / `holes` / `all`), фреза — `tools.roundover`.
 - Зоны запрета под прижимы: `options.keepouts` (машинные координаты, `rect` / `circle` / `polygon`, `z` — высота).
-- Подробно — [docs/jobs.md](docs/jobs.md).
+- Один файл со сменой фрез: `options.programs` = `single` (нужен датчик длины).
+- Подробно — [docs/jobs_ru.md](docs/jobs_ru.md). Железо в наличии — [docs/workshop_ru.md](docs/workshop_ru.md).
 
 ## Первый тестовый рез
 

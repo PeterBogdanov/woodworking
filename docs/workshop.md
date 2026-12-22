@@ -1,0 +1,42 @@
+# Workshop: what is on hand
+
+The hardware boardcam programs are written for. Update this file when something is bought, sold or measured.
+Values used in calculations live in `data/machine.json`, `data/tools.json` and `data/clamps.json`.
+
+## Machine
+
+| item | model | notes |
+|---|---|---|
+| CNC | Onefinity Elite 2 Woodworker | field 812 × 812 mm |
+| Controller | Redline RTS-2 + HMI-600 | G-code: [supported codes](https://docs.realtimecnc.com/gcodes/) |
+| I/O box | small square DB25 Mini I/O, own power supply | ATC port, outputs 1 and 2 |
+| Router | Bauer 23121E-B | switched by its own toggle until the relay is connected; dial table from the manual, not checked with a tachometer |
+
+The Makita RT0701C is dead; it stays in `data/machine.json` as a second router profile.
+
+## Probing
+
+| item | what it finds | where it sits |
+|---|---|---|
+| [Onefinity 3-Axis XYZ Touch Probe](https://www.onefinitycnc.com/product-page/onefinity-3-axis-xyz-touch-probe) | the workpiece zero: X, Y and Z, front-left corner | placed on the workpiece |
+| [Onefinity Eazy-Z Tool Setter](https://www.onefinitycnc.com/product-page/eazy-z-tool-setter-elite-series-only) | the length of the bit after a tool change | fixed on the table |
+
+Order: Home All → measure the bit on the tool setter → probe X Y Z → start
+([Onefinity guide](https://forum.onefinitycnc.com/t/using-the-toolsetter-with-redline-controller-quickstart-guide/37933)).
+
+## Ordered, not here yet
+
+- IoT Power Relay (Amazon B00WV7GMA2): lets the controller switch the router with `M3` / `M5`.
+  The RealTime CNC [wiring guide](https://docs.realtimecnc.com/iot-relay/) also lists a separate 5 V DC power supply for the relay control input.
+
+## Bits
+
+`data/tools.json` lists 11 bits, T1–T11. Which of them are really in the drawer is not confirmed yet.
+
+## Clamps
+
+Two presets in `data/clamps.json`. Pad sizes and the 25 mm height are not measured.
+
+## Planned
+
+- Laser module, when there is money for it.

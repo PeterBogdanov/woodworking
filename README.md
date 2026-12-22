@@ -25,7 +25,8 @@ New feature: photo upload → 16-bit heightmap (luminance fallback, later Depth 
 - Machine coordinates: **X0 Y0 — front-left corner of the blank**, **Z0 — top**; X along length, Y along width.
 - Top edge rounding: `options.roundover` (`off` / `outer` / `pockets` / `holes` / `all`), bit — `tools.roundover`.
 - Clamp keep-out zones: `options.keepouts` (machine coordinates, `rect` / `circle` / `polygon`, `z` — height).
-- More: [docs/jobs.md](docs/jobs.md).
+- One file with tool changes: `options.programs` = `single` (needs a tool setter).
+- More: [docs/jobs.md](docs/jobs.md). Hardware on hand: [docs/workshop.md](docs/workshop.md).
 
 ## First test cut
 

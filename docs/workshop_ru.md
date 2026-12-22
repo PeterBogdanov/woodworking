@@ -1,0 +1,42 @@
+# Мастерская: что есть в наличии
+
+Железо, под которое boardcam пишет программы. Обновляйте файл, когда что-то куплено, продано или измерено.
+Значения для расчётов лежат в `data/machine.json`, `data/tools.json` и `data/clamps.json`.
+
+## Станок
+
+| что | модель | примечания |
+|---|---|---|
+| ЧПУ | Onefinity Elite 2 Woodworker | поле 812 × 812 мм |
+| Контроллер | Redline RTS-2 + HMI-600 | G-code: [поддерживаемые команды](https://docs.realtimecnc.com/gcodes/) |
+| Коробка I/O | маленькая квадратная DB25 Mini I/O со своим питанием | порт ATC, выходы 1 и 2 |
+| Роутер | Bauer 23121E-B | до подключения реле включается своим тумблером; шкала диска из инструкции, тахометром не проверена |
+
+Makita RT0701C сломана; в `data/machine.json` она остаётся вторым профилем роутера.
+
+## Датчики
+
+| что | что находит | где стоит |
+|---|---|---|
+| [Onefinity 3-Axis XYZ Touch Probe](https://www.onefinitycnc.com/product-page/onefinity-3-axis-xyz-touch-probe) | ноль заготовки: X, Y и Z, передний левый угол | кладётся на заготовку |
+| [Onefinity Eazy-Z Tool Setter](https://www.onefinitycnc.com/product-page/eazy-z-tool-setter-elite-series-only) | длину фрезы после смены | закреплён на столе |
+
+Порядок: Home All → замер фрезы на Tool Setter → ноль X Y Z → старт
+([гайд Onefinity](https://forum.onefinitycnc.com/t/using-the-toolsetter-with-redline-controller-quickstart-guide/37933)).
+
+## Заказано, ещё не приехало
+
+- IoT Power Relay (Amazon B00WV7GMA2): контроллер сможет включать роутер командами `M3` / `M5`.
+  В [инструкции RealTime CNC](https://docs.realtimecnc.com/iot-relay/) для управляющего входа реле указан ещё отдельный блок питания 5 В.
+
+## Фрезы
+
+В `data/tools.json` 11 фрез, T1–T11. Какие из них действительно лежат в ящике, пока не подтверждено.
+
+## Прижимы
+
+Два пресета в `data/clamps.json`. Размеры площадок и высота 25 мм не измерены.
+
+## В планах
+
+- Лазерный модуль, когда появятся деньги.
