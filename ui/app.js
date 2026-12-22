@@ -1153,6 +1153,7 @@ function loadReliefTools() {
     clear(sel);
     var candidates = tools.filter(function (t) { return (t.roles || []).indexOf(role) >= 0; });
     if (!candidates.length) candidates = tools;
+    if (role === 'finish') candidates = rankFinishTools(candidates);
     if (!candidates.length) {
       sel.appendChild(h('option', { value: '', text: t('relief.noTools') }));
       return;
@@ -1164,6 +1165,20 @@ function loadReliefTools() {
   fill(roughSel, 'rough');
   fill(finishSel, 'finish');
   updateReliefHints();
+}
+
+// Ball nose first, then smallest diameter (mirrors toolpath.rank_finish_tools).
+function rankFinishTools(tools) {
+  return tools.map(function (tool, i) { return { tool: tool, i: i }; }).sort(function (a, b) {
+    var ga = String(a.tool.type || '').toLowerCase() === 'ball' ? 0 : 1;
+    var gb = String(b.tool.type || '').toLowerCase() === 'ball' ? 0 : 1;
+    if (ga !== gb) return ga - gb;
+    var da = parseFloat(a.tool.dia), db = parseFloat(b.tool.dia);
+    da = isNaN(da) ? Infinity : da;
+    db = isNaN(db) ? Infinity : db;
+    if (da !== db) return da - db;
+    return a.i - b.i;
+  }).map(function (x) { return x.tool; });
 }
 
 function updateReliefHints() {
@@ -1797,7 +1812,8 @@ function initRelief() {
         },
         finish: {
           tool: $('#relief-finish-tool').value
-        }
+        },
+        raster_angle: parseInt($('#relief-raster-angle').value, 10) || 0
       };
       var res = await api('POST', '/api/relief', payload);
       statusEl.textContent = t('relief.done');

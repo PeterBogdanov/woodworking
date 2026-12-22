@@ -55,6 +55,24 @@ def _tool_grid(z, width_mm, height_mm, tool):
                            angle=tool.get("angle"))
 
 
+def rank_finish_tools(tools):
+    """Отсортировать записи чистовых фрез: сначала шаровые (тип 'ball', без учёта
+    регистра), затем остальные; внутри группы — по возрастанию dia (без dia или
+    невалидный dia — в конец). Сортировка устойчивая, входной список не меняется."""
+    def _key(rec):
+        rec = rec or {}
+        t = str(rec.get("type") or "").strip().lower()
+        group = 0 if t == "ball" else 1
+        try:
+            dia = float(rec.get("dia"))
+        except (TypeError, ValueError):
+            return (group, 1, 0.0)
+        if math.isnan(dia):
+            return (group, 1, 0.0)
+        return (group, 0, dia)
+    return sorted(list(tools or []), key=_key)
+
+
 def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
                stepover, z_safe, feed, plunge, *, ox=0.0, oy=0.0,
                keepouts=None, radius=0.0):
@@ -103,37 +121,81 @@ def rough_pass(g, z, width_mm, height_mm, stepdown, finish_allowance,
     return segs
 
 
+def normalize_raster_angle(raster_angle):
+    """Нормализовать угол растра чистовой: допустимы только 0 и 90."""
+    try:
+        a = float(raster_angle)
+    except (TypeError, ValueError):
+        raise ValueError('raster_angle must be 0 or 90')
+    if a == 0.0:
+        return 0
+    if a == 90.0:
+        return 90
+    raise ValueError('raster_angle must be 0 or 90')
+
+
+def _finish_row(g, z, width_mm, height_mm, coords, seq, z_safe, feed, plunge, *,
+                fixed, along_x, ox=0.0, oy=0.0, keepouts=None, radius=0.0):
+    """Одна строка чистового растра: зигзаг по coords, вторая ось = fixed.
+
+    along_x=True — строка идёт по X (Y = fixed), иначе по Y (X = fixed).
+    """
+    if keepouts is not None and len(keepouts) > 0:
+        if along_x:
+            blk = keepout.blocked(keepouts, np.asarray(coords) + ox, fixed + oy, radius)
+        else:
+            blk = keepout.blocked(keepouts, fixed + ox, np.asarray(coords) + oy, radius)
+    else:
+        blk = None
+    down = False
+    for i in seq:
+        if along_x:
+            x = coords[i]
+            y = fixed
+        else:
+            x = fixed
+            y = coords[i]
+        zz = _surface_z(z, width_mm, height_mm, x, y)
+        is_blocked = blk is not None and blk[i]
+        if is_blocked:
+            if down:
+                g.go(z=z_safe, move='G0')
+                down = False
+            continue
+        if not down:
+            g.go(z=z_safe, move='G0')
+            g.go(x=x + ox, y=y + oy, move='G0')
+            g.go(z=zz, f=plunge)
+            down = True
+        else:
+            g.go(x=x + ox, y=y + oy, z=zz, f=feed)
+    if down:
+        g.go(z=z_safe, move='G0')
+
+
 def finish_pass(g, z, width_mm, height_mm, stepover, z_safe, feed, plunge, *,
-                ox=0.0, oy=0.0, keepouts=None, radius=0.0):
+                ox=0.0, oy=0.0, keepouts=None, radius=0.0, raster_angle=0):
     """Чистовой растр: кончик фрезы следует компенсированной сетке (огибающей
-    инструмента), а не исходной поверхности; зигзаг вдоль X."""
+    инструмента), а не исходной поверхности; зигзаг вдоль X (raster_angle=0)
+    или вдоль Y (raster_angle=90)."""
+    angle = normalize_raster_angle(raster_angle)
+    if angle == 90:
+        H = z.shape[0]
+        ys = [0.0] if H < 2 else [height_mm * i / float(H - 1) for i in range(H)]
+        for k, x in enumerate(_rows(width_mm, stepover)):
+            seq = range(H) if (k % 2 == 0) else range(H - 1, -1, -1)
+            _finish_row(g, z, width_mm, height_mm, ys, seq, z_safe, feed, plunge,
+                        fixed=x, along_x=False, ox=ox, oy=oy,
+                        keepouts=keepouts, radius=radius)
+        return
     W = z.shape[1]
     xs = _xs(width_mm, W)
     rows = _rows(height_mm, stepover)
     for k, y in enumerate(rows):
         seq = range(W) if (k % 2 == 0) else range(W - 1, -1, -1)
-        if keepouts is not None and len(keepouts) > 0:
-            blk = keepout.blocked(keepouts, np.asarray(xs) + ox, y + oy, radius)
-        else:
-            blk = None
-        down = False
-        for j in seq:
-            zz = _surface_z(z, width_mm, height_mm, xs[j], y)
-            is_blocked = blk is not None and blk[j]
-            if is_blocked:
-                if down:
-                    g.go(z=z_safe, move='G0')
-                    down = False
-                continue
-            if not down:
-                g.go(z=z_safe, move='G0')
-                g.go(x=xs[j] + ox, y=y + oy, move='G0')
-                g.go(z=zz, f=plunge)
-                down = True
-            else:
-                g.go(x=xs[j] + ox, y=y + oy, z=zz, f=feed)
-        if down:
-            g.go(z=z_safe, move='G0')
+        _finish_row(g, z, width_mm, height_mm, xs, seq, z_safe, feed, plunge,
+                    fixed=y, along_x=True, ox=ox, oy=oy,
+                    keepouts=keepouts, radius=radius)
 
 
 def tool_params(rec, role, allowance=0.5):
@@ -199,21 +261,22 @@ def _emit_rough(g, z, width_mm, height_mm, rough, z_safe, *,
 
 
 def _emit_finish(g, z, width_mm, height_mm, finish, z_safe, *,
-                 ox=0.0, oy=0.0, keepouts=None):
+                 ox=0.0, oy=0.0, keepouts=None, raster_angle=0):
     """Добавить в g чистовую часть траектории."""
+    angle = normalize_raster_angle(raster_angle)
     finish = dict(finish or {})
     finish_dia = float(finish.get("dia", 6.35))
     finish_type = str(finish.get("type") or "flat")
     finish_stepover = float(finish.get("stepover") or finish_dia * 0.1)
-    g.c("( relief finishing: %s D%.2f, raster stepover %.2f mm, tool-compensated )"
-        % (finish_type, finish_dia, finish_stepover))
+    g.c("( relief finishing: %s D%.2f, raster stepover %.2f mm, raster angle %d deg, tool-compensated )"
+        % (finish_type, finish_dia, finish_stepover, angle))
     radius = finish_dia / 2.0
     if keepouts is not None and len(keepouts) > 0:
         g.c("( keep-out zones: %d, tool radius %.2f mm )" % (len(keepouts), radius))
     zg = _tool_grid(z, width_mm, height_mm, finish)
     finish_pass(g, zg, width_mm, height_mm, finish_stepover, z_safe,
                 float(finish.get("feed", 2000.0)), float(finish.get("plunge", 500.0)),
-                ox=ox, oy=oy, keepouts=keepouts, radius=radius)
+                ox=ox, oy=oy, keepouts=keepouts, radius=radius, raster_angle=angle)
     g.c("( relief done )")
 
 
@@ -228,27 +291,28 @@ def generate_rough(heights, width_mm, height_mm, stock_thickness, rough, machine
 
 
 def generate_finish(heights, width_mm, height_mm, stock_thickness, finish, machine, *,
-                    ox=0.0, oy=0.0, keepouts=None):
+                    ox=0.0, oy=0.0, keepouts=None, raster_angle=0):
     """Чистовая часть рельефа → GCode (отдельная программа)."""
     z, z_safe = _prepare(heights, stock_thickness, machine)
     g = GCode()
     _emit_finish(g, z, width_mm, height_mm, finish, z_safe,
-                 ox=ox, oy=oy, keepouts=keepouts)
+                 ox=ox, oy=oy, keepouts=keepouts, raster_angle=raster_angle)
     return g
 
 
 def generate(heights, width_mm, height_mm, stock_thickness, rough, finish, machine, *,
-             ox=0.0, oy=0.0, keepouts=None):
+             ox=0.0, oy=0.0, keepouts=None, raster_angle=0):
     """heights (H,W) float32 (мм, верх = stock_thickness) → GCode тела траектории.
 
     rough:  dict(dia, type, stepover, stepdown, allowance, feed, plunge, rpm)
     finish: dict(dia, type, stepover, feed, plunge, rpm)
     machine: dict(z_safe)  — безопасная высота отвода.
+    raster_angle: 0 (строки по X) или 90 (строки по Y) для чистовой.
     """
     z, z_safe = _prepare(heights, stock_thickness, machine)
     g = GCode()
     _emit_rough(g, z, width_mm, height_mm, rough, z_safe,
                 ox=ox, oy=oy, keepouts=keepouts)
     _emit_finish(g, z, width_mm, height_mm, finish, z_safe,
-                 ox=ox, oy=oy, keepouts=keepouts)
+                 ox=ox, oy=oy, keepouts=keepouts, raster_angle=raster_angle)
     return g

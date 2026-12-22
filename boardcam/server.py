@@ -682,6 +682,10 @@ def make_handler(root):
             except jobfile.JobError as e:
                 raise ApiError(400, e.code, e.params)
             kos = keepout.normalize(kos_raw)
+            try:
+                raster_angle = toolpath.normalize_raster_angle(b.get("raster_angle", 0))
+            except ValueError:
+                raise ApiError(400, "errors.relief.bad_params", {"k": "raster_angle"})
 
             lib = self._lib()
 
@@ -718,6 +722,8 @@ def make_handler(root):
                     raise ApiError(400, "errors.relief.tool_not_found", {"id": str(tid)})
                 if rec is None:
                     cands = lib.tools_for(role) or lib.tools
+                    if role == "finish":
+                        cands = toolpath.rank_finish_tools(cands)
                     rec = cands[0] if cands else None
                 if rec is None:
                     raise ApiError(400, "errors.relief.no_tools")
@@ -728,6 +734,10 @@ def make_handler(root):
 
             machine = dict(lib.machine or {})
             notes = []
+            if str(finish.get("type") or "").lower() != "ball":
+                notes.append({"code": "relief.finish_not_ball",
+                              "params": {"tool": finish_rec.get("name") or finish_rec.get("id"),
+                                         "type": finish.get("type"), "dia": float(finish["dia"])}})
             if kos:
                 z_need = keepout.max_height(kos) + 2.0
                 if z_need > float(machine.get("z_safe", 9.0)):
@@ -770,7 +780,8 @@ def make_handler(root):
 
             place = {"ox": ox, "oy": oy, "keepouts": kos}
             rough_g = toolpath.generate_rough(heights, width, height, stock_thickness, rough, machine, **place)
-            finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine, **place)
+            finish_g = toolpath.generate_finish(heights, width, height, stock_thickness, finish, machine,
+                                                raster_angle=raster_angle, **place)
             v = validate(rough_g.moves + finish_g.moves, blank_w, blank_h, max_depth, rough)
             v["warnings"] = notes + v["warnings"]
             v["errors"] += keepout.check(rough_g.moves, kos, float(rough.get("dia", 6.35)) / 2.0)
@@ -837,6 +848,7 @@ def make_handler(root):
                     "rough_tool": tool_name(rough_rec),
                     "finish_tool": tool_name(finish_rec),
                     "finish_dia": round(finish_dia, 2),
+                    "raster_angle": raster_angle,
                     "detail_mm": round(finish_dia, 2),
                     "est_time_min": round(est_min, 1),
                     "rough_rpm": rough_tool["rpm"],
