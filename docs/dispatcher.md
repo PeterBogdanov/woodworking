@@ -5,8 +5,8 @@ token usage to `out/usage.jsonl` + `out/usage_summary.json`.
 
 ## Goal
 
-Use the local model (qwen3-coder:30b) **as much as possible** (routine, questions, drafts);
-DeepSeek — control, architecture, complex work and exact calculations (see AGENT.md).
+Use the local model (qwen3-coder:30b) for bulky, easy to check work (translations, drafts, repetitive edits),
+DeepSeek flash for code from a finished design; small edits, architecture and G-code stay with lead (see AGENT.md).
 
 ## Available contexts (context/*.md)
 
@@ -59,4 +59,4 @@ python3 dispatcher.py "review these files" --ollama --file a.md --file b.md
 
 `scripts/check_routing.py` is a git `commit-msg` hook (enable once: `git config core.hooksPath .githooks`):
 every commit message needs a `Model:` trailer, and a docs-only commit needs a `dispatcher.py`
-record in `out/usage.jsonl` after the previous commit. Bypass deliberately with `git commit --no-verify`.
+record in `out/usage.jsonl` after the previous commit, unless lead alone signed it (`Model: lead`). Bypass deliberately with `git commit --no-verify`.

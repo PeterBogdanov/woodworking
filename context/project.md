@@ -4,10 +4,10 @@ Wood CNC CAM. Machine: Onefinity Elite 2 Woodworker, MASSO G3 Touch, router Maki
 Stack: Python 3 (stdlib + babel), vanilla JS frontend (no bundler), geometry via OpenSCAD.
 
 ## Model routing (AGENT.md)
-- Ollama (qwen3-coder:30b) — AS MUCH AS POSSIBLE: routine, example-based edits, tests, documentation, simple questions.
-- DeepSeek flash — verification of Ollama's result.
-- DeepSeek v4-pro — complex: new modules, multi-file edits, architecture, "doesn't work".
-- Rule: Ollama first, DeepSeek — control/escalation. Don't know who — up.
+- Ollama (qwen3-coder:30b) — bulky, easy to check work: translations, locale keys, doc drafts, repetitive edits.
+- DeepSeek flash — code from a finished design; verification of Ollama's result.
+- lead — edits up to about 20 lines, questions, tests with non-trivial logic, architecture, everything that drives the cutter.
+- Rule: delegate only when the task text and the review cost less than doing the work.
 
 ## Module map
 - boardcam/cam/ — toolpaths (ops, pocket, gcode, tabs, settings)

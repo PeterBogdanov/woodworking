@@ -3,9 +3,8 @@
 
 Blocks:
   * a commit message without the `Model:` trailer;
-  * a documentation-only commit unless out/usage.jsonl holds a dispatcher.py
-    record made after the previous commit (the docs task was routed to the
-    local model).
+  * a documentation-only commit not signed by lead alone, unless
+    out/usage.jsonl holds a dispatcher.py record made after the previous commit.
 
 Usage:
     python3 scripts/check_routing.py [--msg COMMIT_MSG_FILE] [--files a b ...]
@@ -23,7 +22,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USAGE_LOG = os.path.join(ROOT, "out", "usage.jsonl")
-MODEL_RE = re.compile(r"^\s*Model:\s*\S+", re.MULTILINE)
+MODEL_RE = re.compile(r"^\s*Model:[ \t]*(\S.*)$", re.MULTILINE)
+LEAD_RE = re.compile(r"\b(lead|claude)\b", re.IGNORECASE)
+DELEGATED_RE = re.compile(r"qwen|ollama|deepseek", re.IGNORECASE)
 BYPASS_ENV = "SKIP_ROUTING_CHECK"
 
 
@@ -70,14 +71,21 @@ def usage_has_record(path, since):
     return False
 
 
+def signed_by_lead(message):
+    """True if the `Model:` trailers name lead (or a Claude model) and no delegated model."""
+    models = " ".join(MODEL_RE.findall(message or ""))
+    return bool(LEAD_RE.search(models)) and not DELEGATED_RE.search(models)
+
+
 def check(message, files, since=None, usage_log=USAGE_LOG):
     """Return a list of problems; an empty list means the commit is allowed."""
     problems = []
     if not MODEL_RE.search(message or ""):
         problems.append("commit message has no `Model:` trailer — add `Model: <model>` naming the model that did the work")
-    if files and all(is_docs(p) for p in files) and not usage_has_record(usage_log, since):
+    if (files and all(is_docs(p) for p in files) and not signed_by_lead(message)
+            and not usage_has_record(usage_log, since)):
         problems.append("docs-only commit and no dispatcher.py record in out/usage.jsonl since the previous commit — "
-                        "route the task first: python3 dispatcher.py \"<task>\" --ollama --file <path> --write")
+                        "route the task through dispatcher.py, or sign it `Model: lead` if lead wrote it")
     return problems
 
 

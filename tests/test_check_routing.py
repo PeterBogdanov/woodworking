@@ -57,3 +57,17 @@ def test_mixed_commit_is_not_docs_only(tmp_path):
     problems = cr.check("feat: x\n\nModel: m\n", ["docs/jobs.md", "boardcam/x.py"],
                         since=None, usage_log=str(tmp_path / "nope.jsonl"))
     assert problems == []
+
+
+def test_docs_only_by_lead_needs_no_record(tmp_path):
+    cr = _load()
+    log = str(tmp_path / "nope.jsonl")
+    for model in ("lead", "claude-opus-5-6"):
+        assert cr.check("docs: x\n\nModel: %s\n" % model, ["README.md"], usage_log=log) == []
+
+
+def test_lead_signature_does_not_cover_a_delegated_model(tmp_path):
+    cr = _load()
+    problems = cr.check("docs: x\n\nModel: qwen3-coder:30b, claude-opus-5-6 (review)\n",
+                        ["README.md"], usage_log=str(tmp_path / "nope.jsonl"))
+    assert any("dispatcher.py" in p for p in problems)

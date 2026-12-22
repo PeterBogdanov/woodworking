@@ -11,14 +11,15 @@ lead reads it before every task, decides who gets it, and controls the result.
 
 | Task | Route | How |
 |---|---|---|
-| Routine edit, docs (`*.md`, `docs/`, `context/`), tests, rename, small script, question | **local Ollama (MUST)** | `python3 dispatcher.py "<task>" --ollama [--context <topic>] [--file <path>]` |
-| Verify a local result | **DeepSeek flash** | add `--verify` |
-| Architecture, breaking change, multi-module, unclear error | **lead** (do it yourself) | state why it could not be routed |
+| Bulky and easy to check: `_ru.md` translations, locale keys, doc drafts, repetitive edits; anything that must stay on the local network | **local Ollama** | `python3 dispatcher.py "<task>" --ollama [--context <topic>] [--file <path>]` |
+| Code from a finished design, larger than about 20 lines | **DeepSeek flash** | `python3 dispatcher.py "<task>" --deepseek --file <path>` |
+| Edit up to about 20 lines, question, tests with non-trivial logic, architecture, breaking change, unclear error, anything that drives the cutter (toolpaths, post, feeds, safety checks) | **lead** (do it yourself) | — |
 
-- A task from the first row **MUST** be delegated to `dispatcher.py --ollama`. Doing it inline is a process violation.
-- Every reply starts with a route line: `Route: ollama (dispatch)` or `Route: lead — <reason>`.
-- Every commit message carries a `Model:` trailer naming the model that did the work.
-- `scripts/check_routing.py` (git `commit-msg` hook) blocks a commit without the trailer and a docs-only commit without a dispatcher record in `out/usage.jsonl`.
+- Delegate only when writing the task and reviewing the answer costs less than doing the work.
+- lead reviews every delegated result before applying it.
+- Every reply starts with a route line: `Route: ollama`, `Route: deepseek` or `Route: lead — <reason>`.
+- Every commit message carries a `Model:` trailer naming the model that did the work (`lead` or `claude-*` for lead).
+- `scripts/check_routing.py` (git `commit-msg` hook) blocks a commit without the trailer, and a docs-only commit not signed by lead alone when `out/usage.jsonl` has no dispatcher record since the previous commit.
 
 ---
 
@@ -27,7 +28,7 @@ lead reads it before every task, decides who gets it, and controls the result.
 | Role | Model | Where | Cost |
 |------|--------|-----|-----------|
 | **Local** | `qwen3-coder:30b` | `$OLLAMA_HOST` | Free |
-| **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Cheap — for verification |
+| **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Cheap — code and verification |
 | **DeepSeek strong (API)** | `deepseek-v4-pro` | `https://api.deepseek.com` | More expensive — backup |
 | **Orchestrator** | lead | — | Control and architecture |
 
@@ -43,26 +44,24 @@ OLLAMA_HOST=http://<ollama-host>:11434
 
 ## Task routing
 
-> **Main rule: local Ollama — AS MUCH AS POSSIBLE.** DeepSeek/dispatcher — control only:
-> review and apply Ollama's result, run tests, architecture decisions and breaking changes.
-> Always try the local model first; go to DeepSeek only after a failure or for control.
+> **Main rule: pick the cheapest route in total**, counting the lead's tokens for the task text and the review.
 
-### → Local (Ollama, free) — default (AS MUCH AS POSSIBLE)
-- Routine edits following an existing example
-- Adding tests to existing functions
-- Documentation, comments, renaming
-- Small scripts and utilities
-- Any task without signs of complexity
+### → Local (Ollama, free)
+- Translations, locale keys, documentation drafts
+- Repetitive edits from an exact example
+- Content that must not leave the local network
+- Not for G-code, toolpaths or tests with non-trivial logic
 
-### → DeepSeek flash (verification, cheap)
-- Verify Ollama's result (`--verify`)
-- A task Ollama failed on the first try
+### → DeepSeek flash (cheap)
+- Implementing a design prepared by lead
+- Verifying a local result (`--verify`)
+- A task Ollama failed
 
-### → lead (orchestrator, only it)
-- Architecture decisions: module structure, interfaces, data formats
-- Any breaking change
-- Investigation of unclear errors
-- If DeepSeek failed too
+### → lead (orchestrator)
+- Small edits and questions
+- Architecture, data formats, breaking changes
+- Unclear errors, tests with non-trivial logic
+- Everything that drives the cutter
 
 ---
 
@@ -100,7 +99,7 @@ python3 dispatcher.py "task" --deepseek
 
 ## Escalation
 
-- Ollama failed twice → pass to DeepSeek flash
+- Ollama failed once → pass to DeepSeek flash
 - DeepSeek strong failed or the task is architectural → return to lead
 - Don't know who → up, not down
 
