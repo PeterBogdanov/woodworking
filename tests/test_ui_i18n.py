@@ -104,3 +104,48 @@ def test_ui_relief_locale_keys_exist():
         for key in ("relief.toolOption", "relief.toolHint", "relief.summaryRoughTool",
                     "relief.summaryTool", "relief.summaryDetail"):
             assert key in strings, "%s: нет ключа %s" % (lang, key)
+
+
+DEFAULT_LANG_JS = r"""
+const api = sandbox.BoardcamI18n;
+const CHOICE = 'boardcam.lang.choice';
+const seen = [];
+function check(name, got, want) {
+  if (got !== want) throw new Error(name + ': got ' + got + ', want ' + want);
+}
+api.init().then(function () {
+  check('default language', api.getLang(), 'en');
+  check('nothing stored without a choice', store[CHOICE], undefined);
+  api.onLangChange(function (lang) { seen.push(lang); });
+  api.setLang('ru');
+  return new Promise(function (resolve) { setTimeout(resolve, 100); });
+}).then(function () {
+  check('language after the choice', api.getLang(), 'ru');
+  check('listener', seen.join(), 'ru');
+  check('stored choice', store[CHOICE], 'ru');
+  api.setLang('en');
+  store[CHOICE] = 'ru';
+  return api.init();
+}).then(function () {
+  check('choice restored on the next start', api.getLang(), 'ru');
+  process.exit(0);
+}).catch(function (e) {
+  console.error('FAIL ' + e.message);
+  process.exit(1);
+});
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node не установлен")
+def test_ui_defaults_to_english_and_stores_only_explicit_choice(tmp_path):
+    """A Russian browser and the legacy auto-saved key must not override English."""
+    setup = HARNESS.split("const t = sandbox.t;")[0]
+    old = "localStorage: { getItem: () => 'ru', setItem: () => {} },"
+    assert old in setup
+    setup = setup.replace(old, "localStorage: { getItem: (k) => (k in store ? store[k] : null),"
+                               " setItem: (k, v) => { store[k] = v; } },")
+    setup = setup.replace("const sandbox = {", "const store = { 'boardcam.lang': 'ru' };\nconst sandbox = {")
+    script = tmp_path / "default_lang.js"
+    script.write_text(setup + DEFAULT_LANG_JS, encoding="utf-8")
+    res = subprocess.run([NODE, str(script), ROOT], capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stdout + res.stderr

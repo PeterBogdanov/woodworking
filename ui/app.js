@@ -89,7 +89,7 @@ function msgLine(m) {
 
 /* ---------- HTTP ---------- */
 async function api(method, path, body) {
-  var opts = { method: method, headers: {} };
+  var opts = { method: method, headers: { 'Accept-Language': BoardcamI18n.getLang() } };
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   var res = await fetch(path, opts);
   var text = await res.text();
@@ -113,7 +113,7 @@ async function api(method, path, body) {
   return data;
 }
 async function fetchText(url) {
-  var res = await fetch(url);
+  var res = await fetch(url, { headers: { 'Accept-Language': BoardcamI18n.getLang() } });
   if (!res.ok) throw new Error(url + ' → ' + res.status + ' ' + res.statusText);
   return await res.text();
 }
@@ -466,7 +466,7 @@ function requestPreview() {
   preview.lastUrl = url;
   $('#preview-spin').hidden = false;
   setErr($('#preview-error'), '');
-  fetch(url).then(function (r) {
+  fetch(url, { headers: { 'Accept-Language': BoardcamI18n.getLang() } }).then(function (r) {
     if (!r.ok) throw new Error(String(r.status));
     return r.text();
   }).then(function (txt) {
@@ -1018,6 +1018,7 @@ function renderRuns() {
   updateRunsDeleteBtn();
 }
 async function openRun(r) {
+  state.openRun = r;
   var card = $('#run-detail'), body = clear($('#run-body'));
   card.hidden = false;
   setErr($('#run-error'), '');
@@ -1137,9 +1138,17 @@ async function deleteRuns() {
 }
 
 /* ---------- торцовка ---------- */
+function restoreSelect(sel, prev) {
+  var opts = sel.options;
+  for (var i = 0; i < opts.length; i++) {
+    if (opts[i].value === prev && !opts[i].disabled) { sel.value = prev; return; }
+  }
+}
+
 function loadSurfaceTools() {
   var sel = $('#surf-tool');
   if (!sel) return;
+  var prev = sel.value;
   clear(sel);
   var tools = (state.library && state.library.tools) || [];
   tools.forEach(function (tool) {
@@ -1148,6 +1157,7 @@ function loadSurfaceTools() {
     if (isSurf) opt.selected = true;
     sel.appendChild(opt);
   });
+  restoreSelect(sel, prev);
 }
 
 function loadReliefTools() {
@@ -1157,17 +1167,20 @@ function loadReliefTools() {
   var tools = (state.library && state.library.tools) || [];
 
   function fill(sel, role) {
+    var prev = sel.value;
     clear(sel);
     var candidates = tools.filter(function (t) { return (t.roles || []).indexOf(role) >= 0; });
     if (!candidates.length) candidates = tools;
     if (role === 'finish') candidates = rankFinishTools(candidates);
     if (!candidates.length) {
       sel.appendChild(h('option', { value: '', text: t('relief.noTools') }));
+      restoreSelect(sel, prev);
       return;
     }
     candidates.forEach(function (tool) {
       sel.appendChild(h('option', { value: tool.id, text: t('relief.toolOption', { title: tool.title || tool.name || tool.id, dia: tool.dia }) }));
     });
+    restoreSelect(sel, prev);
   }
   fill(roughSel, 'rough');
   fill(finishSel, 'finish');
@@ -1236,10 +1249,36 @@ function initSurface() {
     items.forEach(function (m) { box.appendChild(h('p', { text: t(m.code, m.params) })); });
   }
 
+  var lastSurf = null;
+  function showSurfResult(res) {
+    lastSurf = res;
+    $('#surf-status').textContent = t('common.done');
+    $('#surf-result-card').hidden = false;
+    $('#surf-summary').textContent = t('surface.toolLabel', { tool: res.tool }) + ' | ' + t('surface.linesResult', { lines: res.lines }) + ' (' + kb(res.size_bytes) + ')';
+    var img = $('#surf-preview-img');
+    if (img && res.preview_svg) {
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(res.preview_svg);
+      img.hidden = false;
+    } else if (img) {
+      img.hidden = true;
+    }
+    showMsgs($('#surf-warnings'), t('relief.warnings'), res.warnings || []);
+    showMsgs($('#surf-errors'), t('relief.errors'), res.errors || []);
+    $('#surf-preview').textContent = res.preview + '\n...';
+    $('#surf-download').setAttribute('href', res.download_url);
+    $('#surf-download').dataset.href = res.download_url;
+    gateRun($('#surf-banner'), [$('#surf-download')], res.safe !== false);
+  }
+
+  BoardcamI18n.onLangChange(function () {
+    renderSurfKeepouts();
+    drawSurfLayout();
+    if (lastSurf) showSurfResult(lastSurf);
+  });
+
   btn.addEventListener('click', async function () {
     var err = $('#surf-error');
     var status = $('#surf-status');
-    var resCard = $('#surf-result-card');
     setErr(err, '');
     if (window.BoardcamKeepouts.errors(surfKeepouts).length) {
       setErr(err, t('keepouts.fixFirst'));
@@ -1258,22 +1297,7 @@ function initSurface() {
         keepouts: surfKeepouts
       };
       var res = await api('POST', '/api/surface', payload);
-      status.textContent = t('common.done');
-      resCard.hidden = false;
-      $('#surf-summary').textContent = t('surface.toolLabel', { tool: res.tool }) + ' | ' + t('surface.linesResult', { lines: res.lines }) + ' (' + kb(res.size_bytes) + ')';
-      var img = $('#surf-preview-img');
-      if (img && res.preview_svg) {
-        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(res.preview_svg);
-        img.hidden = false;
-      } else if (img) {
-        img.hidden = true;
-      }
-      showMsgs($('#surf-warnings'), t('relief.warnings'), res.warnings || []);
-      showMsgs($('#surf-errors'), t('relief.errors'), res.errors || []);
-      $('#surf-preview').textContent = res.preview + '\n...';
-      $('#surf-download').setAttribute('href', res.download_url);
-      $('#surf-download').dataset.href = res.download_url;
-      gateRun($('#surf-banner'), [$('#surf-download')], res.safe !== false);
+      showSurfResult(res);
     } catch (e) {
       setErr(err, t('surface.error', { msg: e.message }));
       status.textContent = '';
@@ -1297,9 +1321,11 @@ async function loadSketchModels() {
   try {
     var models = await api('GET', '/api/sketch/models');
     sketchState.models = models || [];
+    var prev = sel.value;
     clear(sel);
     if (!sketchState.models.length) {
       sel.appendChild(h('option', { value: '', text: t('sketch.noModels') }));
+      restoreSelect(sel, prev);
       return;
     }
     sketchState.models.forEach(function (m) {
@@ -1312,6 +1338,7 @@ async function loadSketchModels() {
       if (m.is_default) opt.selected = true;
       sel.appendChild(opt);
     });
+    restoreSelect(sel, prev);
   } catch (e) {
     console.error('Ошибка загрузки моделей скетча:', e);
   }
@@ -1666,11 +1693,15 @@ async function importShape() {
 function reRenderTranslatables() {
   BoardcamI18n.translateStatic(document.body);
   renderJobList();
+  preview.lastUrl = '';
   if (state.job) fillEditor();
   renderLibrary();
   renderRuns();
   loadSurfaceTools();
+  loadReliefTools();
   loadSketchModels();
+  loadDoctor();
+  if (state.openRun && !$('#run-detail').hidden) openRun(state.openRun);
   if (state.lastPlan && !$('#plan-panel').hidden) renderPlan(state.lastPlan);
   if (state.lastGen && !$('#gen-panel').hidden) renderGenerate(state.lastGen.res, state.lastGen.seconds);
   var sel = $('#lang');
@@ -1788,6 +1819,55 @@ function initRelief() {
   renderReliefKeepouts();
   drawReliefLayout();
 
+  var lastRelief = null;
+  function showReliefResult(res) {
+    lastRelief = res;
+    statusEl.textContent = t('relief.done');
+    resultCard.hidden = false;
+
+    $('#relief-depth-img').src = 'data:image/png;base64,' + res.depth_png;
+    $('#relief-relief-img').src = 'data:image/png;base64,' + res.relief_png;
+    $('#relief-machined-img').src = 'data:image/png;base64,' + res.machined_png;
+
+    var s = res.summary || {};
+    $('#relief-summary').innerHTML =
+      '<p>' + t('relief.summaryDims', { w: s.width, h: s.height }) + '</p>' +
+      '<p>' + t('relief.summaryBlank', { w: s.blank_width, h: s.blank_height, x: s.offset_x, y: s.offset_y }) + '</p>' +
+      (s.keepouts ? '<p>' + t('relief.summaryKeepouts', { n: s.keepouts }) + '</p>' : '') +
+      '<p>' + t('relief.summaryMaxDepth', { d: s.max_depth }) + '</p>' +
+      '<p>' + t('relief.summaryRoughTool', { tool: s.rough_tool }) + '</p>' +
+      '<p>' + t('relief.summaryTool', { tool: s.finish_tool }) + '</p>' +
+      '<p>' + t('relief.summaryDetail', { d: s.detail_mm }) + '</p>' +
+      '<p>' + t('relief.summaryTime', { m: s.est_time_min }) + '</p>' +
+      '<p>' + t('relief.summaryLines', { n: s.nc_lines }) + '</p>';
+
+    var warnEl = $('#relief-warnings');
+    var warnings = res.warnings || [];
+    warnEl.innerHTML = warnings.length
+      ? '<p><strong>' + t('relief.warnings') + '</strong></p>' + warnings.map(function (w) { return '<p>' + t(w.code, w.params) + '</p>'; }).join('')
+      : '';
+
+    var errEl = $('#relief-errors');
+    var errors = res.errors || [];
+    errEl.innerHTML = errors.length
+      ? '<p><strong>' + t('relief.errors') + '</strong></p>' + errors.map(function (e) { return '<p>' + t(e.code, e.params) + '</p>'; }).join('')
+      : '';
+
+    $('#relief-download-stl').setAttribute('href', res.download.stl);
+    $('#relief-download-rough-nc').setAttribute('href', res.download.rough_nc);
+    $('#relief-download-finish-nc').setAttribute('href', res.download.finish_nc);
+    $('#relief-download-rough-nc').dataset.href = res.download.rough_nc;
+    $('#relief-download-finish-nc').dataset.href = res.download.finish_nc;
+    gateRun($('#relief-banner'), [$('#relief-download-rough-nc'), $('#relief-download-finish-nc')], res.safe !== false);
+    $('#relief-preview').textContent = res.preview + '\n...';
+  }
+
+  BoardcamI18n.onLangChange(function () {
+    renderReliefKeepouts();
+    drawReliefLayout();
+    if (lastRelief) showReliefResult(lastRelief);
+  });
+
   generateBtn.addEventListener('click', async function () {
     setErr(errorEl, '');
     if (window.BoardcamKeepouts.errors(reliefKeepouts).length) {
@@ -1823,44 +1903,7 @@ function initRelief() {
         raster_angle: parseInt($('#relief-raster-angle').value, 10) || 0
       };
       var res = await api('POST', '/api/relief', payload);
-      statusEl.textContent = t('relief.done');
-      resultCard.hidden = false;
-
-      $('#relief-depth-img').src = 'data:image/png;base64,' + res.depth_png;
-      $('#relief-relief-img').src = 'data:image/png;base64,' + res.relief_png;
-      $('#relief-machined-img').src = 'data:image/png;base64,' + res.machined_png;
-
-      var s = res.summary || {};
-      $('#relief-summary').innerHTML =
-        '<p>' + t('relief.summaryDims', { w: s.width, h: s.height }) + '</p>' +
-        '<p>' + t('relief.summaryBlank', { w: s.blank_width, h: s.blank_height, x: s.offset_x, y: s.offset_y }) + '</p>' +
-        (s.keepouts ? '<p>' + t('relief.summaryKeepouts', { n: s.keepouts }) + '</p>' : '') +
-        '<p>' + t('relief.summaryMaxDepth', { d: s.max_depth }) + '</p>' +
-        '<p>' + t('relief.summaryRoughTool', { tool: s.rough_tool }) + '</p>' +
-        '<p>' + t('relief.summaryTool', { tool: s.finish_tool }) + '</p>' +
-        '<p>' + t('relief.summaryDetail', { d: s.detail_mm }) + '</p>' +
-        '<p>' + t('relief.summaryTime', { m: s.est_time_min }) + '</p>' +
-        '<p>' + t('relief.summaryLines', { n: s.nc_lines }) + '</p>';
-
-      var warnEl = $('#relief-warnings');
-      var warnings = res.warnings || [];
-      warnEl.innerHTML = warnings.length
-        ? '<p><strong>' + t('relief.warnings') + '</strong></p>' + warnings.map(function (w) { return '<p>' + t(w.code, w.params) + '</p>'; }).join('')
-        : '';
-
-      var errEl = $('#relief-errors');
-      var errors = res.errors || [];
-      errEl.innerHTML = errors.length
-        ? '<p><strong>' + t('relief.errors') + '</strong></p>' + errors.map(function (e) { return '<p>' + t(e.code, e.params) + '</p>'; }).join('')
-        : '';
-
-      $('#relief-download-stl').setAttribute('href', res.download.stl);
-      $('#relief-download-rough-nc').setAttribute('href', res.download.rough_nc);
-      $('#relief-download-finish-nc').setAttribute('href', res.download.finish_nc);
-      $('#relief-download-rough-nc').dataset.href = res.download.rough_nc;
-      $('#relief-download-finish-nc').dataset.href = res.download.finish_nc;
-      gateRun($('#relief-banner'), [$('#relief-download-rough-nc'), $('#relief-download-finish-nc')], res.safe !== false);
-      $('#relief-preview').textContent = res.preview + '\n...';
+      showReliefResult(res);
     } catch (e) {
       setErr(errorEl, t('relief.error', { msg: e.message }));
       statusEl.textContent = '';

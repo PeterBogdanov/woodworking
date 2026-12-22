@@ -5,7 +5,7 @@
 'use strict';
 
 var DEFAULT_LANG = 'en';
-var STORAGE_KEY = 'boardcam.lang';
+var STORAGE_KEY = 'boardcam.lang.choice';  // the old key 'boardcam.lang' also held auto-detected values
 var catalogs = {};      // lang -> {meta, strings}
 var langList = [];      // [{code, name}] — полный список из /api/locales
 var current = DEFAULT_LANG;
@@ -23,9 +23,7 @@ function detectLang() {
     var s = localStorage.getItem(STORAGE_KEY);
     if (s && hasLang(s)) return s;
   } catch (e) { /* приватный режим */ }
-  var nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-  var base = (nav.split('-')[0] || '').toLowerCase();
-  return (base && hasLang(base)) ? base : DEFAULT_LANG;
+  return DEFAULT_LANG;
 }
 
 function resolve(code, lang) {
@@ -83,7 +81,6 @@ function t(code, lang, params) {
 function applyLang(lang, notify) {
   if (!catalogs[lang]) lang = DEFAULT_LANG;
   current = lang;
-  try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* приватный режим */ }
   if (document && document.documentElement) document.documentElement.lang = lang;
   global.BoardcamLang = lang;
   if (notify !== false) {
@@ -94,6 +91,7 @@ function applyLang(lang, notify) {
 
 /* Публичное переключение: если словарь ещё не загружен — грузим, затем применяем. */
 function setLang(lang, notify) {
+  try { localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* приватный режим */ }
   if (catalogs[lang]) {
     applyLang(lang, notify);
   } else {
@@ -117,7 +115,7 @@ function fetchLanguages() {
 
 function init() {
   return fetchLanguages().then(function () {
-    var target = detectLang();       // localStorage → браузер → en (по полному списку)
+    var target = detectLang();       // сохранённый выбор → en
     var jobs = [load(DEFAULT_LANG)];
     if (target !== DEFAULT_LANG) jobs.push(load(target).catch(function () { return null; }));
     return Promise.all(jobs).then(function () {

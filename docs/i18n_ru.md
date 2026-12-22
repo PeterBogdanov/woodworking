@@ -27,7 +27,7 @@
 
 ## Порядок определения языка
 
-- UI: выбор пользователя (`localStorage['boardcam.lang']`) → язык браузера → `en`.
+- UI: выбор пользователя (`localStorage['boardcam.lang.choice']`) -> `en`; язык браузера игнорируется; текущий язык отправляется на сервер в `Accept-Language`.
 - Backend для CLI/отчётов/G-code: `--lang` / env `LANG`; для HTTP — `Accept-Language` / `?lang=`.
 
 ## Формат API (backend → UI)
