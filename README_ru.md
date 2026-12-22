@@ -1,6 +1,6 @@
 # boardcam
 
-CAM для ЧПУ по дереву. Станок Onefinity Elite 2 Woodworker, контроллер MASSO G3 Touch, фрезер Makita RT0701C. Стек: Python 3 + ванильный JS, геометрия через OpenSCAD.
+CAM для ЧПУ по дереву. Станок Onefinity Elite 2 Woodworker, контроллер Redline RTS-2 + HMI-600, фрезер Makita RT0701C. Стек: Python 3 + ванильный JS, геометрия через OpenSCAD.
 
 ## Запуск
 

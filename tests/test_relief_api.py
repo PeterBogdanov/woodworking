@@ -57,7 +57,7 @@ class TestReliefApi(unittest.TestCase):
         with urllib.request.urlopen(url, timeout=120) as resp:
             return resp.read().decode("utf-8")
 
-    def test_relief_programs_use_masso_post(self):
+    def test_relief_programs_use_machine_post(self):
         fixture = os.path.join(os.path.dirname(__file__), "fixtures", "sketch.jpg")
         with open(fixture, "rb") as f:
             image_b64 = base64.b64encode(f.read()).decode("ascii")
@@ -83,7 +83,7 @@ class TestReliefApi(unittest.TestCase):
             self.assertIn("G4 P3.0", program)
             lines = [line.strip() for line in program.splitlines() if line.strip()]
             self.assertGreaterEqual(len(lines), 2)
-            self.assertEqual(lines[-2:], ["M05", "M30"])
+            self.assertEqual(lines[-2:], ["M5", "M30"])
             self.assertNotIn("UNVERIFIED", program)
             self.assertIn("whole blank", program)
             self.assertNotIn("part centered", program)
@@ -91,8 +91,8 @@ class TestReliefApi(unittest.TestCase):
         rough_rpm = res["summary"]["rough_rpm"]
         finish_rpm = res["summary"]["finish_rpm"]
 
-        self.assertIn("S%d M03" % rough_rpm, rough_nc)
-        self.assertIn("S%d M03" % finish_rpm, finish_nc)
+        self.assertIn("S%d M3" % rough_rpm, rough_nc)
+        self.assertIn("S%d M3" % finish_rpm, finish_nc)
         self.assertNotEqual(rough_rpm, finish_rpm)
 
         self.assertGreater(

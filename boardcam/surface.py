@@ -25,7 +25,7 @@ import sys
 
 from . import i18n
 from .cam.gcode import GCode
-from .post.masso import render
+from .post.redline import render
 from .jobs.run import project_root
 
 
@@ -66,7 +66,7 @@ def _get_tool(tools, tool_id, lang=None):
     sys.exit(i18n.t("cli.surface.tool_not_found", lang, tool=tool_id))
 
 
-# ── Простой объект-заглушка чтобы masso.render мог читать blank.size_x ──────
+# ── Простой объект-заглушка чтобы redline.render мог читать blank.size_x ──────
 
 class _Blank:
     def __init__(self, w, h, thick):

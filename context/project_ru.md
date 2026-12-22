@@ -1,6 +1,6 @@
 # boardcam — общие сведения и правила
 
-CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker, MASSO G3 Touch, фрезер Makita RT0701C.
+CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker, Redline RTS-2 + HMI-600, фрезер Makita RT0701C.
 Стек: Python 3 (stdlib + babel), фронтенд ванильный JS (без бандлера), геометрия через OpenSCAD.
 
 ## Маршрутизация моделей (AGENT.md)
@@ -15,7 +15,7 @@ CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker,
 - boardcam/geometry/ — полилинии, офсеты, расстояния
 - boardcam/jobs/ — задания и прогон (jobfile, run, jobsheet, package)
 - boardcam/library/ — загрузка/валидация data (store)
-- boardcam/post/ — постпроцессор MASSO (masso)
+- boardcam/post/ — постпроцессор Redline RTS-2 (redline)
 - boardcam/preview/ — топ-вид SVG
 - boardcam/scad/ — OpenSCAD (runner, echo, svg, stl)
 - boardcam/selection/ — выбор фрез и отказы (rules, messages)

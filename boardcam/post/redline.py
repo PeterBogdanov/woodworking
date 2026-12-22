@@ -1,5 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Постпроцессор MASSO G3: шапка и преамбула файла. Тело и хвост пишут операции."""
+"""Постпроцессор Redline RTS-2 (RealTime CNC): шапка и преамбула файла.
+
+Тело и хвост пишут операции; render() приводит весь текст к диалекту контроллера:
+закрытые комментарии без вложенных скобок, M3/M5 без ведущего нуля.
+G94 не выводится: его нет в списке команд RTS-2 (docs.realtimecnc.com/gcodes).
+"""
+
+import re
 
 from .. import VERSION, full_version, i18n
 
@@ -37,19 +44,19 @@ def header_lines(title, tool, ctx, lang=None):
     L.append("( " + i18n.t(stock_key, lang, x=b.size_x, y=b.size_y, t=b.thick))
     L.append("( WOOD     : %s" % ctx.get("material", "-"))
     m = ctx.get("machine", {})
-    L.append("( " + i18n.t("gcode.header.control", lang, controller=m.get("controller", "MASSO G3"),
+    L.append("( " + i18n.t("gcode.header.control", lang, controller=m.get("controller", "Redline RTS-2"),
                           name=m.get("name", ""),
                           fx=m.get("field", [0, 0])[0], fy=m.get("field", [0, 0])[1]))
     L.append("(" + "=" * 68 + ")")
-    L.append("G21 G17 G90 G94")
+    L.append("G21 G17 G90")
     L.append("G54")
     L.append("G0 Z" + _fnum(ctx["z_safe"]))
     router_name = ctx.get("router", "Makita RT0701C")
     dial_val = tool.get("dial", 0.0)
     L.append("( MSG: " + i18n.t("gcode.header.spindle_msg", lang, router=router_name,
                                dial=dial_val, rpm=tool["rpm"]) + " )")
-    L.append("M05")
-    L.append("S%d M03" % tool["rpm"])
+    L.append("M5")
+    L.append("S%d M3" % tool["rpm"])
     L.append("G4 P3.0 (" + i18n.t("gcode.header.spinup_pause", lang) + ")")
     L.append("G0 Z" + _fnum(ctx["z_safe"]))
     return L
@@ -60,6 +67,24 @@ def _fnum(v):
     return fnum(v)
 
 
+_LEADING_ZERO = re.compile(r"\b([GM])0(\d)\b")
+_COMMENT_CHARS = str.maketrans({"(": "[", ")": "]", "\u00d7": "x", "\u2014": "-", "\u2013": "-"})
+
+
+def dialect_line(line):
+    """Строка в диалекте RTS-2: код без ведущих нулей, один закрытый комментарий."""
+    code, paren, comment = line.partition("(")
+    code = _LEADING_ZERO.sub(r"\1\2", code)
+    if not paren:
+        return code
+    comment = comment.rstrip()
+    # закрывающая скобка есть, только если она не парная к вложенной
+    if comment.endswith(")") and comment.count(")") > comment.count("("):
+        comment = comment[:-1]
+    return code + "(" + comment.translate(_COMMENT_CHARS).rstrip() + ")"
+
+
 def render(title, tool, ctx, body, lang=None):
-    """Полный текст файла .nc: шапка + тело (тело уже содержит M05/M30)."""
-    return "\n".join(header_lines(title, tool, ctx, lang) + body.L) + "\n"
+    """Полный текст файла .nc: шапка + тело (тело уже содержит M5/M30)."""
+    lines = "\n".join(header_lines(title, tool, ctx, lang) + body.L).split("\n")
+    return "\n".join(dialect_line(line) for line in lines) + "\n"

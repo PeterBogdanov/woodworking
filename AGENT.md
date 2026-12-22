@@ -117,7 +117,7 @@ python3 dispatcher.py "task" --deepseek
   - `scad/` — OpenSCAD work (echo, runner, svg, stl)
   - `selection/` — selection rules
   - `verify/` — analytics, heightmap, lint, reports
-  - `post/` — postprocessor (Masso)
+  - `post/` — postprocessor (Redline RTS-2)
   - `preview/` — top view
 - `dispatcher.py` — task router between models
 - `tune_pipeline.py` — pipeline tuning

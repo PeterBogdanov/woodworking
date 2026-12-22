@@ -3,7 +3,7 @@
 
 Форма приходит из OpenSCAD (Customizer + семантическое описание в echo),
 библиотека выбирает фрезы, строит траектории, проверяет их и пишет G-code
-для MASSO G3. См. DESIGN.md.
+для Redline RTS-2. См. DESIGN.md.
 """
 
 import os

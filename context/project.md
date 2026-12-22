@@ -1,6 +1,6 @@
 # boardcam — general information and rules
 
-Wood CNC CAM. Machine: Onefinity Elite 2 Woodworker, MASSO G3 Touch, router Makita RT0701C.
+Wood CNC CAM. Machine: Onefinity Elite 2 Woodworker, Redline RTS-2 + HMI-600, router Makita RT0701C.
 Stack: Python 3 (stdlib + babel), vanilla JS frontend (no bundler), geometry via OpenSCAD.
 
 ## Model routing (AGENT.md)
@@ -15,7 +15,7 @@ Stack: Python 3 (stdlib + babel), vanilla JS frontend (no bundler), geometry via
 - boardcam/geometry/ — polylines, offsets, distances
 - boardcam/jobs/ — jobs and run (jobfile, run, jobsheet, package)
 - boardcam/library/ — loading/validation of data (store)
-- boardcam/post/ — MASSO postprocessor (masso)
+- boardcam/post/ — Redline RTS-2 postprocessor (redline)
 - boardcam/preview/ — top view SVG
 - boardcam/scad/ — OpenSCAD (runner, echo, svg, stl)
 - boardcam/selection/ — bit selection and refusals (rules, messages)

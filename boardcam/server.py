@@ -537,7 +537,7 @@ def make_handler(root, user_jobs_dir=None):
 
         def _surface(self):
             from .surface import generate, _Blank, surface_preview_svg
-            from .post.masso import render
+            from .post.redline import render
             body = self._body()
             try:
                 width = float(body.get("width", 200.0))
@@ -640,7 +640,7 @@ def make_handler(root, user_jobs_dir=None):
         def _relief(self):
             import time
 
-            from .post.masso import render as masso_render
+            from .post.redline import render as post_render
             import numpy as np
 
             from .jobs import jobfile
@@ -693,7 +693,7 @@ def make_handler(root, user_jobs_dir=None):
 
             lib = self._lib()
 
-            def masso_tool(rec, params):
+            def post_tool(rec, params):
                 t = dict(rec)
                 t["rpm"] = int(params["rpm"])
                 t["feed"] = params["feed"]
@@ -802,10 +802,10 @@ def make_handler(root, user_jobs_dir=None):
             stamp = time.strftime("%Y%m%d-%H%M%S")
             title_r = "relief %gx%g depth %g - ROUGH" % (width, height, max_depth)
             title_f = "relief %gx%g depth %g - FINISH" % (width, height, max_depth)
-            rough_tool = masso_tool(rough_rec, rough)
-            finish_tool = masso_tool(finish_rec, finish)
-            rough_nc = masso_render(title_r, rough_tool, ctx_for(stamp), rough_g, lang=self.lang)
-            finish_nc = masso_render(title_f, finish_tool, ctx_for(stamp), finish_g, lang=self.lang)
+            rough_tool = post_tool(rough_rec, rough)
+            finish_tool = post_tool(finish_rec, finish)
+            rough_nc = post_render(title_r, rough_tool, ctx_for(stamp), rough_g, lang=self.lang)
+            finish_nc = post_render(title_f, finish_tool, ctx_for(stamp), finish_g, lang=self.lang)
 
             rough_feed = rough.get("feed") or 2000.0
             finish_feed = finish.get("feed") or 2000.0

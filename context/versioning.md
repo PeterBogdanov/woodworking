@@ -4,7 +4,7 @@ VERSION = "4.2.0" is set in boardcam/__init__.py (line 12). This is the package 
 it MUST NOT be ignored in git — `from . import VERSION` is imported in all modules.
 
 Where VERSION is printed:
-- post/masso.py — .nc header (`( boardcam v... )`)
+- post/redline.py — .nc header (`( boardcam v... )`)
 - jobs/run.py — report (`PRODUCT PARAMETERS (boardcam v...)` in English, localized per language)
 - jobs/jobsheet.py — job sheet
 - server.py — banner on server start

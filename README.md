@@ -1,6 +1,6 @@
 # boardcam
 
-CAM for wood CNC. Machine: Onefinity Elite 2 Woodworker, controller MASSO G3 Touch, router Makita RT0701C. Stack: Python 3 + vanilla JS, geometry via OpenSCAD.
+CAM for wood CNC. Machine: Onefinity Elite 2 Woodworker, controller Redline RTS-2 + HMI-600, router Makita RT0701C. Stack: Python 3 + vanilla JS, geometry via OpenSCAD.
 
 ## Running
 

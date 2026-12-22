@@ -1,6 +1,6 @@
 # data (machine / bits / materials)
 
-machine.json: Onefinity Elite 2, MASSO G3 Touch, Makita RT0701C, field 812×812, max_blank 800.
+machine.json: Onefinity Elite 2, Redline RTS-2 + HMI-600, Makita RT0701C, field 812×812, max_blank 800.
 z_safe=9, z_link=3, ramp_len=25, profile_extra=1.2, wall_allow=0.6, floor_allow=0.6,
 tabs {count 5, len 23, h 4, ramp 13}, min_wall=4, min_floor=3, sag_rough=0.06, sag_finish=0.01.
 

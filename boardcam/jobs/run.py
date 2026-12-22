@@ -16,7 +16,7 @@ from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
 from ..geometry.offset import offset_outward
 from ..library.store import localized
-from ..post import masso
+from ..post import redline
 from ..verify import lint, analytic
 from ..verify.report import Report
 from ..preview.topview import topview_svg, preview_paths
@@ -67,7 +67,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     ctx = {"openscad_version": design.source.get("openscad_version", "?"), "shape": design.shape,
            "preset": design.source.get("preset"), "job": job_name, "stamp": stamp, "blank": blank,
            "material": localized(mat, "notes", lang) or localized(mat, "title", lang), "machine": lib.machine, "z_safe": cfg.z_retract,
-           "router": lib.machine.get("router", "Makita RT0701C"), "zero": masso.zero_note(blank, lang=lang)}
+           "router": lib.machine.get("router", "Makita RT0701C"), "zero": redline.zero_note(blank, lang=lang)}
     rep = Report(lang=lang)
     res = RunResult()
     res.stamp = stamp
@@ -287,10 +287,10 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     sheet_files = []
     for fn, g, tool, title, side in files:
         c = dict(ctx)
-        c["zero"] = masso.zero_note(blank, side, lang=lang)
+        c["zero"] = redline.zero_note(blank, side, lang=lang)
         if fn.startswith("00"):
             c["zero"] += i18n.t("report.files.before_flatten", lang)
-        text = masso.render(title, tool, c, g, lang=lang)
+        text = redline.render(title, tool, c, g, lang=lang)
         with open(os.path.join(tmp_dir, "nc", fn), "w", encoding="utf-8") as f:
             f.write(text)
         mins = g.cut_len / max(tool['feed'], 1.0) * 1.35
