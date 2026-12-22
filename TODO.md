@@ -1,20 +1,20 @@
 # TODO
 
 ## Job storage
-- [ ] Split jobs into examples in `jobs/` (kept in git) and user jobs in `out/jobs/` or a directory outside the repo set in config (e.g. `~/boardcam-data`)
-- [ ] Server reads from both example and user job directories
-- [ ] Server writes only to user job directory
-- [ ] Add user job directory to `.gitignore`
+- [x] Split jobs into examples in `jobs/` (kept in git) and user jobs in `out/jobs/` or a directory outside the repo set in config (e.g. `~/boardcam-data`)
+- [x] Server reads from both example and user job directories
+- [x] Server writes only to user job directory
+- [x] Add user job directory to `.gitignore` — not needed: user dir defaults to ~/boardcam-data/jobs outside the repo (override: BOARDCAM_JOBS_DIR)
 
 ## Photo To Relief
-- [ ] Render relief programs with the MASSO postprocessor (`post/masso.py`) instead of `post/grbl.py`: Makita dial message per program, `z_safe` lift, spin-up dwell
-- [ ] Pick default finishing cutter by shape: ball first, then smallest diameter (today the first `finish` tool wins: bowl D19.05)
-- [ ] Warn when finishing cutter is not a ball (flat leaves terraces, large cutters leave material in narrow detail)
+- [x] Render relief programs with the MASSO postprocessor (`post/masso.py`) instead of `post/grbl.py`: Makita dial message per program, `z_safe` lift, spin-up dwell
+- [x] Pick default finishing cutter by shape: ball first, then smallest diameter (today the first `finish` tool wins: bowl D19.05)
+- [x] Warn when finishing cutter is not a ball (flat leaves terraces, large cutters leave material in narrow detail)
 - [x] Add UI input for clamp keep-out zones
 - [x] Pass `keepouts` parameter to `POST /api/relief`
 - [x] Raster skips zones with retract to safe Z
 - [x] `relief/validate.py` reports moves inside keep-out zones
-- [ ] Raster angle option (0° / 90°) to finish along the wood grain and avoid tear-out
+- [x] Raster angle option (0° / 90°) to finish along the wood grain and avoid tear-out
 
 ## Clamps
 - [ ] Clamp presets in `data/clamps.json`, shared by job keep-outs and relief keep-outs
