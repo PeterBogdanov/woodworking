@@ -8,7 +8,7 @@ var NAME_RE = /^[A-Za-z0-9_.-]+$/;
 
 var state = {
   shapes: [],
-  library: { tools: [], materials: [], machine: {} },
+  library: { tools: [], materials: [], machine: {}, dials: {} },
   jobs: [],
   job: null,          // редактируемое задание
   runs: [],
@@ -74,6 +74,10 @@ function gateRun(banner, links, safe) {
   });
 }
 function spinner(text) { return h('span', { class: 'status' }, [h('span', { class: 'spin' }), text || '']); }
+// Server errors are strings or {code, params}.
+function errorText(r) {
+  return (r && r.errors || []).map(function (e) { return e && e.code ? t(e.code, e.params) : String(e); }).join('\n');
+}
 function msgClass(level) {
   var l = String(level || '').toLowerCase();
   if (l === 'error' || l === 'refuse' || l === 'refusal' || l === 'fatal') return 'msg bad';
@@ -194,7 +198,7 @@ function paramHint(shape, name) {
 async function loadLibrary() {
   try {
     var lib = await api('GET', '/api/library');
-    state.library = { tools: lib.tools || [], materials: lib.materials || [], machine: lib.machine || {} };
+    state.library = { tools: lib.tools || [], materials: lib.materials || [], machine: lib.machine || {}, dials: lib.dials || {} };
     setErr($('#library-error'), '');
   } catch (e) {
     setErr($('#library-error'), t('errors.load.library', { msg: e.message }));
@@ -209,6 +213,12 @@ function findTool(id) {
 function findMaterial(id) {
   for (var i = 0; i < state.library.materials.length; i++) if (state.library.materials[i].id === id) return state.library.materials[i];
   return null;
+}
+
+// Dial of the active router for the material rpm, falls back to the stored value.
+function materialDial(m) {
+  var d = state.library.dials[m.id];
+  return d === undefined ? m.dial : d;
 }
 
 // Library text in the UI language, falls back to the base field.
@@ -372,7 +382,8 @@ function updateMaterialHint() {
     if (m.janka !== null && m.janka !== undefined) tech.push(t('library.jankaValue', { value: m.janka }));
     if (m.feed_scale !== undefined) tech.push(t('library.feedScale', { value: m.feed_scale }));
     if (m.rpm) tech.push(t('units.rpm', { value: m.rpm }));
-    if (m.dial !== undefined && m.dial !== null && m.dial !== '') tech.push(t('library.dialValue', { value: m.dial }));
+    var dial = materialDial(m);
+    if (dial !== undefined && dial !== null && dial !== '') tech.push(t('library.dialValue', { value: dial }));
     if (tech.length) parts.push(tech.join(', '));
   }
   $('#material-hint').textContent = parts.join(' · ');
@@ -898,13 +909,29 @@ function renderLibrary() {
   state.library.materials.forEach(function (m) {
     mb.appendChild(h('tr', { class: 'click' + (LIB.materials.editing === m.id ? ' sel' : ''), onclick: function () { openLibForm('materials', m); } }, [
       h('td', { text: m.id }), h('td', { text: fmt(localized(m, 'title')) }), h('td', { text: num(m.janka) }), h('td', { text: num(m.feed_scale) }),
-      h('td', { text: num(m.rpm) }), h('td', { text: fmt(m.dial) }),
+      h('td', { text: num(m.rpm) }), h('td', { text: fmt(materialDial(m)) }),
       h('td', {}, h('input', { type: 'checkbox', checked: !!m.reference, disabled: true }))
     ]));
   });
   if (!state.library.materials.length) mb.appendChild(h('tr', {}, h('td', { colspan: 7, class: 'muted', text: t('library.noMaterials') })));
   var ta = $('#machine-json');
   if (document.activeElement !== ta) ta.value = JSON.stringify(state.library.machine, null, 2);
+  var routers = state.library.machine.routers || [];
+  var sel = clear($('#machine-router'));
+  routers.forEach(function (r) { sel.appendChild(h('option', { value: r.id, text: r.name })); });
+  sel.value = state.library.machine.router || '';
+  sel.disabled = !routers.length;
+}
+// Writes the chosen router into the JSON text, so other unsaved edits are kept.
+async function selectRouter() {
+  var ta = $('#machine-json'), obj = null;
+  try { obj = JSON.parse(ta.value); } catch (e) { /* saveMachine reports it */ }
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+    obj.router = $('#machine-router').value;
+    ta.value = JSON.stringify(obj, null, 2);
+  }
+  await saveMachine();
+  if (!$('#machine-error').hidden) $('#machine-router').value = state.library.machine.router || '';
 }
 function openLibForm(kind, rec) {
   var L = LIB[kind];
@@ -931,7 +958,7 @@ function openLibForm(kind, rec) {
     busy(true, t('common.saving'));
     try {
       var r = await api('POST', L.endpoint, data);
-      if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || t('common.serverRefused'));
+      if (!r || r.ok === false) throw new Error(errorText(r) || t('common.serverRefused'));
       L.editing = data.id;
       await loadLibrary();
       var fresh = kind === 'tools' ? findTool(data.id) : findMaterial(data.id);
@@ -948,7 +975,7 @@ function openLibForm(kind, rec) {
       confirmBox.hidden = true; setErr(errNode, ''); busy(true, t('common.deleting'));
       try {
         var r = await api('DELETE', L.endpoint + '/' + enc(rec.id));
-        if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || t('common.serverRefused'));
+        if (!r || r.ok === false) throw new Error(errorText(r) || t('common.serverRefused'));
         L.editing = null;
         box.hidden = true;
         await loadLibrary();
@@ -972,8 +999,8 @@ async function saveMachine() {
   status.appendChild(spinner(t('common.saving')));
   try {
     var r = await api('POST', '/api/library/machine', obj);
-    if (!r || r.ok === false) throw new Error((r && r.errors || []).join('\n') || t('common.serverRefused'));
-    state.library.machine = obj;
+    if (!r || r.ok === false) throw new Error(errorText(r) || t('common.serverRefused'));
+    await loadLibrary();
     clear(status).textContent = t('common.saved');
   } catch (e) {
     setErr(errNode, e.message);
@@ -986,6 +1013,7 @@ function initLibrary() {
   $('#tool-add').addEventListener('click', function () { openLibForm('tools', null); });
   $('#material-add').addEventListener('click', function () { openLibForm('materials', null); });
   $('#machine-save').addEventListener('click', saveMachine);
+  $('#machine-router').addEventListener('change', selectRouter);
 }
 
 /* ================= ПРОГОНЫ ================= */

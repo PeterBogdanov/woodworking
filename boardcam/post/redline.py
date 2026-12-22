@@ -9,6 +9,7 @@ G94 не выводится: его нет в списке команд RTS-2 (d
 import re
 
 from .. import VERSION, full_version, i18n
+from ..library.store import active_router, dial_for
 
 
 def zero_note(blank, side="top", lang=None):
@@ -23,6 +24,9 @@ def zero_note(blank, side="top", lang=None):
 
 def header_lines(title, tool, ctx, lang=None):
     """ctx: dict(openscad_version, shape, preset, job, stamp, zero, blank, material, machine)."""
+    m = ctx.get("machine") or {}
+    router_name = active_router(m)["name"]
+    dial_val = tool["dial"] if "dial" in tool else dial_for(m, tool["rpm"])
     L = []
     L.append("(" + "=" * 68 + ")")
     L.append("( " + title)
@@ -35,7 +39,7 @@ def header_lines(title, tool, ctx, lang=None):
     L.append("( " + i18n.t("gcode.header.dia", lang, dia=tool["dia"],
                           shank=float(tool.get("shank", 6.35))))
     L.append("( " + i18n.t("gcode.header.rpm", lang, rpm=tool["rpm"],
-                          router=ctx.get("router", "Makita RT0701C"), dial=tool.get("dial", 0.0)))
+                          router=router_name, dial=dial_val))
     L.append("( " + i18n.t("gcode.header.feeds", lang, feed=tool["feed"],
                           plunge=tool["plunge"], ramp=tool["ramp"]))
     L.append("( ZERO     : %s" % ctx["zero"])
@@ -43,7 +47,6 @@ def header_lines(title, tool, ctx, lang=None):
     stock_key = "gcode.header.stock_whole" if ctx.get("whole_blank") else "gcode.header.stock"
     L.append("( " + i18n.t(stock_key, lang, x=b.size_x, y=b.size_y, t=b.thick))
     L.append("( WOOD     : %s" % ctx.get("material", "-"))
-    m = ctx.get("machine", {})
     L.append("( " + i18n.t("gcode.header.control", lang, controller=m.get("controller", "Redline RTS-2"),
                           name=m.get("name", ""),
                           fx=m.get("field", [0, 0])[0], fy=m.get("field", [0, 0])[1]))
@@ -51,8 +54,6 @@ def header_lines(title, tool, ctx, lang=None):
     L.append("G21 G17 G90")
     L.append("G54")
     L.append("G0 Z" + _fnum(ctx["z_safe"]))
-    router_name = ctx.get("router", "Makita RT0701C")
-    dial_val = tool.get("dial", 0.0)
     L.append("( MSG: " + i18n.t("gcode.header.spindle_msg", lang, router=router_name,
                                dial=dial_val, rpm=tool["rpm"]) + " )")
     L.append("M5")

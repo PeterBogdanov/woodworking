@@ -109,6 +109,68 @@ def validate_material(rec):
     return errors
 
 
+def active_router(machine):
+    """Запись выбранного роутера {id, name, dial}.
+
+    machine["router"] - id из machine["routers"]. Старый формат без списка:
+    machine["router"] - название, machine["dial"] - шкала.
+    """
+    m = machine or {}
+    rid = m.get("router")
+    for r in m.get("routers") or ():
+        if r.get("id") == rid:
+            return r
+    return {"id": None, "name": rid or "?", "dial": m.get("dial") or {}}
+
+
+def dial_for(machine, rpm):
+    """Положение диска (1..6) выбранного роутера для оборотов rpm.
+
+    Шкала - таблица points [[диск, об/мин], ...] с линейной интерполяцией
+    либо прямая rpm = k*диск + b.
+    """
+    d = active_router(machine).get("dial") or {}
+    pts = d.get("points")
+    if pts:
+        if rpm <= pts[0][1]:
+            return float(pts[0][0])
+        for (d0, r0), (d1, r1) in zip(pts, pts[1:]):
+            if rpm <= r1:
+                return d0 + (d1 - d0) * (rpm - r0) / float(r1 - r0)
+        return float(pts[-1][0])
+    k, b = float(d.get("k", 5000.0)), float(d.get("b", 2000.0))
+    return max(1.0, min(6.0, (rpm - b) / k))
+
+
+def _is_num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _valid_dial(d):
+    if not isinstance(d, dict):
+        return False
+    if "points" not in d:
+        return _is_num(d.get("k")) and d["k"] > 0 and _is_num(d.get("b"))
+    pts = d["points"]
+    return (isinstance(pts, list) and len(pts) >= 2
+            and all(isinstance(p, list) and len(p) == 2 and all(_is_num(x) for x in p) for p in pts)
+            and all(p[0] < q[0] and p[1] < q[1] for p, q in zip(pts, pts[1:])))
+
+
+def _validate_routers(rec):
+    routers = rec["routers"]
+    if not isinstance(routers, list) or not all(isinstance(r, dict) for r in routers):
+        return [_err("errors.library.routers_list")]
+    errors = [_err("errors.library.router_record", id=str(r.get("id") or "?"))
+              for r in routers if not (r.get("id") and r.get("name") and _valid_dial(r.get("dial")))]
+    ids = [r.get("id") for r in routers]
+    if len(set(map(str, ids))) != len(ids):
+        errors.append(_err("errors.library.routers_list"))
+    if rec.get("router") not in ids:
+        errors.append(_err("errors.library.router_unknown", id=str(rec.get("router"))))
+    return errors
+
+
 def validate_machine(rec):
     errors = []
     what = "станок"
@@ -126,6 +188,8 @@ def validate_machine(rec):
     for k in ("count", "len", "h", "ramp"):
         if k not in t:
             errors.append(_err("errors.library.machine_tabs_field", field=k))
+    if "routers" in rec:
+        errors += _validate_routers(rec)
     return errors
 
 
@@ -180,9 +244,7 @@ class Library(object):
                 and (tool_type is None or t["type"] == tool_type)]
 
     def dial_for(self, rpm):
-        d = self.machine.get("dial", {})
-        k, b = float(d.get("k", 5000.0)), float(d.get("b", 2000.0))
-        return max(1.0, min(6.0, (rpm - b) / k))
+        return dial_for(self.machine, rpm)
 
     def scaled_tool(self, tool, material):
         """Копия записи фрезы с подачами под материал и оборотами не выше паспортных."""

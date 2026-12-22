@@ -1,6 +1,6 @@
 # boardcam — общие сведения и правила
 
-CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker, Redline RTS-2 + HMI-600, фрезер Makita RT0701C.
+CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker, Redline RTS-2 + HMI-600, фрезер Bauer 23121E-B.
 Стек: Python 3 (stdlib + babel), фронтенд ванильный JS (без бандлера), геометрия через OpenSCAD.
 
 ## Маршрутизация моделей (AGENT.md)

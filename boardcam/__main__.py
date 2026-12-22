@@ -168,7 +168,7 @@ def cmd_library(args, lang=None):
         if what in ("materials", "all"):
             for m in lib.materials:
                 print(i18n.t("cli.material_row", lang, id=m["id"], title=store.localized(m, "title", lang),
-                             feed_scale=m["feed_scale"], rpm=m["rpm"], dial=m["dial"],
+                             feed_scale=m["feed_scale"], rpm=m["rpm"], dial=round(lib.dial_for(m["rpm"]), 1),
                              reference=i18n.t("cli.material_reference", lang) if m.get("reference") else ""))
         if what in ("machine", "all"):
             print(json.dumps(lib.machine, ensure_ascii=False, indent=1))

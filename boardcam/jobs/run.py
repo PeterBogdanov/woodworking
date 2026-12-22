@@ -67,7 +67,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     ctx = {"openscad_version": design.source.get("openscad_version", "?"), "shape": design.shape,
            "preset": design.source.get("preset"), "job": job_name, "stamp": stamp, "blank": blank,
            "material": localized(mat, "notes", lang) or localized(mat, "title", lang), "machine": lib.machine, "z_safe": cfg.z_retract,
-           "router": lib.machine.get("router", "Makita RT0701C"), "zero": redline.zero_note(blank, lang=lang)}
+           "zero": redline.zero_note(blank, lang=lang)}
     rep = Report(lang=lang)
     res = RunResult()
     res.stamp = stamp

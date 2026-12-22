@@ -1,6 +1,9 @@
 # data (станок / фрезы / материалы)
 
-machine.json: Onefinity Elite 2, Redline RTS-2 + HMI-600, Makita RT0701C, поле 812×812, max_blank 800.
+machine.json: Onefinity Elite 2, Redline RTS-2 + HMI-600, поле 812×812, max_blank 800.
+router = id активной записи в routers [{id, name, dial}]: makita_rt0701c, bauer_23121eb (активен).
+dial = {points: [[диск, об/мин], ...]} (линейная интерполяция) или {k, b} (об/мин = k*диск + b).
+Диск в программах и таблицах считается для активного роутера; `dial` в materials.json хранит значения для Makita.
 z_safe=9, z_link=3, ramp_len=25, profile_extra=1.2, wall_allow=0.6, floor_allow=0.6,
 tabs {count 5, len 23, h 4, ramp 13}, min_wall=4, min_floor=3, sag_rough=0.06, sag_finish=0.01.
 

@@ -1,6 +1,6 @@
 # boardcam — general information and rules
 
-Wood CNC CAM. Machine: Onefinity Elite 2 Woodworker, Redline RTS-2 + HMI-600, router Makita RT0701C.
+Wood CNC CAM. Machine: Onefinity Elite 2 Woodworker, Redline RTS-2 + HMI-600, router Bauer 23121E-B.
 Stack: Python 3 (stdlib + babel), vanilla JS frontend (no bundler), geometry via OpenSCAD.
 
 ## Model routing (AGENT.md)

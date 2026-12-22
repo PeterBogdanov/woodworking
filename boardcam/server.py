@@ -7,7 +7,7 @@
   GET  /                          страница ui/index.html ({{VERSION}} подставляется)
   GET  /ui/<file>                 статика из ui/
   GET  /api/doctor                OpenSCAD, версия, фигуры, наборы
-  GET  /api/library               {tools, materials, machine}
+  GET  /api/library               {tools, materials, machine, dials}
   POST /api/library/tools         запись фрезы (добавить/заменить)      -> {ok, errors}
   POST /api/library/materials     запись материала
   POST /api/library/machine       весь объект станка
@@ -453,7 +453,8 @@ def make_handler(root, user_jobs_dir=None):
         def _library(self, method, rest):
             lib = self._lib()
             if method == "GET" and not rest:
-                return self._json({"tools": lib.tools, "materials": lib.materials, "machine": lib.machine})
+                return self._json({"tools": lib.tools, "materials": lib.materials, "machine": lib.machine,
+                                   "dials": {m["id"]: round(lib.dial_for(m["rpm"]), 1) for m in lib.materials}})
             if method == "POST" and len(rest) == 1 and rest[0] in ("tools", "materials"):
                 errors = store.upsert(lib, rest[0], self._body())
                 if not errors:
