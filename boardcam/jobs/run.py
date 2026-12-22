@@ -11,7 +11,7 @@ import shutil
 import time
 
 from .. import VERSION, full_version, i18n
-from ..cam import ops
+from ..cam import adaptive, ops
 from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
 from ..geometry.offset import offset_outward
@@ -103,7 +103,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                         g.c(line)
                 g.ox, g.oy = off[0] + dx, off[1] + (dy if side == "top" else -dy)
                 if op.kind == "rough":
-                    ops.op_rough(g, [(pk, depths[pk.fid], fillets[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
+                    ops.op_rough(g, [(pk, depths[pk.fid], fillets[pk.fid]) for pk in pockets], tool, cfg, lang=lang,
+                                 roughing=plan.roughing)
                 elif op.kind == "finish":
                     ops.op_finish(g, [(pk, depths[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
                 elif op.kind == "profile":
@@ -169,6 +170,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
 
     raster_mode = i18n.t("report.raster.polar" if getattr(plan, "raster_strategy", "polar") == "polar"
                          else "report.raster.rows", lang)
+    if plan.roughing == "adaptive":
+        raster_mode = i18n.t("report.raster.adaptive", lang)
     rep.line(i18n.t("report.product.raster", lang, mode=raster_mode))
 
     rep.section(i18n.t("report.section.tools", lang))
@@ -204,7 +207,15 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
 
     rep.section(i18n.t("report.section.clearance", lang))
     tr, tf = plan.tools.get("rough"), plan.tools.get("finish")
-    if tr:
+    if tr and plan.roughing == "adaptive" and g_rough is not None and pockets:
+        need = tr['dia'] / 2.0 + cfg.wall_allow
+        worst = adaptive.path_clearance(pockets, g_rough.segs)
+        good = worst >= need - 0.05
+        rep.line(i18n.t("report.clearance.adaptive", lang, worst=worst, need=need - 0.05,
+                        status=("OK" if good else i18n.t("report.status.violation", lang))))
+        if not good:
+            rep.ok = False
+    elif tr:
         r = tr['dia'] / 2.0
         for pk in pockets:
             levels = ops.rough_levels(depths[pk.fid] - cfg.floor_allow, tr['doc'])

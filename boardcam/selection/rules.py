@@ -130,6 +130,7 @@ class Plan(object):
         self.flatten_total = 0.0
         self.keepouts = []       # зоны запрета (прижимы): id, ring (деталь), ring_m (машина), z
         self.keepout_clearance = None  # (profile path in part coords, half width mm) or None
+        self.roughing = "raster"  # черновая карманов: "raster" или "adaptive"
         self.bridges = []        # прижимы на линии контура: (кольцо в машинных коорд., зазор центра фрезы)
         self.roundover_scope = "off"   # off | outer | pockets | holes | all
 
@@ -153,6 +154,7 @@ class Plan(object):
                 "profile": self.profile,
                 "layout": self.layout,
                 "raster": getattr(self, "raster_strategy", "polar"),
+                "roughing": self.roughing,
                 "flatten_total": self.flatten_total,
                 "material": self.material["id"] if self.material else None,
                 "keepouts": [{"id": ko["id"], "z": ko["z"], "status": ko.get("status", "ok"),
@@ -219,6 +221,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     for pk, dp in pl.cam_pockets:
         pk.strategy = strategy
     pl.raster_strategy = strategy
+    pl.roughing = options.get("roughing", "raster")
     blank, thick = design.blank, design.thick
     min_floor = float(lib.machine.get("min_floor", 3.0))
 

@@ -13,6 +13,7 @@
 import math
 
 from .. import i18n
+from . import adaptive
 from ..geometry.polyline import arc_points, circle_points, dist_to_poly, point_inside
 from .tabs import tab_distances
 
@@ -166,7 +167,7 @@ def fillet_offset(h, rc):
     return rc - math.sqrt(max(0.0, rc * rc - (rc - h) ** 2))
 
 
-def op_rough(g, pockets, tool, cfg, lang=None):
+def op_rough(g, pockets, tool, cfg, lang=None, roughing="raster"):
     """Черновая: припуск cfg.wall_allow на стенки и cfg.floor_allow на дно.
     pockets - список (карман, глубина, радиус скругления дна).
 
@@ -186,7 +187,16 @@ def op_rough(g, pockets, tool, cfg, lang=None):
         all_levels[pk.fid] = lev
         g.c("(" + i18n.t("gcode.pocket_header", lang, fid=pk.fid, axis=math.degrees(pk.mid),
                           levels=" ".join("%.3f/%.2f" % (z, F) for z, F in lev)) + ")")
+        z_prev = 0.0
         for z, F in lev:
+            if roughing == "adaptive":
+                # стенку обходим последней: там остаётся полоска тоньше шага фронта
+                Rt, n = adaptive.cut(g, pk, z, z_prev, tool, cfg.wall_allow, F, cfg)
+                g.c("(   " + i18n.t("gcode.adaptive_level", lang, z=z, n=n, rt=Rt) + " )")
+                cut_contour(g, pk, z, tool, Rt, cfg, lang)
+                g.c()
+                z_prev = z
+                continue
             ras = pk.plan_raster(tool['dia'] / 2.0, cfg.wall_allow, tool['stepover'], F_extra=F)
             g.c("(   " + i18n.t("gcode.rough_level", lang, count=len(ras.rows), z=z,
                                 kind=ras.kind, rows=len(ras.rows), rt=ras.Rt) + " )")

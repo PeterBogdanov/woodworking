@@ -38,6 +38,6 @@ Tracked in `TODO.md`.
 - [ ] **Grain direction**:
   - Choose the blank's grain orientation (0° / 90° or any angle) for the Whiteside 1372 Bowl & Tray finish pass in `boardcam/cam/ops.py`.
   - Passes along the grain to avoid tear-out on the ends of maple and walnut.
-- [ ] **Adaptive/trochoidal roughing (Adaptive Clearing)**:
+- [x] **Adaptive/trochoidal roughing (Adaptive Clearing)**:
   - Maintain a constant tool engagement angle in `boardcam/cam/pocket.py` to reduce the load on the 1/4" Molly Mill bit in deep slots.
 - [x] **Clamp keep-out UI**: zone drawing and clamp presets — moved to `TODO.md`.

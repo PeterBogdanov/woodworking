@@ -39,6 +39,15 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
 | `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | top edge rounding |
 | `keepouts` | list of zones (see below) | excluded zones — clamps |
 
+## Pocket roughing (`roughing`)
+
+- `raster` (default): rows or arcs with the tool's `stepover`; the first pass and the wall pass cut at full width.
+- `adaptive`: helical entry, then passes that move the front by a quarter of the tool diameter; the wall goes last.
+  The usual width of cut is about 1.6 mm for a 1/4" bit; it grows for a moment where the front fans out of a narrow place.
+  A pocket barely wider than the bit is still cut at full width by the wall pass.
+- Feed and depth per level come from the tool library and are the same for both, so `adaptive` takes about twice as long.
+  It pays off in hard wood, or after a cutting test with a larger `doc`.
+
 ## Top edge rounding (`roundover`)
 
 - Bit — `tools.roundover`: `roundover_18` (R1/8″, 3.175 mm) or `roundover_14` (R1/4″, 6.35 mm).

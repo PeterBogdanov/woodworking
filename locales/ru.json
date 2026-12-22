@@ -35,6 +35,7 @@
     "errors.job.count": "options.count: целое от 1 до 99 (сейчас {count})",
     "errors.runs.nothing": "Не выбран ни один прогон",
     "errors.job.keepouts": "options.keepouts должен быть списком зон",
+    "errors.job.roughing": "options.roughing: нужно raster или adaptive",
     "errors.job.keepout_profile": "options.keepout_profile: нужно stop или bridge",
     "errors.job.keepout": "options.keepouts, зона {n}: неверно поле {why}",
     "errors.job.gap": "options.gap: зазор между деталями не может быть отрицательным (сейчас {gap})",
@@ -320,6 +321,7 @@
     },
     "gcode.rough_allow": "Припуск: стенки {wall:.3f}, дно {floor:.3f}; в зоне скругления дна отступ больше - см. уровни",
     "gcode.pocket_header": "--- POCKET {fid} ось {axis:.1f} град | уровни z/offset: {levels} ---",
+    "gcode.adaptive_level": "АДАПТИВНО Z-{z:.3f}: проходов {n}, отступ от стенки {rt:.2f}, затем стенка",
     "gcode.rough_level": {
       "one": "level {z:.3f}: {kind} растр, {rows} строка, wall offset {rt:.3f}",
       "few": "level {z:.3f}: {kind} растр, {rows} строки, wall offset {rt:.3f}",
@@ -409,6 +411,7 @@
     "report.product.raster": "  растр дна .................. {mode}",
     "report.raster.polar": "дуги вокруг центра",
     "report.raster.rows": "строки вдоль X",
+    "report.raster.adaptive": "адаптивная, постоянная нагрузка",
     "report.geometry.circle": "  контур ..................... окружность D{dia:.1f} мм",
     "report.geometry.polygon": {
       "one": "  контур ..................... многоугольник X {w:.1f} × Y {h:.1f} мм ({n} вершина)",
@@ -427,6 +430,7 @@
     "report.tools.line": "  {role:<8s} {id:<24s} D{dia:.2f}{corner}  S{rpm:d} (регулятор ~{dial:.1f})  подача {feed:.0f}",
     "report.clearance.rough_empty": "отсек {fid}, уровень {z:.2f}: черновой растр пуст (узко с учётом зоны скругления {f:.2f}) - эту глубину снимет чистовая",
     "report.clearance.rough_worst": "z{z:.2f}: мин. центр-контур = {worst:.3f} (нужно >= {need:.3f} мм)",
+    "report.clearance.adaptive": "адаптивная черновая: ближе всего к стенке {worst:.2f} мм, нужно {need:.2f}: {status}",
     "report.clearance.rough": {
       "one": "  черновой {fid:<3s}: {n} уровень, худший {worst} {status}",
       "few": "  черновой {fid:<3s}: {n} уровня, худший {worst} {status}",
@@ -582,6 +586,9 @@
     "jobs.profileFull": "без переворота (full)",
     "jobs.profileFlip": "с переворотом (flip)",
     "jobs.roundover": "Скругление кромок (roundover)",
+    "jobs.roughing": "Черновая карманов",
+    "jobs.roughingRaster": "строки (рез полной шириной)",
+    "jobs.roughingAdaptive": "адаптивная (малая нагрузка, путь длиннее)",
     "jobs.roundoverOff": "выключено (off)",
     "jobs.roundoverOuter": "наружный контур (outer)",
     "jobs.roundoverPockets": "кромки карманов (pockets)",

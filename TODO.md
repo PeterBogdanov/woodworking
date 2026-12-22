@@ -22,5 +22,5 @@
 - [x] Tab or detour where a keep-out crosses the profile line (today: refusal)
 
 ## Backlog
-- [ ] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement
+- [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement
 - [ ] Laser support (engraving and cutting), after a laser module is bought: no hardware yet

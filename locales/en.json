@@ -35,6 +35,7 @@
     "errors.job.count": "options.count: integer from 1 to 99 (got {count})",
     "errors.runs.nothing": "No runs selected",
     "errors.job.keepouts": "options.keepouts must be a list of zones",
+    "errors.job.roughing": "options.roughing must be raster or adaptive",
     "errors.job.keepout_profile": "options.keepout_profile must be stop or bridge",
     "errors.job.keepout": "options.keepouts, zone {n}: invalid {why}",
     "errors.job.gap": "options.gap: the gap between parts cannot be negative (got {gap})",
@@ -308,6 +309,7 @@
     },
     "gcode.rough_allow": "Allowance: walls {wall:.3f}, floor {floor:.3f}; near the floor fillet the offset is larger - see levels",
     "gcode.pocket_header": "--- POCKET {fid} axis {axis:.1f} deg | levels z/offset: {levels} ---",
+    "gcode.adaptive_level": "ADAPTIVE Z-{z:.3f}: {n} passes, wall offset {rt:.2f}, then the wall",
     "gcode.rough_level": {
       "one": "level {z:.3f}: {kind} raster, {rows} row, wall offset {rt:.3f}",
       "other": "level {z:.3f}: {kind} raster, {rows} rows, wall offset {rt:.3f}"
@@ -388,6 +390,7 @@
     "report.product.raster": "  floor raster ............... {mode}",
     "report.raster.polar": "arcs around the centre",
     "report.raster.rows": "rows along X",
+    "report.raster.adaptive": "adaptive, constant chip load",
     "report.geometry.circle": "  outline .................... circle D{dia:.1f} mm",
     "report.geometry.polygon": {
       "one": "  outline .................... polygon X {w:.1f} × Y {h:.1f} mm ({n} vertex)",
@@ -404,6 +407,7 @@
     "report.tools.line": "  {role:<8s} {id:<24s} D{dia:.2f}{corner}  S{rpm:d} (dial ~{dial:.1f})  feed {feed:.0f}",
     "report.clearance.rough_empty": "pocket {fid}, level {z:.2f}: roughing raster is empty (too narrow given the fillet zone {f:.2f}) - this depth will be cut by the finish pass",
     "report.clearance.rough_worst": "z{z:.2f}: min center-to-outline = {worst:.3f} (need >= {need:.3f} mm)",
+    "report.clearance.adaptive": "adaptive roughing: closest to the wall {worst:.2f} mm, need {need:.2f}: {status}",
     "report.clearance.rough": {
       "one": "  roughing {fid:<3s}: {n} level, worst {worst} {status}",
       "other": "  roughing {fid:<3s}: {n} levels, worst {worst} {status}"
@@ -548,6 +552,9 @@
     "jobs.profileFull": "without flip (full)",
     "jobs.profileFlip": "with flip (flip)",
     "jobs.roundover": "Edge rounding (roundover)",
+    "jobs.roughing": "Pocket roughing",
+    "jobs.roughingRaster": "rows (full-width cuts)",
+    "jobs.roughingAdaptive": "adaptive (light load, longer path)",
     "jobs.roundoverOff": "off",
     "jobs.roundoverOuter": "outer contour",
     "jobs.roundoverPockets": "pocket rims",
