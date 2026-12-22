@@ -1,6 +1,6 @@
 # Version and build
 
-VERSION = "4.2.0" is set in boardcam/__init__.py (line 12). This is the package root file:
+VERSION = "4.2.1" is set in boardcam/__init__.py (line 12). This is the package root file:
 it MUST NOT be ignored in git — `from . import VERSION` is imported in all modules.
 
 Where VERSION is printed:
