@@ -35,6 +35,7 @@
     "errors.job.count": "options.count: integer from 1 to 99 (got {count})",
     "errors.runs.nothing": "No runs selected",
     "errors.job.keepouts": "options.keepouts must be a list of zones",
+    "errors.job.keepout_profile": "options.keepout_profile must be stop or bridge",
     "errors.job.keepout": "options.keepouts, zone {n}: invalid {why}",
     "errors.job.gap": "options.gap: the gap between parts cannot be negative (got {gap})",
     "errors.job.not_json": "{path}: not JSON ({err})",
@@ -70,7 +71,7 @@
     "selection.rough_depth": "Roughing bit {tool}: cutting length {loc:.1f} mm is less than the cut depth {depth:.1f} mm",
     "selection.profile_none": "There is no flat-end bit with the profile role in the library",
     "selection.keepout_over_part": "Keep-out (clamp) {id} overlaps the part — move the clamp",
-    "selection.keepout_over_profile": "Keep-out (clamp) {id} is on the profile line — move the clamp or add a tab",
+    "selection.keepout_over_profile": "Keep-out (clamp) {id} is on the profile line — move the clamp or allow lifting over it",
     "selection.roundover_none": "No roundover bit (role roundover) in the library",
     "selection.profile_loc": "Even with a flip there is not enough length: {d_bot:.1f} mm must be cut from below with a {loc:.1f} mm cutting length (bit {tool}). Reduce the thickness or use a longer bit",
     "selection.wall_min": "Walls between pockets {wall:.1f} mm are thinner than the minimum {min:.1f} mm",
@@ -90,6 +91,7 @@
     "design.msg.feature_empty": "Pocket {fid} has no area after filleting: the walls converge or the fillet is larger than the pocket",
     "selection.note.rpm": "{tool}: RPM reduced to the rated {rpm} rpm",
     "selection.note.keepout_z": "Keep-outs: safe Z raised to {z:.1f} mm (above the clamps)",
+    "selection.note.keepout_bridge": "Clamp {id} is on the profile: about {mm:.0f} mm of the contour stays uncut at full thickness, cut it by hand after removing the clamp. The bit must stick out of the collet by more than {out:.0f} mm, otherwise the nut hits the clamp",
     "selection.note.roundover_auto": "Roundover: picked bit {tool} (smallest radius)",
     "selection.note.finish_leftover": {
       "one": "Pocket {fid}: {n} wall-trace point is unreachable for bit {tool} (too narrow) — a {allow:.1f} mm rough allowance will remain; remove it manually",
@@ -323,6 +325,7 @@
       "other": "Tabs: {tabs} x {tab_len:.1f} mm, cut above the tab stops at Z-{tab_z:.2f}"
     },
     "gcode.profile_no_tabs": "NO tabs: the material under the cut is not yet cut through",
+    "gcode.profile_bridges": "CLAMPS ON THE PROFILE: cut in {n} pieces, material under the clamps stays",
     "gcode.profile_levels": "Z-levels: {levels} ; path length {length:.1f} mm",
     "gcode.flatten_doc": "Remove {doc:.2f} mm. STEP {step:.1f} mm - check the bit diameter.",
     "gcode.flatten_passes": {
@@ -576,7 +579,10 @@
     "keepouts.err.polygon": "a polygon needs at least 3 points",
     "keepouts.err.z": "z must be a number ≥ 0",
     "keepouts.fixFirst": "Fix the keep-out zones first",
+    "keepouts.bridge": "Lift over clamps on the profile line",
+    "keepouts.bridgeHint": "The material under such a clamp stays uncut at full thickness: finish it by hand. Only for a full-depth profile without outer roundover, clear of pockets and holes.",
     "keepouts.status.ok": "clear",
+    "keepouts.status.bridge": "on the profile — a bridge is left",
     "keepouts.status.over_part": "on the part — move the clamp",
     "keepouts.status.over_profile": "on the profile line — move the clamp",
     "jobs.roundoverAll": "all edges",

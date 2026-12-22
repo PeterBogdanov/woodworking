@@ -10,10 +10,11 @@ Plan: фреза на роль (с причиной) и список опера�
 import math
 
 from ..cam import nest
+from ..cam.ops import densify, in_zone
 from ..cam.pocket import Pocket as CamPocket
 from ..cam.settings import CamSettings
 from ..design.model import Message
-from ..geometry.polyline import circle_points, dist_to_poly, point_inside
+from ..geometry.polyline import circle_points, dist_to_poly, path_length, point_inside
 from ..geometry.offset import offset_outward
 from .. import i18n
 from . import messages as M
@@ -47,6 +48,73 @@ def _keepout_ring(k, dx, dy):
     return [(x - dx, y - dy) for (x, y) in pts]
 
 
+def _plan_keepouts(pl, raw_ko, prof, roundover_tool, bridge):
+    """Статусы прижимов для каждой копии детали; bridge - оставлять перемычку под прижимом на контуре."""
+    design, cfg = pl.design, pl.cfg
+    blank = design.blank
+    dx, dy = blank.size_x / 2.0, blank.size_y / 2.0
+    for i, k in enumerate(raw_ko):
+        ring_m = _keepout_ring(k, 0.0, 0.0)
+        ring_d = _keepout_ring(k, dx, dy)
+        if ring_d:
+            pl.keepouts.append({"id": k.get("id") or ("zone%d" % (i + 1)),
+                                "ring": ring_d, "ring_m": ring_m,
+                                "ring_nc": ring_m if blank.origin == "corner" else ring_d,
+                                "z": float(k.get("z", 0.0)), "status": "ok"})
+    if not pl.keepouts:
+        return
+    max_z = max(ko["z"] for ko in pl.keepouts)
+    if max_z + 2.0 > cfg.z_retract:
+        cfg.z_retract = max_z + 2.0
+        pl.note("selection.note.keepout_z", level="info", z=cfg.z_retract)
+    r_prof = prof["dia"] / 2.0 if prof else 3.0
+    lim = r_prof + 1.0
+    if design.outline.kind == "circle":
+        ppath = circle_points((0.0, 0.0), design.outline.dia / 2.0 + r_prof + cfg.sag_finish, cfg.sag_finish)
+    else:
+        ppath = offset_outward(design.outline.region.outer, r_prof + cfg.sag_finish, cfg.sag_finish)
+    ppath = densify(ppath)
+    part_ring = design.outline.ring(0.5)
+    pl.keepout_clearance = (ppath, lim)
+    # что нельзя закрывать прижимом даже с перемычкой: карманы, отверстия, жёлоб, скругляемые кромки
+    inner_lim = 1.0 + (roundover_tool["dia"] / 2.0 if roundover_tool else 0.0)
+    inner = [reg.outer for pk in design.pockets for reg in pk.regions]
+    inner += [circle_points(h.center, h.dia / 2.0, 0.5) for h in design.holes]
+    groove_r = max([gv.tool_corner_r for gv in design.grooves] or [0.0]) + 1.0
+    grooves = [densify(gv.centerline(0.5)) for gv in design.grooves]
+    can_bridge = bridge and pl.profile.get("mode") == "full" and pl.roundover_scope not in ("outer", "all")
+    offsets = (pl.layout or {}).get("offsets") or [(0.0, 0.0)]
+    for ko in pl.keepouts:
+        status, uncut = "ok", 0.0
+        for ox, oy in offsets:
+            ring = [(x - ox, y - oy) for (x, y) in ko["ring"]]
+            over_part = any(design.outline.contains(p) for p in ring) or any(point_inside(p, ring) for p in part_ring)
+            hit = [p for p in ppath if in_zone(p, ring, lim)]
+            on_profile = bool(hit) or any(dist_to_poly(p, ppath) < lim for p in ring)
+            if not over_part and not on_profile:
+                continue
+            busy = any(in_zone(p, ring, inner_lim) for r in inner for p in densify(r)) \
+                or any(point_inside(p, r) for r in inner for p in ring) \
+                or any(in_zone(p, ring, groove_r) for r in grooves for p in r)
+            if can_bridge and hit and not busy and len(hit) < len(ppath):
+                if status == "ok":
+                    status = "bridge"
+                uncut += len(hit) * path_length(ppath, True) / len(ppath)
+            elif over_part:
+                status = "over_part"
+            elif status != "over_part":
+                status = "over_profile"
+        ko["status"] = status
+        if status == "over_part":
+            pl.refuse("KEEPOUT_OVER_PART", id=ko["id"])
+        elif status == "over_profile":
+            pl.refuse("KEEPOUT_OVER_PROFILE", id=ko["id"])
+        elif status == "bridge":
+            pl.bridges.append((ko["ring_nc"], lim))
+            pl.note("selection.note.keepout_bridge", id=ko["id"], mm=max(0.0, uncut - 2.0 * r_prof),
+                    out=ko["z"] + pl.profile["need"])
+
+
 class Plan(object):
     def __init__(self, design, lib, material, cfg, lang=None):
         self.design, self.lib, self.material, self.cfg = design, lib, material, cfg
@@ -62,6 +130,7 @@ class Plan(object):
         self.flatten_total = 0.0
         self.keepouts = []       # зоны запрета (прижимы): id, ring (деталь), ring_m (машина), z
         self.keepout_clearance = None  # (profile path in part coords, half width mm) or None
+        self.bridges = []        # прижимы на линии контура: (кольцо в машинных коорд., зазор центра фрезы)
         self.roundover_scope = "off"   # off | outer | pockets | holes | all
 
     @property
@@ -303,39 +372,6 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     if blank.size_x > cfg.field[0] or blank.size_y > cfg.field[1] or blank.size_x > float(lib.machine.get("max_blank", 1e9)):
         pl.refuse("BLANK_FIELD", bx=blank.size_x, by=blank.size_y, fx=cfg.field[0], fy=cfg.field[1])
 
-    # --- зоны запрета (прижимы) ------------------------------------------------------
-    raw_ko = options.get("keepouts") or []
-    if raw_ko:
-        dx, dy = blank.size_x / 2.0, blank.size_y / 2.0
-        for i, k in enumerate(raw_ko):
-            ring_m = _keepout_ring(k, 0.0, 0.0)
-            ring_d = _keepout_ring(k, dx, dy)
-            if ring_d:
-                pl.keepouts.append({"id": k.get("id") or ("zone%d" % (i + 1)),
-                                    "ring": ring_d, "ring_m": ring_m,
-                                    "z": float(k.get("z", 0.0)), "status": "ok"})
-        if pl.keepouts:
-            max_z = max(ko["z"] for ko in pl.keepouts)
-            if max_z + 2.0 > cfg.z_retract:
-                cfg.z_retract = max_z + 2.0
-                pl.note("selection.note.keepout_z", level="info", z=cfg.z_retract)
-            r_prof = prof["dia"] / 2.0 if prof else 3.0
-            lim = r_prof + 1.0
-            if design.outline.kind == "circle":
-                ppath = circle_points((0.0, 0.0), design.outline.dia / 2.0 + r_prof + cfg.sag_finish, cfg.sag_finish)
-            else:
-                ppath = offset_outward(design.outline.region.outer, r_prof + cfg.sag_finish, cfg.sag_finish)
-            part_ring = design.outline.ring(0.5)
-            pl.keepout_clearance = (ppath, lim)
-            for ko in pl.keepouts:
-                ring = ko["ring"]
-                if any(design.outline.contains(p) for p in ring) or any(point_inside(p, ring) for p in part_ring):
-                    pl.refuse("KEEPOUT_OVER_PART", id=ko["id"])
-                    ko["status"] = "over_part"
-                elif any(dist_to_poly(p, ring) < lim for p in ppath) or any(dist_to_poly(p, ppath) < lim for p in ring):
-                    pl.refuse("KEEPOUT_OVER_PROFILE", id=ko["id"])
-                    ko["status"] = "over_profile"
-
     # --- жёлоб ---------------------------------------------------------------------
     groove_tool = None
     if design.grooves:
@@ -395,6 +431,11 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
                       bx=blank.size_x, by=blank.size_y)
         elif count > 1:
             pl.note("selection.count_ok", level="info", count=count, max=pl.layout["max"])
+
+    # --- зоны запрета (прижимы) ------------------------------------------------------
+    raw_ko = options.get("keepouts") or []
+    if raw_ko:
+        _plan_keepouts(pl, raw_ko, prof, roundover_tool, options.get("keepout_profile") == "bridge")
 
     if pl.refusals:
         return pl

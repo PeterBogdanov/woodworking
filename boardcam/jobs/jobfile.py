@@ -115,6 +115,8 @@ def validate_job(j, name=None):
         g = out["options"]["gap"]
         if isinstance(g, bool) or not isinstance(g, (int, float)) or g < 0:
             raise JobError("errors.job.gap", {"gap": g})
+    if out["options"].get("keepout_profile", "stop") not in ("stop", "bridge"):
+        raise JobError("errors.job.keepout_profile")
     if "keepouts" in out["options"]:
         _validate_keepouts(out["options"]["keepouts"])
     return out

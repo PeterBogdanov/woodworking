@@ -13,7 +13,7 @@
 import math
 
 from .. import i18n
-from ..geometry.polyline import arc_points, circle_points
+from ..geometry.polyline import arc_points, circle_points, dist_to_poly, point_inside
 from .tabs import tab_distances
 
 
@@ -220,9 +220,79 @@ def op_finish(g, pockets, tool, cfg, lang=None):
     g.c("M30")
 
 
-def op_profile(g, path, depth, tab_z, tool, cfg, lang=None):
+def densify(path, step=1.0):
+    """Замкнутый путь с точками не реже step мм (вершины сохраняются)."""
+    out = []
+    for i, a in enumerate(path):
+        b = path[(i + 1) % len(path)]
+        n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / step - 1e-9)))
+        out.extend((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n))
+    return out
+
+
+def in_zone(p, ring, clearance):
+    """Точка p внутри кольца ring или ближе clearance к нему."""
+    return point_inside(p, ring) or dist_to_poly(p, ring) < clearance
+
+
+def free_runs(path, rings, clearance):
+    """Замкнутый частый путь -> куски [индексы], где центр фрезы не ближе clearance к зонам.
+
+    Если зоны путь не задевают - None (контур режется целиком)."""
+    bad = [any(in_zone(p, r, clearance) for r in rings) for p in path]
+    if not any(bad):
+        return None
+    n = len(path)
+    start = bad.index(True)
+    runs, cur = [], []
+    for k in range(n):
+        i = (start + k) % n
+        if not bad[i]:
+            cur.append(i)
+        elif cur:
+            runs.append(cur)
+            cur = []
+    if cur:
+        runs.append(cur)
+    return [r for r in runs if len(r) >= 2]
+
+
+def _profile_z(zt, tab_top, d, cfg):
+    """Глубина точки контура на уровне zt: d - расстояние по пути до центра таба."""
+    half = cfg.tab_len / 2.0
+    if tab_top is None or zt <= tab_top or d >= half + cfg.tab_ramp:
+        return -zt
+    if d <= half:
+        return -tab_top
+    return -(tab_top + (zt - tab_top) * (d - half) / cfg.tab_ramp)
+
+
+def _profile_bridged(g, path, runs, dists, levels, tab_z, tool, cfg):
+    """Контур кусками: над прижимами фреза идёт на z_retract, материал под ними остаётся."""
+    for zt in levels:
+        for run in runs:
+            z = [_profile_z(zt, tab_z, dists[i], cfg) for i in run]
+            g.go(z=cfg.z_retract, move='G0')
+            g.go(x=path[run[0]][0], y=path[run[0]][1], move='G0')
+            g.go(z=cfg.z_link, move='G0')
+            g.go(z=z[0], f=tool['plunge'])
+            for i, zc in zip(run[1:], z[1:]):
+                g.go(x=path[i][0], y=path[i][1], z=zc, f=tool['feed'])
+        g.go(z=cfg.z_retract, move='G0')
+        g.c()
+
+
+def op_profile(g, path, depth, tab_z, tool, cfg, lang=None, keepouts=None):
     """Контур по замкнутому пути центра фрезы (path - без повтора первой точки).
-    tab_z = глубина от текущего Z0, на которой рез стоит над табом (None -> табов нет)."""
+    tab_z = глубина от текущего Z0, на которой рез стоит над табом (None -> табов нет).
+    keepouts = [(кольцо в координатах станка, зазор до центра фрезы)] - прижимы на линии контура."""
+    runs = None
+    if keepouts:
+        dense = densify(path)
+        local = [[(x - g.ox, y - g.oy) for (x, y) in ring] for ring, _ in keepouts]
+        runs = free_runs(dense, local, max(c for _, c in keepouts))
+        if runs is not None:
+            path = dense
     g.c("( " + i18n.t("gcode.profile_depth", lang, depth=depth) + " )")
     if tab_z is not None:
         g.c("( " + i18n.t("gcode.profile_tabs", lang, count=cfg.tabs, tabs=cfg.tabs,
@@ -237,9 +307,15 @@ def op_profile(g, path, depth, tab_z, tool, cfg, lang=None):
     dists, L = tab_distances(path, cfg.tabs)
     g.c("( " + i18n.t("gcode.profile_levels", lang, levels=" ".join("%.2f" % z for z in levels),
                       length=L) + " )")
-    g.go(x=path[0][0], y=path[0][1], move='G0')
+    if runs is not None:
+        g.c("( " + i18n.t("gcode.profile_bridges", lang, n=len(runs)) + " )")
+        _profile_bridged(g, path, runs, dists, levels, tab_z, tool, cfg)
+        levels_to_cut = []
+    else:
+        g.go(x=path[0][0], y=path[0][1], move='G0')
+        levels_to_cut = levels
     nramp = max(3, int(len(path) * 0.05))
-    for zi, zt in enumerate(levels):
+    for zi, zt in enumerate(levels_to_cut):
         g.go(z=cfg.z_link, f=tool['plunge'])
         for i, (x, y) in enumerate(path):
             zc = -zt

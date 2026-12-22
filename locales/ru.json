@@ -35,6 +35,7 @@
     "errors.job.count": "options.count: целое от 1 до 99 (сейчас {count})",
     "errors.runs.nothing": "Не выбран ни один прогон",
     "errors.job.keepouts": "options.keepouts должен быть списком зон",
+    "errors.job.keepout_profile": "options.keepout_profile: нужно stop или bridge",
     "errors.job.keepout": "options.keepouts, зона {n}: неверно поле {why}",
     "errors.job.gap": "options.gap: зазор между деталями не может быть отрицательным (сейчас {gap})",
     "errors.job.not_json": "{path}: не JSON ({err})",
@@ -71,7 +72,7 @@
     "selection.rough_depth": "Черновая фреза {tool}: режущая часть {loc:.1f} мм меньше глубины выборки {depth:.1f} мм",
     "selection.profile_none": "В библиотеке нет прямой фрезы с ролью profile",
     "selection.keepout_over_part": "Зона запрета (прижим) {id} заходит на деталь — сдвиньте прижим",
-    "selection.keepout_over_profile": "Зона запрета (прижим) {id} на линии контура — сдвиньте прижим или сделайте таб",
+    "selection.keepout_over_profile": "Зона запрета (прижим) {id} на линии контура — сдвиньте прижим или включите перешагивание",
     "selection.roundover_none": "В библиотеке нет roundover-фрезы (роль roundover)",
     "selection.profile_loc": "Даже с переворотом не хватает длины: снизу надо резать {d_bot:.1f} мм при режущей части {loc:.1f} мм (фреза {tool}). Уменьшите толщину или возьмите фрезу длиннее",
     "selection.wall_min": "Стенки между карманами {wall:.1f} мм тоньше минимума {min:.1f} мм",
@@ -91,6 +92,7 @@
     "design.msg.feature_empty": "Карман {fid} после скруглений не имеет площади: стенки сходятся или скругление больше самого кармана",
     "selection.note.rpm": "{tool}: обороты снижены до паспортных {rpm} об/мин",
     "selection.note.keepout_z": "Зоны запрета: поднят Z безопасного хода до {z:.1f} мм (выше прижимов)",
+    "selection.note.keepout_bridge": "Прижим {id} на контуре: около {mm:.0f} мм контура останется недорезано на всю толщину, дорежьте вручную, сняв прижим. Фреза должна выступать из цанги больше чем на {out:.0f} мм, иначе гайка заденет прижим",
     "selection.note.roundover_auto": "Roundover: выбрана фреза {tool} (минимальный радиус)",
     "selection.note.finish_leftover": {
       "one": "Карман {fid}: фрезе {tool} недоступна {n} точка обхода стенок (узко) — останется черновой припуск {allow:.1f} мм, снять вручную",
@@ -338,6 +340,7 @@
       "many": "Табы: {tabs} x {tab_len:.1f} мм, рез над табом стоит на Z-{tab_z:.2f}"
     },
     "gcode.profile_no_tabs": "БЕЗ табов: материал под резом ещё не прорезан насквозь",
+    "gcode.profile_bridges": "ПРИЖИМЫ НА КОНТУРЕ: рез кусками ({n}), материал под прижимами остаётся",
     "gcode.profile_levels": "Z-уровни: {levels} ; длина пути {length:.1f} мм",
     "gcode.flatten_doc": "Снять {doc:.2f} мм. ШАГ {step:.1f} мм - проверьте диаметр фрезы.",
     "gcode.flatten_passes": {
@@ -610,7 +613,10 @@
     "keepouts.err.polygon": "у многоугольника нужно минимум 3 точки",
     "keepouts.err.z": "z должно быть числом ≥ 0",
     "keepouts.fixFirst": "Сначала исправьте зоны запрета",
+    "keepouts.bridge": "Перешагивать прижимы на линии контура",
+    "keepouts.bridgeHint": "Под таким прижимом материал остаётся целым на всю толщину, дорезать вручную. Только для контура на полную глубину без наружного скругления и вдали от карманов и отверстий.",
     "keepouts.status.ok": "свободно",
+    "keepouts.status.bridge": "на контуре — останется перемычка",
     "keepouts.status.over_part": "на детали — сдвиньте прижим",
     "keepouts.status.over_profile": "на линии контура — сдвиньте прижим",
     "jobs.roundoverAll": "все кромки (all)",

@@ -110,7 +110,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                     d = design if side == "top" else design.mirrored_y()
                     path = profile_path(d, tool["dia"] / 2.0, cfg.sag_finish)
                     prof_paths.append((side, path, tool["dia"] / 2.0, d))
-                    ops.op_profile(g, path, op.extra["depth"], op.extra["tab_z"], tool, cfg, lang=lang)
+                    ops.op_profile(g, path, op.extra["depth"], op.extra["tab_z"], tool, cfg, lang=lang,
+                                   keepouts=plan.bridges)
                 elif op.kind == "groove":
                     for gv in design.grooves:
                         ops.op_groove(g, tool, gv.centerline(cfg.sag_finish), gv.depth, cfg, lang=lang)

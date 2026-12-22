@@ -19,8 +19,8 @@
 - [x] `options.keepouts` (machine coords, rect/circle/polygon, z) -> refusals `KEEPOUT_OVER_PART` / `KEEPOUT_OVER_PROFILE`,
   `z_safe` raise, `lint` check; description — `docs/jobs.md`.
 - [x] Zone editing in the job editor (form fields), zones in plan, run preview and top view.
-- [ ] Zone drawing with the mouse and clamp presets (`data/clamps.json`) — see `TODO.md`.
-- [ ] Tab/detour over a zone on the profile line (currently a refusal) — see `TODO.md`.
+- [x] Zone drawing with the mouse and clamp presets (`data/clamps.json`) — see `TODO.md`.
+- [x] Tab/detour over a zone on the profile line (`options.keepout_profile: "bridge"`) — see `TODO.md`.
 
 ---
 
@@ -40,4 +40,4 @@ Tracked in `TODO.md`.
   - Passes along the grain to avoid tear-out on the ends of maple and walnut.
 - [ ] **Adaptive/trochoidal roughing (Adaptive Clearing)**:
   - Maintain a constant tool engagement angle in `boardcam/cam/pocket.py` to reduce the load on the 1/4" Molly Mill bit in deep slots.
-- [ ] **Clamp keep-out UI**: zone drawing and clamp presets — moved to `TODO.md`.
+- [x] **Clamp keep-out UI**: zone drawing and clamp presets — moved to `TODO.md`.

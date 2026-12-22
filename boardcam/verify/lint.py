@@ -5,6 +5,7 @@
 это сигнализация, а не настройка.
 """
 
+import math
 import os
 import re
 import tempfile
@@ -14,12 +15,27 @@ from ..geometry.polyline import dist_to_poly, point_inside
 
 
 def _in_keepout(x, y, ko, r):
-    ring = ko.get("ring_m") or ko.get("ring") or []
+    ring = ko.get("ring_nc") or ko.get("ring_m") or ko.get("ring") or []
     if not ring:
         return False
     if point_inside((x, y), ring):
         return True
     return dist_to_poly((x, y), ring) < r
+
+
+def _hits_keepout(x0, y0, z0, x1, y1, z1, ko, r):
+    """Отрезок хода проходит в зоне ниже верха прижима (проверяется весь отрезок)."""
+    if min(z0, z1) >= float(ko.get("z", 0.0)) + 1.0:
+        return False
+    ring = ko.get("ring_nc") or ko.get("ring_m") or ko.get("ring") or []
+    if not ring:
+        return False
+    xs = [p[0] for p in ring]
+    ys = [p[1] for p in ring]
+    if max(x0, x1) < min(xs) - r or min(x0, x1) > max(xs) + r or max(y0, y1) < min(ys) - r or min(y0, y1) > max(ys) + r:
+        return False
+    n = max(1, int(math.hypot(x1 - x0, y1 - y0)))
+    return any(_in_keepout(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, ko, r) for i in range(n + 1))
 
 
 def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=None, tool_radius=0.0):
@@ -66,9 +82,9 @@ def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=N
                 probs.append(i18n.t("lint.z_too_deep", lang, ln=ln, z=nz, limit=zmin))
             if nz > z_retract + 15.0:
                 probs.append(i18n.t("lint.z_too_high", lang, ln=ln, z=nz))
-            if keepouts and moved_xy:
+            if keepouts and (moved_xy or nz < z):
                 for ko in keepouts:
-                    if _in_keepout(nx, ny, ko, tool_radius):
+                    if _hits_keepout(x, y, z, nx, ny, nz, ko, tool_radius):
                         probs.append(i18n.t("lint.keepout", lang, ln=ln, x=nx, y=ny,
                                             id=ko.get("id", "?")))
                         break

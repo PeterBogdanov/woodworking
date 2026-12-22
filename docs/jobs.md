@@ -73,7 +73,10 @@ Set **in machine coordinates** (from the blank corner):
   - a zone on the profile line (within `profile radius + 1 mm`) -> refusal `KEEPOUT_OVER_PROFILE`;
   - `z_safe` is raised to `max(z) + 2 mm` — rapids go above the clamps;
   - the linter checks every `.nc` move against the zones (taking the bit radius into account) -> `report.txt`.
-- There is no "go around" (tab over a clamp) yet: a clamp on the profile line is a refusal, it must be moved.
+- `options.keepout_profile`: `stop` (default) refuses a clamp on the profile line; `bridge` lifts the bit over it and
+  leaves the material under the clamp uncut at full thickness, to be finished by hand.
+  Bridges need a full-depth profile (no flip), no outer roundover, and a clamp clear of pockets, holes and grooves.
+  The bit must stick out of the collet by more than the clamp height plus the cut depth: the plan prints the number.
 
 ## Example
 

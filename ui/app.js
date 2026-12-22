@@ -332,6 +332,7 @@ function fillEditor() {
   $('#job-roundover').value = j.options.roundover || 'off';
   $('#job-count').value = j.options.count || 1;
   if ($('#job-count-hint')) $('#job-count-hint').textContent = t('jobs.countHint');
+  $('#job-bridge').checked = j.options.keepout_profile === 'bridge';
   $('#job-notes').value = j.notes;
   renderKeepouts();
   $('#job-delete').disabled = !jobDeletable(j);
@@ -791,6 +792,10 @@ function initJobs() {
     var n = parseInt(this.value, 10);
     state.job.options.count = (n > 0 ? Math.min(n, 99) : 1);
     this.value = state.job.options.count;
+  });
+  $('#job-bridge').addEventListener('change', function () {
+    if (this.checked) state.job.options.keepout_profile = 'bridge';
+    else delete state.job.options.keepout_profile;
   });
   $('#job-notes').addEventListener('input', function () { state.job.notes = this.value; });
   $('#job-save').addEventListener('click', saveJob);
