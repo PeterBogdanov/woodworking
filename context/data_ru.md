@@ -13,3 +13,4 @@ feed/plunge/ramp, stepover, doc, roles, num, color). Известные:
   IDC RO-SET-48: roundover_18 (R1/8", doc 3.048), roundover_14 (R1/4", doc 6.223), pointed tip, ось по кромке.
 
 materials.json: породы (id, title, janka, feed_scale, rpm, dial, reference). Клён (maple), орех (walnut), и др.
+Необязательные title_en / notes_en / hint_en хранят английский текст; store.localized(rec, field, lang) при их отсутствии берёт основное поле.

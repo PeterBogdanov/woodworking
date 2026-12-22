@@ -28,6 +28,11 @@ def _err(code, **params):
     return {"code": code, "params": params}
 
 
+def localized(rec, field, lang=None):
+    """Text field of a record in the given language: <field>_<lang>, else the base field."""
+    return rec.get("%s_%s" % (field, lang or i18n.DEFAULT_LANG)) or rec.get(field)
+
+
 def _num(rec, key, what, errors, required):
     if key not in rec:
         if required:

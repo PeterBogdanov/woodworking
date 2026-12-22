@@ -15,6 +15,7 @@ from ..cam import ops
 from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
 from ..geometry.offset import offset_outward
+from ..library.store import localized
 from ..post import masso
 from ..verify import lint, analytic
 from ..verify.report import Report
@@ -65,7 +66,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     mat = plan.material
     ctx = {"openscad_version": design.source.get("openscad_version", "?"), "shape": design.shape,
            "preset": design.source.get("preset"), "job": job_name, "stamp": stamp, "blank": blank,
-           "material": mat.get("notes") or mat.get("title"), "machine": lib.machine, "z_safe": cfg.z_retract,
+           "material": localized(mat, "notes", lang) or localized(mat, "title", lang), "machine": lib.machine, "z_safe": cfg.z_retract,
            "router": lib.machine.get("router", "Makita RT0701C"), "zero": masso.zero_note(blank, lang=lang)}
     rep = Report(lang=lang)
     res = RunResult()

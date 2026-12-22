@@ -2,100 +2,127 @@
  {
   "id": "maple",
   "title": "клён твёрдый",
+  "title_en": "hard maple",
   "janka": 1450,
   "feed_scale": 1.0,
   "rpm": 16000,
   "dial": 3,
   "reference": true,
   "notes": "клён твёрдый (Janka ~1450)",
-  "hint": "Плотный и однородный, режется чисто, почти не скалывается. Фрезу тупит умеренно. Базовая подача; на свилеватых участках слегка сбавьте."
+  "notes_en": "hard maple (Janka ~1450)",
+  "hint": "Плотный и однородный, режется чисто, почти не скалывается. Фрезу тупит умеренно. Базовая подача; на свилеватых участках слегка сбавьте.",
+  "hint_en": "Dense and uniform, cuts cleanly, almost no chipping. Dulls the bit moderately. Base feed; on figured sections lower slightly."
  },
  {
   "id": "walnut",
   "title": "орех чёрный",
+  "title_en": "black walnut",
   "janka": 1010,
   "feed_scale": 1.1,
   "rpm": 16000,
   "dial": 3,
   "reference": false,
   "notes": "орех чёрный (Janka ~1010)",
-  "hint": "Мягче клёна, режется легко, но склонен к выкрашиванию на острых кромках и в углах. Подачу можно поднять ~10%, следить за сколами на торцах."
+  "notes_en": "black walnut (Janka ~1010)",
+  "hint": "Мягче клёна, режется легко, но склонен к выкрашиванию на острых кромках и в углах. Подачу можно поднять ~10%, следить за сколами на торцах.",
+  "hint_en": "Softer than maple, cuts easily, but prone to chipping on sharp edges and corners. Feed can be raised ~10%, watch for tearout on end grain."
  },
  {
   "id": "cherry",
   "title": "вишня",
+  "title_en": "cherry",
   "janka": 950,
   "feed_scale": 1.1,
   "rpm": 16000,
   "dial": 3,
   "reference": false,
   "notes": "вишня (Janka ~950)",
-  "hint": "Мягкая и ровная, режется легко, но при застревании фрезы прижигается (смолистая). Держите подачу, не давайте фрезе тереться на месте."
+  "notes_en": "cherry (Janka ~950)",
+  "hint": "Мягкая и ровная, режется легко, но при застревании фрезы прижигается (смолистая). Держите подачу, не давайте фрезе тереться на месте.",
+  "hint_en": "Soft and even, cuts easily, but scorches if the bit dwells (resinous). Keep the feed up, do not let the bit rub in place."
  },
  {
   "id": "birch",
   "title": "берёза жёлтая",
+  "title_en": "yellow birch",
   "janka": 1260,
   "feed_scale": 1.0,
   "rpm": 16000,
   "dial": 3,
   "reference": false,
   "notes": "берёза жёлтая (Janka ~1260)",
-  "hint": "Плотная, волокнистая, близка к клёну, но слегка свилеватая. Тупит фрезу средне. Базовая подача, следить за сколами на выходе поперек волокон."
+  "notes_en": "yellow birch (Janka ~1260)",
+  "hint": "Плотная, волокнистая, близка к клёну, но слегка свилеватая. Тупит фрезу средне. Базовая подача, следить за сколами на выходе поперек волокон.",
+  "hint_en": "Dense, fibrous, close to maple, but slightly figured. Dulls the bit moderately. Base feed, watch for chipping on exit across the grain."
  },
  {
   "id": "oak",
   "title": "дуб белый",
+  "title_en": "white oak",
   "janka": 1360,
   "feed_scale": 1.0,
   "rpm": 16000,
   "dial": 3,
   "reference": false,
   "notes": "дуб белый (Janka ~1360)",
-  "hint": "Твёрдый, с открытыми порами, хорошо режется, но быстро садит кромку и скалывается на поперечном резе. Подачу чуть ниже базовой, фреза острая."
+  "notes_en": "white oak (Janka ~1360)",
+  "hint": "Твёрдый, с открытыми порами, хорошо режется, но быстро садит кромку и скалывается на поперечном резе. Подачу чуть ниже базовой, фреза острая.",
+  "hint_en": "Hard, with open pores, cuts well, but quickly dulls the edge and chips on cross cuts. Feed slightly below base, keep the bit sharp."
  },
  {
   "id": "ash",
   "title": "ясень",
+  "title_en": "ash",
   "janka": 1320,
   "feed_scale": 1.0,
   "rpm": 16000,
   "dial": 3,
   "reference": false,
   "notes": "ясень (Janka ~1320)",
-  "hint": "Плотный и упругий, волокна крупные — на поперечных участках рвёт. Тупит умеренно. Базовая подача, вход в материал плавный."
+  "notes_en": "ash (Janka ~1320)",
+  "hint": "Плотный и упругий, волокна крупные — на поперечных участках рвёт. Тупит умеренно. Базовая подача, вход в материал плавный.",
+  "hint_en": "Dense and springy, coarse grain - tears on cross-grain sections. Dulls moderately. Base feed, smooth entry into the material."
  },
  {
   "id": "hickory",
   "title": "гикори",
+  "title_en": "hickory",
   "janka": 1820,
   "feed_scale": 0.85,
   "rpm": 16000,
   "dial": 3,
   "reference": false,
   "notes": "гикори (Janka ~1820)",
-  "hint": "Очень твёрдый и плотный, сильно тупит фрезу и греет её. Подачу снизить на ~15%, обороты не поднимать, не давать фрезе тереться."
+  "notes_en": "hickory (Janka ~1820)",
+  "hint": "Очень твёрдый и плотный, сильно тупит фрезу и греет её. Подачу снизить на ~15%, обороты не поднимать, не давать фрезе тереться.",
+  "hint_en": "Very hard and dense, heavily dulls the bit and heats it. Lower the feed by ~15%, do not raise RPM, do not let the bit rub."
  },
  {
   "id": "jatoba",
   "title": "ятоба",
+  "title_en": "jatoba",
   "janka": 2350,
   "feed_scale": 0.7,
   "rpm": 19000,
   "dial": 4,
   "reference": false,
   "notes": "ятоба (Janka ~2350)",
-  "hint": "Экстремально твёрдый и плотный, сильно тупит и греет фрезу, склонен к прижогам. Подачу снизить на ~30%, мелкие проходы, чаще убирать стружку."
+  "notes_en": "jatoba (Janka ~2350)",
+  "hint": "Экстремально твёрдый и плотный, сильно тупит и греет фрезу, склонен к прижогам. Подачу снизить на ~30%, мелкие проходы, чаще убирать стружку.",
+  "hint_en": "Extremely hard and dense, heavily dulls and heats the bit, prone to burn marks. Lower the feed by ~30%, shallow passes, clear chips more often."
  },
  {
   "id": "soft",
   "title": "мягкое (липа/ольха/сосна)",
+  "title_en": "soft (basswood/alder/pine)",
   "janka": null,
   "feed_scale": 1.3,
   "rpm": 16000,
   "dial": 3,
   "reference": false,
   "notes": "мягкое (липа/ольха/сосна)",
-  "hint": "Мягкое, режется очень легко, фрезу почти не тупит, но сосна смолит и рвёт волокна. Подачу можно поднять ~30%, следить за ворсом и сколами."
+  "notes_en": "soft (basswood/alder/pine)",
+  "hint": "Мягкое, режется очень легко, фрезу почти не тупит, но сосна смолит и рвёт волокна. Подачу можно поднять ~30%, следить за ворсом и сколами.",
+  "hint_en": "Soft, cuts very easily, almost no bit dulling, but pine is resinous and tears the grain. Feed can be raised ~30%, watch for fuzz and chipping."
  }
 ]

@@ -13,3 +13,4 @@ feed/plunge/ramp, stepover, doc, roles, num, color). Known:
   IDC RO-SET-48: roundover_18 (R1/8", doc 3.048), roundover_14 (R1/4", doc 6.223), pointed tip, axis along the edge.
 
 materials.json: species (id, title, janka, feed_scale, rpm, dial, reference). Maple, walnut, etc.
+Optional title_en / notes_en / hint_en hold the English text; store.localized(rec, field, lang) falls back to the base field.

@@ -211,6 +211,11 @@ function findMaterial(id) {
   return null;
 }
 
+// Library text in the UI language, falls back to the base field.
+function localized(rec, field) {
+  return rec[field + '_' + BoardcamI18n.getLang()] || rec[field];
+}
+
 /* ================= ЗАДАНИЯ ================= */
 async function loadJobs() {
   try {
@@ -351,7 +356,7 @@ function renderMaterialOptions() {
   var sel = clear($('#job-material'));
   sel.appendChild(h('option', { value: '', text: t('jobs.noMaterial') }));
   state.library.materials.forEach(function (m) {
-    sel.appendChild(h('option', { value: m.id, text: (m.title || m.id) + (m.reference ? ' (' + t('common.reference') + ')' : '') }));
+    sel.appendChild(h('option', { value: m.id, text: (localized(m, 'title') || m.id) + (m.reference ? ' (' + t('common.reference') + ')' : '') }));
   });
   if (j.material && !findMaterial(j.material)) sel.appendChild(h('option', { value: j.material, text: t('jobs.materialMissing', { name: j.material }) }));
   sel.value = j.material || '';
@@ -361,8 +366,8 @@ function updateMaterialHint() {
   var m = findMaterial(state.job.material);
   var parts = [];
   if (m) {
-    if (m.hint) parts.push(m.hint);
-    else if (m.notes) parts.push(m.notes);
+    if (localized(m, 'hint')) parts.push(localized(m, 'hint'));
+    else if (localized(m, 'notes')) parts.push(localized(m, 'notes'));
     var tech = [];
     if (m.janka !== null && m.janka !== undefined) tech.push(t('library.jankaValue', { value: m.janka }));
     if (m.feed_scale !== undefined) tech.push(t('library.feedScale', { value: m.feed_scale }));
@@ -808,13 +813,16 @@ var TOOL_FIELDS = [
 var MATERIAL_FIELDS = [
   { k: 'id', l: 'id', raw: true, t: 'text' },
   { k: 'title', l: 'common.title', t: 'text' },
+  { k: 'title_en', l: 'library.field.titleEn', t: 'text' },
   { k: 'janka', l: 'library.field.janka', t: 'number', step: 1, nullable: true },
   { k: 'feed_scale', l: 'library.field.feedScale', t: 'number', step: 0.01 },
   { k: 'rpm', l: 'library.field.rpm', t: 'number', step: 1 },
   { k: 'dial', l: 'library.field.dial', t: 'numtext' },
   { k: 'reference', l: 'library.field.reference', t: 'bool' },
   { k: 'notes', l: 'common.notes', t: 'textarea', span: true },
-  { k: 'hint', l: 'library.field.hint', t: 'textarea', span: true }
+  { k: 'notes_en', l: 'library.field.notesEn', t: 'textarea', span: true },
+  { k: 'hint', l: 'library.field.hint', t: 'textarea', span: true },
+  { k: 'hint_en', l: 'library.field.hintEn', t: 'textarea', span: true }
 ];
 
 function buildForm(fields, rec) {
@@ -889,7 +897,7 @@ function renderLibrary() {
   var mb = clear($('#materials-body'));
   state.library.materials.forEach(function (m) {
     mb.appendChild(h('tr', { class: 'click' + (LIB.materials.editing === m.id ? ' sel' : ''), onclick: function () { openLibForm('materials', m); } }, [
-      h('td', { text: m.id }), h('td', { text: fmt(m.title) }), h('td', { text: num(m.janka) }), h('td', { text: num(m.feed_scale) }),
+      h('td', { text: m.id }), h('td', { text: fmt(localized(m, 'title')) }), h('td', { text: num(m.janka) }), h('td', { text: num(m.feed_scale) }),
       h('td', { text: num(m.rpm) }), h('td', { text: fmt(m.dial) }),
       h('td', {}, h('input', { type: 'checkbox', checked: !!m.reference, disabled: true }))
     ]));

@@ -167,7 +167,7 @@ def cmd_library(args, lang=None):
                              corner_r=t.get("corner_r", 0), loc=t["loc"], roles=",".join(t["roles"])))
         if what in ("materials", "all"):
             for m in lib.materials:
-                print(i18n.t("cli.material_row", lang, id=m["id"], title=m["title"],
+                print(i18n.t("cli.material_row", lang, id=m["id"], title=store.localized(m, "title", lang),
                              feed_scale=m["feed_scale"], rpm=m["rpm"], dial=m["dial"],
                              reference=i18n.t("cli.material_reference", lang) if m.get("reference") else ""))
         if what in ("machine", "all"):
