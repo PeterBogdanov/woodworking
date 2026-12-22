@@ -7,24 +7,35 @@
 """
 
 import os
+import re
 import subprocess
 
 VERSION = "4.2.1"   # SemVer: MAJOR.MINOR.PATCH — меняется осознанно при релизе
 
 
-def build_id():
-    """Уникальный id сборки из git: короткий хэш ('-dirty', если есть правки)."""
+def _describe():
+    """git describe для корня проекта ('' - git недоступен)."""
     try:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        out = subprocess.check_output(
-            ["git", "describe", "--tags", "--always", "--dirty"],
+        return subprocess.check_output(
+            ["git", "describe", "--tags", "--long", "--always", "--dirty"],
             cwd=root, stderr=subprocess.DEVNULL).decode("utf-8").strip()
-        return out
     except Exception:
         return ""
 
 
+def build_id():
+    """Id сборки: '' на теге этой версии, иначе хэш коммита; '.dirty' - есть незакоммиченные правки."""
+    m = re.match(r"^(?:(.+)-(\d+)-g)?([0-9a-f]+)(-dirty)?$", _describe())
+    if not m:
+        return ""
+    tag, ahead, commit, dirty = m.groups()
+    if tag == "v" + VERSION and ahead == "0" and not dirty:
+        return ""
+    return commit + (".dirty" if dirty else "")
+
+
 def full_version():
-    """Полная версия для показа: '4.2.1+abc1234' (или '4.2.1', если git недоступен)."""
+    """Версия для показа: '4.2.1' для релиза, '4.2.1+abc1234' для сборки между релизами."""
     b = build_id()
     return "%s+%s" % (VERSION, b) if b else VERSION
