@@ -13,11 +13,10 @@ import numpy as np
 import shapely
 from shapely.ops import polylabel
 
-from .adaptive import _distance
-
 STEP = 0.25          # шаг точек на границе, мм
 CORNER_RATIO = 1.1   # путь по границе / хорда: больше - между точками есть угол
 TOL = 0.01           # упрощение траектории, мм
+FIT = 0.02           # допустимый выход звена средней линии за границу, мм
 
 
 def half_tan(tool):
@@ -41,22 +40,63 @@ def _sample(ring, step):
     return np.concatenate(pts), np.concatenate(pos), total
 
 
-def _two_nearest(pts, q, chunk=1000):
+def _two_nearest(pts, q):
+    """Две ближайшие точки границы: середина ребра Вороного равноудалена от своей пары."""
+    P, Q = shapely.points(pts), shapely.points(q)
+    tree = shapely.STRtree(P)
+    first, d0 = tree.query_nearest(Q, all_matches=False, return_distance=True)
     out = np.empty((len(q), 2), dtype=int)
-    for k in range(0, len(q), chunk):
-        d = ((q[k:k + chunk, None, :] - pts[None, :, :]) ** 2).sum(axis=2)
-        out[k:k + chunk] = np.argpartition(d, 1, axis=1)[:, :2]
+    out[first[0], 0] = out[first[0], 1] = first[1]
+    reach = np.empty(len(q))
+    reach[first[0]] = d0 * 1.001 + 1e-6
+    todo = np.arange(len(q))
+    while len(todo):
+        k, i = tree.query(Q[todo], predicate="dwithin", distance=reach[todo])
+        k = todo[k]
+        other = i != out[k, 0]
+        k, i = k[other], i[other]
+        order = np.lexsort((np.hypot(*(pts[i] - q[k]).T), k))
+        k, i = k[order], i[order]
+        found, at = np.unique(k, return_index=True)
+        out[found, 1] = i[at]
+        todo = np.setdiff1d(todo, found)
+        reach[todo] *= 2.0
     return out
 
 
-def _points_inside(rings, p):
-    a = np.concatenate([np.asarray(r, dtype=float) for r in rings])
-    b = np.concatenate([np.roll(np.asarray(r, dtype=float), -1, axis=0) for r in rings])
-    y = p[:, 1][:, None]
-    hit = (a[:, 1] > y) != (b[:, 1] > y)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        x = a[:, 0] + (y - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])
-    return (hit & (x > p[:, 0][:, None])).sum(axis=1) % 2 == 1
+class _Area(object):
+    """Область с быстрыми запросами: внутри ли точка, далеко ли до границы."""
+
+    def __init__(self, poly):
+        self.poly = poly
+        shapely.prepare(self.poly)
+        a, b = [], []
+        for ring in shapely.get_rings(shapely.get_parts(poly)):
+            c = shapely.get_coordinates(ring)
+            a.append(c[:-1])
+            b.append(c[1:])
+        self.sides = shapely.STRtree(shapely.linestrings(np.stack([np.concatenate(a), np.concatenate(b)], axis=1)))
+
+    def inside(self, p):
+        return shapely.contains_xy(self.poly, p[:, 0], p[:, 1])
+
+    def distance(self, p):
+        i, d = self.sides.query_nearest(shapely.points(p[:, :2]), all_matches=False, return_distance=True)
+        out = np.empty(len(p))
+        out[i[0]] = d
+        return out
+
+    def excess(self, p, r):
+        """Насколько круг радиуса r в точке p выходит за границу."""
+        d = self.distance(p)
+        return np.where(self.inside(p), r - d, r + d)
+
+    def fits(self, a, ra, b, rb):
+        """Отрезки a-b с радиусом от ra до rb не выходят за границу."""
+        ok = np.ones(len(a), dtype=bool)
+        for t in (0.25, 0.5, 0.75):
+            ok &= self.excess(a + (b - a) * t, ra + (rb - ra) * t) <= FIT
+        return ok
 
 
 def _corners(rings):
@@ -73,6 +113,7 @@ def _corners(rings):
 def medial_axis(region, step=STEP):
     """-> [[(x, y, радиус)]]: ветви средней линии между развилками и концами."""
     rings = region.rings()
+    area = _Area(polygon(region))
     parts = [_sample(r, step) for r in rings]
     pts = np.concatenate([p[0] for p in parts])
     pos = np.concatenate([p[1] for p in parts])
@@ -84,7 +125,7 @@ def medial_axis(region, step=STEP):
         seg.extend((c[i], c[i + 1]) for i in range(n - 1))
     seg = np.asarray(seg)
     A, B = seg[:, 0], seg[:, 1]
-    keep = _points_inside(rings, A) & _points_inside(rings, B) & (np.hypot(*(A - B).T) > 1e-9)
+    keep = area.inside(A) & area.inside(B) & (np.hypot(*(A - B).T) > 1e-9)
     A, B = A[keep], B[keep]
     if not len(A):
         return _dot(region)
@@ -101,7 +142,7 @@ def medial_axis(region, step=STEP):
     n = np.maximum(1, np.ceil(np.hypot(*(A - B).T) / step)).astype(int)
     A, B = (np.concatenate([a + (b - a) * (np.arange(m) + e)[:, None] / m for a, b, m in zip(A, B, n)])
             for e in (0, 1))
-    return _chains(A, B, rings, _corners(rings), step)
+    return _chains(A, B, area, _corners(rings), step)
 
 
 def _dot(region):
@@ -117,7 +158,7 @@ def _coords(geoms):
     return c, np.cumsum(shapely.get_num_coordinates(geoms))[:-1]
 
 
-def _chains(A, B, rings, corners, step):
+def _chains(A, B, area, corners, step):
     nodes, xy, adj = {}, [], []
 
     def node(p):
@@ -128,20 +169,25 @@ def _chains(A, B, rings, corners, step):
             adj.append(set())
         return nodes[k]
 
-    for a, b in zip(A, B):
+    # у острых выступов снаружи оба конца звена внутри, а середина может быть за границей
+    ra, rb = area.distance(A), area.distance(B)
+    keep = area.inside(A) & area.inside(B) & area.fits(A, ra, B, rb)
+    for a, b in zip(A[keep], B[keep]):
         i, j = node(a), node(b)
         if i != j:
             adj[i].add(j)
             adj[j].add(i)
     if not xy:
         return []
-    rad = list(_distance(rings, np.array([p[0] for p in xy]), np.array([p[1] for p in xy])))
+    rad = list(area.distance(np.array(xy)))
     # ветвь к углу обрывается за шаг до него: довести до вершины, где глубина 0
     for i in [k for k in range(len(xy)) if len(adj[k]) == 1]:
         if len(corners):
             d = np.hypot(corners[:, 0] - xy[i][0], corners[:, 1] - xy[i][1])
-            k = int(np.argmin(d))
-            if 1e-6 < d[k] < 4.0 * step and rad[i] < 2.0 * step:
+            near = [k for k in np.argsort(d)[:8] if 1e-6 < d[k] < 4.0 * step] if rad[i] < 2.0 * step else []
+            n = len(near)
+            ok = area.fits(np.array([xy[i]] * n), rad[i], corners[near], 0.0) if n else []
+            for k in [k for k, good in zip(near, ok) if good][:1]:       # угол соседнего зубца не подходит
                 j = node(corners[k])
                 if j == len(rad):
                     rad.append(0.0)
@@ -248,29 +294,23 @@ def check(regions, base, moves, tool, step=0.1):
 
     Независимо от построения: по готовым перемещениям и контурам букв."""
     tan = half_tan(tool)
-    rings = [r for reg in regions for r in reg.rings()]
-    P, cones = [], []
-    for x0, y0, z0, x1, y1, z1, cutting in moves:
-        if not cutting:
-            continue
-        n = max(1, int(math.ceil(math.hypot(x1 - x0, y1 - y0) / step)))
-        t = np.linspace(0.0, 1.0, n + 1)[:, None]
-        P.append(np.array([[x0, y0, z0]]) * (1 - t) + np.array([[x1, y1, z1]]) * t)
-        r0, r1 = max(0.0, -z0 - base) * tan, max(0.0, -z1 - base) * tan
-        if max(r0, r1) > 1e-6:
-            cones.append(shapely.convex_hull(shapely.union(
-                shapely.buffer(shapely.points(x0, y0), r0, quad_segs=16) if r0 > 0 else shapely.points(x0, y0),
-                shapely.buffer(shapely.points(x1, y1), r1, quad_segs=16) if r1 > 0 else shapely.points(x1, y1))))
-    if not P:
+    m = np.array([v[:6] for v in moves if v[6]], dtype=float).reshape(-1, 6)
+    if not len(m):
         return 0.0, 1.0
-    P = np.concatenate(P)
+    area = shapely.union_all([polygon(reg) for reg in regions])
+    a, b = m[:, :3], m[:, 3:]
+    n = np.maximum(1, np.ceil(np.hypot(*(b - a)[:, :2].T) / step)).astype(int) + 1
+    k = np.repeat(np.arange(len(m)), n)
+    t = (np.arange(len(k)) - np.repeat(np.cumsum(n) - n, n)) / (n[k] - 1.0)
+    P = a[k] + (b - a)[k] * t[:, None]
     r = np.maximum(0.0, -P[:, 2] - base) * tan
     P, r = P[r > 1e-9], r[r > 1e-9]
-    d = _distance(rings, P[:, 0], P[:, 1])
-    inside = np.concatenate([_points_inside(rings, P[k:k + 5000, :2]) for k in range(0, len(P), 5000)])
-    over = float(np.max(np.where(inside, r - d, r + d)))
-    area = shapely.union_all([polygon(reg) for reg in regions])
-    left = shapely.difference(area, shapely.union_all(cones))
+    over = float(_Area(area).excess(P, r).max()) if len(P) else 0.0
+    r0, r1 = (np.maximum(0.0, -e[:, 2] - base) * tan for e in (a, b))
+    cut = np.maximum(r0, r1) > 1e-6
+    disc = [shapely.buffer(shapely.points(e[cut, :2]), np.maximum(q[cut], 1e-6), quad_segs=16)
+            for e, q in ((a, r0), (b, r1))]
+    left = shapely.difference(area, shapely.union_all(shapely.convex_hull(shapely.union(*disc))))
     return max(0.0, over), float(left.area / area.area)
 
 
