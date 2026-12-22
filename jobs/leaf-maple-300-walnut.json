@@ -6,12 +6,35 @@
  "preset": "maple-300",
  "overrides": {},
  "material": "walnut",
- "tools": {},
+ "tools": {
+  "rough": "jenny_spiral_14",
+  "profile": "jenny_spiral_14"
+ },
  "options": {
   "flatten": "auto",
   "profile_mode": "full",
   "roundover": "pockets",
-  "count": 1
+  "count": 1,
+  "keepouts": [
+   {
+    "id": "clamp-1",
+    "kind": "rect",
+    "x0": 264.5,
+    "y0": 275.5,
+    "x1": 340.5,
+    "y1": 340.5,
+    "z": 10
+   },
+   {
+    "id": "clamp-2",
+    "kind": "rect",
+    "x0": 0,
+    "y0": 0,
+    "x1": 65.5,
+    "y1": 66,
+    "z": 10
+   }
+  ]
  },
  "notes": "кленовый лист 300 мм, один отсек по форме листа; отверстие для подвеса не делается"
 }
