@@ -38,6 +38,7 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
 | `count` | 1…99 | number of copies on the blank |
 | `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | top edge rounding |
 | `programs` | `separate` / `single` | a file per operation / one file with tool changes (see below) |
+| `engrave` | list of texts (see below) | V-carved text |
 | `keepouts` | list of zones (see below) | excluded zones — clamps |
 
 ## Pocket roughing (`roughing`)
@@ -61,6 +62,23 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
 - Order: Home All → tool number on the screen matches the bit → measure the bit → probe X Y Z → start.
 - Every bit needs its own number (`num`, T) in the library: a repeated number would skip the change, so such a job is refused.
 - Not checked on the machine yet: run the first program in the air.
+
+## Text with a V-bit (`engrave`)
+
+```json
+"engrave": [{ "text": "Kitchen", "size": 20, "x": 0, "y": -30, "angle": 0, "font": "Liberation Serif:style=Bold" }]
+```
+
+- `size` is the letter height in mm (from 3), `x` / `y` the position of the text centre counted from the centre of the part,
+  `angle` in degrees, `font` an OpenSCAD font name (default `Liberation Sans:style=Bold`). `\n` in the text starts a new line.
+- A font that is not installed is replaced by OpenSCAD; the plan names the one actually used.
+- The bit follows the centre line of every stroke, the depth comes from the stroke width: a 60° bit goes 0.87 mm deep per 1 mm of width.
+  Strokes that need more than the bit or the part allow (7.6 mm for `groovee_v60`, about 8.8 mm of width) are refused; there is no flat-bottom mode.
+- The text must lie whole on the top or whole on one pocket floor, at least 5.8 mm (bit radius + 1) from the pocket wall,
+  and away from edges, holes, grooves, clamps and other texts.
+- The operation runs after the pockets and before the profile; the bit is `tools.engrave` (a `vee` tool with the role `engrave`).
+- The report checks the finished moves: outside the letters no more than 0.05 mm, not cut no more than 1 % of the area.
+- The width of the letters depends on Z: an error of 0.1 mm in the zero or in the flatness makes a stroke 0.12 mm wider or narrower.
 
 ## Top edge rounding (`roundover`)
 

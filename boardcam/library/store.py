@@ -10,7 +10,7 @@ import os
 from .. import i18n
 
 TOOL_TYPES = ("flat", "bowl", "ball", "vee", "surfacing", "roundover")
-ROLES = ("rough", "finish", "profile", "groove", "surface", "roundover")
+ROLES = ("rough", "finish", "profile", "groove", "surface", "roundover", "engrave")
 TOOL_REQUIRED = ("id", "name", "type", "dia", "loc", "rpm", "rpm_max", "feed", "plunge", "ramp",
                  "stepover", "doc", "roles")
 TOOL_NUMERIC = ("dia", "loc", "rpm", "rpm_max", "feed", "plunge", "ramp", "stepover", "doc",
@@ -76,6 +76,8 @@ def validate_tool(rec):
             errors.append(_err("errors.library.roundover_corner_r", what=what))
         if rec["type"] == "vee" and not rec.get("angle"):
             errors.append(_err("errors.library.vee_angle", what=what))
+        if "engrave" in rec["roles"] and (rec["type"] != "vee" or rec.get("corner_r")):
+            errors.append(_err("errors.library.engrave_vee", what=what))
         if "angle" in rec and not (0 < rec["angle"] < 180):
             errors.append(_err("errors.library.angle_range", what=what, value=rec["angle"]))
         if "flutes" in rec and (rec["flutes"] < 1 or int(rec["flutes"]) != rec["flutes"]):

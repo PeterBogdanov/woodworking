@@ -385,6 +385,27 @@ def op_flatten(g, tool, blank_x, blank_y, total, cfg, lang=None):
     g.c("M30")
 
 
+def op_engrave(g, engravings, tool, cfg, lang=None):
+    """Надписи V-фрезой: engravings = [(design.Engraving, глубина основания, [ветви по буквам])].
+
+    -> [(глубина основания, перемещения надписи)] для проверки."""
+    from . import vcarve
+    done = []
+    for e, base, letters in engravings:
+        depth = max(vcarve.max_radius(c) for c in letters) / vcarve.half_tan(tool)
+        g.c("( " + i18n.t("gcode.engrave", lang, text=" / ".join(e.text.split("\n")), base=base, depth=depth) + " )")
+        start = len(g.moves)
+        order = sorted(range(len(letters)), key=lambda i: letters[i][0][0][0])     # слева направо
+        for i in order:
+            vcarve.cut_region(g, letters[i], base, tool, cfg)
+        done.append((base, g.moves[start:]))
+        g.c()
+    g.c("G0 Z" + _f(cfg.z_retract + 8.0))
+    g.c("M05")
+    g.c("M30")
+    return done
+
+
 def op_groove(g, tool, path, depth, cfg, lang=None):
     """Жёлоб по замкнутому пути (окружность на бортике) шаровой фрезой, 3 витка вниз."""
     g.c("( " + i18n.t("gcode.groove_depth", lang, depth=depth) + " )")

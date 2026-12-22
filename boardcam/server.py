@@ -521,6 +521,7 @@ def make_handler(root, user_jobs_dir=None):
             plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"), lang=self.lang)
             d = design.to_dict()
             d.pop("outline", None)
+            d.pop("engravings", None)
             d["pockets"] = [{"id": p.id, "area_cm2": round(p.area / 100.0, 1), "depth": p.depth,
                              "floor_fillet_r": p.floor_fillet_r, "parts": len(p.regions)} for p in design.pockets]
             return self._json({"design": d, "plan": plan.to_dict()})
@@ -992,10 +993,20 @@ def make_handler(root, user_jobs_dir=None):
             shape = q.pop("shape", None)
             preset = q.pop("preset", None) or None
             raw_ko = q.pop("keepouts", None)
+            raw_text = q.pop("engrave", None)
             if not shape or not SAFE.match(shape):
                 raise ApiError(400, "errors.preview.missing_shape")
             overrides = {k: v for k, v in q.items() if SAFE.match(k)}
             design, res = runmod.build_design(root, shape, preset, overrides, want_stl=False)
+            if raw_text:
+                try:
+                    items = json.loads(raw_text)
+                    jobfile._validate_engrave(items)
+                except jobfile.JobError as e:
+                    raise ApiError(400, e.code, e.params)
+                except ValueError:
+                    raise ApiError(400, "errors.job.engrave")
+                design.engravings = runmod.build_engravings(items, root, lang=self.lang)
             pockets = [pk for pk, dp in cam_pockets_for(design)]
             keepouts = self._preview_keepouts(raw_ko, design.blank)
             self._send(200, "image/svg+xml", topview_svg(design, pockets, [], lang=self.lang, keepouts=keepouts))

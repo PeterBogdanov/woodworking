@@ -4,7 +4,7 @@
 from .. import VERSION, full_version, i18n
 from xml.sax.saxutils import quoteattr, escape
 
-COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'surface': '#999'}
+COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'engrave': '#d02090', 'surface': '#999'}
 
 
 def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepouts=None, clearance=None):
@@ -43,6 +43,10 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
     for pk in pockets:
         d = " ".join("M " + " L ".join("%.2f,%.2f" % T(p) for p in ring) + " Z" for ring in pk.rings)
         o.append('<path d="%s" fill="#a97e4c" stroke="#6f5127" stroke-width="1" fill-rule="evenodd"/>' % d)
+    for e in getattr(design, "engravings", ()):
+        d = " ".join("M " + " L ".join("%.2f,%.2f" % T(p) for p in ring) + " Z" for r in e.regions for ring in r.rings())
+        if d:
+            o.append('<path d="%s" class="engrave" fill="#5a3a16" fill-rule="evenodd"/>' % d)
     if clearance:
         path, half_width_mm = clearance
         band_w = 2 * half_width_mm * scale
@@ -118,4 +122,7 @@ def preview_paths(plan, pockets, design, cfg):
                 paths.append(('finish', pl))
             for run in pk.contour_runs(tf['dia'] / 2.0)[0]:
                 paths.append(('finish', run))
+    for _, _, letters in plan.engravings:
+        for chains in letters:
+            paths.extend(('engrave', [(x, y) for x, y, _ in c]) for c in chains)
     return paths

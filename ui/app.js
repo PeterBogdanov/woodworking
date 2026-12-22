@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var ROLES = ['rough', 'finish', 'profile', 'groove', 'surface'];
+var ROLES = ['rough', 'finish', 'engrave', 'profile', 'groove', 'surface'];
 var TOOL_TYPES = ['flat', 'bowl', 'ball', 'vee', 'surfacing'];
 var NAME_RE = /^[A-Za-z0-9_.-]+$/;
 
@@ -336,9 +336,51 @@ function fillEditor() {
   $('#job-programs').value = j.options.programs || 'separate';
   $('#job-bridge').checked = j.options.keepout_profile === 'bridge';
   $('#job-notes').value = j.notes;
+  renderEngrave();
   renderKeepouts();
   $('#job-delete').disabled = !jobDeletable(j);
   $('#job-confirm').hidden = true;
+  schedulePreview();
+}
+/* --- надписи V-фрезой: options.engrave --- */
+var ENGRAVE_FIELDS = [
+  { k: 'text' }, { k: 'font' }, { k: 'size', num: true, min: 3 }, { k: 'angle', num: true },
+  { k: 'x', num: true }, { k: 'y', num: true }
+];
+function engraveField(item, f) {
+  var value = item[f.k] === undefined ? (f.num ? 0 : '') : item[f.k];
+  var input;
+  if (f.k === 'text') { input = h('textarea', { rows: 1 }); input.value = value; }
+  else if (f.num) input = h('input', { type: 'number', step: 'any', value: value });
+  else input = h('input', { type: 'text', list: 'engrave-fonts', placeholder: 'Liberation Sans:style=Bold', value: value });
+  if (f.min) input.min = f.min;
+  input.addEventListener('input', function () {
+    if (f.num) item[f.k] = parseFloat(input.value) || 0;
+    else if (f.k === 'font' && !input.value.trim()) delete item.font;
+    else item[f.k] = input.value;
+    schedulePreview();
+  });
+  return h('label', {}, [h('span', { text: t('engrave.' + f.k) }), input]);
+}
+function renderEngrave() {
+  var j = state.job, items = j.options.engrave || [];
+  var box = clear($('#job-engrave'));
+  items.forEach(function (item, i) {
+    box.appendChild(h('div', { class: 'engrave-item' }, [
+      h('div', { class: 'grid2' }, ENGRAVE_FIELDS.map(function (f) { return engraveField(item, f); })),
+      h('button', { type: 'button', class: 'btn small', text: t('engrave.remove'), onclick: function () {
+        items.splice(i, 1);
+        if (!items.length) delete j.options.engrave;
+        renderEngrave();
+        schedulePreview();
+      } })
+    ]));
+  });
+}
+function addEngrave() {
+  var o = state.job.options;
+  o.engrave = (o.engrave || []).concat({ text: 'Text', size: 20, x: 0, y: 0, angle: 0 });
+  renderEngrave();
   schedulePreview();
 }
 function renderKeepouts() {
@@ -468,6 +510,8 @@ function previewUrl() {
   var q = ['shape=' + enc(j.shape)];
   if (j.preset) q.push('preset=' + enc(j.preset));
   Object.keys(j.overrides).forEach(function (k) { q.push(enc(k) + '=' + enc(j.overrides[k])); });
+  var texts = (j.options.engrave || []).filter(function (e) { return e.text && e.text.trim() && e.size >= 3; });
+  if (texts.length) q.push('engrave=' + enc(JSON.stringify(texts)));
   return '/api/preview.svg?' + q.join('&');
 }
 function schedulePreview() {
@@ -803,6 +847,7 @@ function initJobs() {
     if (this.value === 'single') state.job.options.programs = 'single';
     else delete state.job.options.programs;
   });
+  $('#job-engrave-add').addEventListener('click', addEngrave);
   $('#job-bridge').addEventListener('change', function () {
     if (this.checked) state.job.options.keepout_profile = 'bridge';
     else delete state.job.options.keepout_profile;

@@ -102,6 +102,9 @@ def tool_profile(tool):
     r = tool["dia"] / 2.0
     rc = float(tool.get("corner_r", 0.0) or 0.0)
     typ = tool.get("type", "flat")
+    if typ == "vee" and tool.get("angle"):
+        tan = math.tan(math.radians(float(tool["angle"]) / 2.0))
+        return (lambda d: d / tan), r
     if typ in ("flat", "surfacing", "vee") or rc <= 1e-9:
         return (lambda d: 0.0), r
     rc = min(rc, r)
@@ -290,6 +293,8 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
     dmap = design_map(tris, design.blank, cfg.heightmap_pitch)
     ops_moves = []
     for fn, g, tool, title, side in files:
+        if tool is plan.tools.get("engrave"):
+            continue        # в STL надписей нет: их проверяет vcarve.check, на карту они ложатся ниже
         if fn.startswith("00") or side == "bottom" or "roundover" in tool.get("roles", ()):
             continue
         ops_moves.append((tool, g.moves))
@@ -298,6 +303,9 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
     finish_r = tf["dia"] / 2.0 if tf else 3.0
     edge_band = float(design.derived.get("edge_band", 0.0) or 0.0)
     cmp = compare(dmap, mmap, design.outline, pockets, finish_r, cfg.gouge_tol, cfg.heightmap_pitch, edge_band)
+    for fn, g, tool, title, side in files:
+        if tool is plan.tools.get("engrave"):
+            stamp_moves(mmap, g.moves, tool)
     res.heightmap = mmap
     res.heightmap_cmp = cmp
     a = cfg.heightmap_pitch ** 2 / 100.0      # см2 на ячейку

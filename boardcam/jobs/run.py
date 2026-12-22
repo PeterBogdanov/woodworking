@@ -11,7 +11,7 @@ import shutil
 import time
 
 from .. import VERSION, full_version, i18n
-from ..cam import adaptive, ops
+from ..cam import adaptive, ops, vcarve
 from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
 from ..geometry.offset import offset_outward
@@ -23,6 +23,10 @@ from ..preview.topview import topview_svg, preview_paths
 from ..design import io as design_io
 from .jobsheet import job_sheet
 from .package import zip_run
+
+
+ENGRAVE_TOL = 0.05       # выход V-фрезы за контур буквы, мм
+ENGRAVE_LEFT = 0.01      # доля площади букв, до которой фреза не дошла
 
 
 class RunResult(object):
@@ -81,6 +85,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     # ---------------------------------------------------------------- траектории ---
     files = []                       # (fn, GCode, tool, title, side)
     g_rough = g_fin = None
+    engrave_moves = None             # первая копия: [(глубина основания, перемещения)]
     prof_paths = []                  # (side, path, r)
     offsets = [(0.0, 0.0)]
     if plan.layout and plan.layout.get("offsets"):
@@ -113,6 +118,9 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                     prof_paths.append((side, path, tool["dia"] / 2.0, d))
                     ops.op_profile(g, path, op.extra["depth"], op.extra["tab_z"], tool, cfg, lang=lang,
                                    keepouts=plan.bridges)
+                elif op.kind == "engrave":
+                    moves = ops.op_engrave(g, plan.engravings, tool, cfg, lang=lang)
+                    engrave_moves = engrave_moves or moves
                 elif op.kind == "groove":
                     for gv in design.grooves:
                         ops.op_groove(g, tool, gv.centerline(cfg.sag_finish), gv.depth, cfg, lang=lang)
@@ -175,7 +183,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     rep.line(i18n.t("report.product.raster", lang, mode=raster_mode))
 
     rep.section(i18n.t("report.section.tools", lang))
-    for role in ("surface", "rough", "finish", "profile", "groove", "roundover"):
+    for role in ("surface", "rough", "finish", "engrave", "profile", "groove", "roundover"):
         t = plan.tools.get(role)
         if t:
             corner = (" R%.2f" % t["corner_r"]) if t.get("corner_r") else ""
@@ -267,6 +275,22 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                         status=("OK" if L_path <= limit * 1.02 + 1.0 else i18n.t("report.status.offset_self_intersect", lang))))
         if L_path > limit * 1.02 + 1.0:
             rep.ok = False
+
+    if engrave_moves:
+        rep.section(i18n.t("report.section.engrave", lang))
+        for e, base, letters in plan.engravings:
+            rep.line(i18n.t("report.engrave.text", lang, text=" / ".join(e.text.split("\n")), base=base,
+                            depth=max(vcarve.max_radius(c) for c in letters) / vcarve.half_tan(plan.tools["engrave"]),
+                            font=e.family or "?"))
+        for base in sorted({b for _, b, _ in plan.engravings}):
+            regions = [r for e, b, _ in plan.engravings if b == base for r in e.regions]
+            moves = [m for b, mv in engrave_moves if b == base for m in mv]
+            over, left = vcarve.check(regions, base, moves, plan.tools["engrave"])
+            good = over <= ENGRAVE_TOL and left <= ENGRAVE_LEFT
+            rep.line(i18n.t("report.engrave.check", lang, base=base, over=over, tol=ENGRAVE_TOL, left=left * 100.0,
+                            status=("OK" if good else i18n.t("report.status.violation", lang))))
+            if not good:
+                rep.ok = False
 
     if verify_heightmap is not None:
         verify_heightmap(rep, design, plan, pockets, files, res, lang=lang)
@@ -391,6 +415,29 @@ def build_design(root, shape, preset=None, overrides=None, openscad=None, want_s
 
 
 def design_for_job(job, root, lib, openscad=None, want_stl=True):
+    """-> (Design с надписями из options.engrave, путь к STL или None)."""
+    design, stl = _shape_for_job(job, root, lib, openscad, want_stl)
+    design.engravings = build_engravings((job.get("options") or {}).get("engrave"), root, openscad)
+    return design, stl
+
+
+def build_engravings(items, root, openscad=None, lang=None):
+    """options.engrave -> [design.Engraving] в координатах детали."""
+    from ..design.model import Engraving
+    from ..geometry.region import Region
+    from ..scad.text import text_regions
+    out = []
+    for i, it in enumerate(items or []):
+        regions, family = text_regions(it["text"], it["size"], os.path.join(root, "out", ".cache"),
+                                       it.get("font"), it.get("angle", 0.0), openscad, lang)
+        dx, dy = float(it.get("x", 0.0)), float(it.get("y", 0.0))
+        moved = [Region([(x + dx, y + dy) for x, y in r.outer],
+                        [[(x + dx, y + dy) for x, y in h] for h in r.holes]) for r in regions]
+        out.append(Engraving("text%d" % (i + 1), it["text"], moved, it.get("font"), family))
+    return out
+
+
+def _shape_for_job(job, root, lib, openscad=None, want_stl=True):
     """-> (Design, путь к STL или None). Фигура из OpenSCAD либо восстановление из STL (mesh)."""
     if job.get("mesh"):
         from ..design.from_mesh import from_mesh

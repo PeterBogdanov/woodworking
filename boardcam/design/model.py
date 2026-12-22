@@ -184,12 +184,29 @@ class Groove(object):
         return cls(d["id"], d["kind"], d.get("dia"), d.get("path"), d["depth"], d.get("tool_corner_r", 0.0))
 
 
+class Engraving(object):
+    """Надпись для V-фрезы: контуры букв в координатах детали."""
+
+    def __init__(self, fid, text, regions, font=None, family=None):
+        self.id, self.text, self.regions = str(fid), text, list(regions)
+        self.font, self.family = font, family
+
+    def to_dict(self):
+        return {"id": self.id, "text": self.text, "regions": [r.to_dict() for r in self.regions],
+                "font": self.font, "family": self.family}
+
+    @classmethod
+    def from_dict(cls, d):
+        return cls(d["id"], d["text"], [Region.from_dict(r) for r in d["regions"]], d.get("font"), d.get("family"))
+
+
 class Design(object):
     def __init__(self, shape, variant, blank, thick, outline, pockets=(), holes=(), grooves=(),
-                 derived=None, messages=(), source=None, schema=1, units="mm"):
+                 derived=None, messages=(), source=None, schema=1, units="mm", engravings=()):
         self.schema, self.shape, self.variant, self.units = schema, shape, variant, units
         self.blank, self.thick, self.outline = blank, float(thick), outline
         self.pockets, self.holes, self.grooves = list(pockets), list(holes), list(grooves)
+        self.engravings = list(engravings)
         self.derived = dict(derived or {})
         self.messages = list(messages)
         self.source = dict(source or {})
@@ -210,7 +227,8 @@ class Design(object):
         return {"schema": self.schema, "shape": self.shape, "variant": self.variant, "units": self.units,
                 "blank": self.blank.to_dict(), "thick": self.thick, "outline": self.outline.to_dict(),
                 "pockets": [p.to_dict() for p in self.pockets], "holes": [h.to_dict() for h in self.holes],
-                "grooves": [g.to_dict() for g in self.grooves], "derived": self.derived,
+                "grooves": [g.to_dict() for g in self.grooves],
+                "engravings": [e.to_dict() for e in self.engravings], "derived": self.derived,
                 "messages": [m.to_dict() for m in self.messages], "source": self.source}
 
     @classmethod
@@ -219,7 +237,8 @@ class Design(object):
                    Outline.from_dict(d["outline"]), [Pocket.from_dict(p) for p in d.get("pockets", [])],
                    [Hole.from_dict(h) for h in d.get("holes", [])], [Groove.from_dict(g) for g in d.get("grooves", [])],
                    d.get("derived"), [Message.from_dict(m) for m in d.get("messages", [])], d.get("source"),
-                   d.get("schema", 1), d.get("units", "mm"))
+                   d.get("schema", 1), d.get("units", "mm"),
+                   [Engraving.from_dict(e) for e in d.get("engravings", [])])
 
 
 # ---------------------------------------------------------------- из echo ---

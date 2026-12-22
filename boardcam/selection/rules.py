@@ -131,6 +131,7 @@ class Plan(object):
         self.keepouts = []       # зоны запрета (прижимы): id, ring (деталь), ring_m (машина), z
         self.keepout_clearance = None  # (profile path in part coords, half width mm) or None
         self.roughing = "raster"  # черновая карманов: "raster" или "adaptive"
+        self.engravings = []     # (design.Engraving, глубина основания, [ветви средней линии по буквам])
         self.programs = "separate"  # "separate" - файл на операцию, "single" - один файл с M6
         self.bridges = []        # прижимы на линии контура: (кольцо в машинных коорд., зазор центра фрезы)
         self.roundover_scope = "off"   # off | outer | pockets | holes | all
@@ -157,11 +158,67 @@ class Plan(object):
                 "raster": getattr(self, "raster_strategy", "polar"),
                 "roughing": self.roughing,
                 "programs": self.programs,
+                "engravings": [{"id": e.id, "text": e.text, "base": base, "font": e.family}
+                               for e, base, _ in self.engravings],
                 "flatten_total": self.flatten_total,
                 "material": self.material["id"] if self.material else None,
                 "keepouts": [{"id": ko["id"], "z": ko["z"], "status": ko.get("status", "ok"),
                               "ring_m": [[round(x, 3), round(y, 3)] for (x, y) in ko["ring_m"]]}
                              for ko in self.keepouts]}
+
+
+def _plan_engravings(pl, tool, inner_margin):
+    """Надписи: место (верх детали или дно кармана), глубина под фрезу, прижимы.
+
+    Глубину задаёт ширина штриха, поэтому слишком толстые буквы - отказ, а не плоское дно."""
+    import shapely
+    import shapely.affinity
+    from ..cam import vcarve
+    design, cfg = pl.design, pl.cfg
+    tan = vcarve.half_tan(tool)
+    r_tool = tool["dia"] / 2.0
+    part = shapely.polygons(design.outline.ring(0.05))
+    pockets = [(vcarve.polygon(reg), p) for p in design.pockets for reg in p.regions]
+    busy = [poly for poly, _ in pockets]
+    busy += [shapely.buffer(shapely.points(h.center), h.dia / 2.0) for h in design.holes]
+    busy += [shapely.buffer(shapely.linearrings(gv.centerline(0.05)), gv.tool_corner_r) for gv in design.grooves]
+    offsets = (pl.layout or {}).get("offsets") or [(0.0, 0.0)]
+    done = []
+    for e in design.engravings:
+        if not e.regions:
+            pl.refuse("ENGRAVE_EMPTY", text=e.text)
+            continue
+        shape = shapely.union_all([vcarve.polygon(r) for r in e.regions])
+        base, thick_left = None, design.thick
+        for poly, p in pockets:
+            # стенка кармана мешает корпусу фрезы, скругление у стенки - ровному дну
+            room = max(r_tool + 1.0, p.floor_fillet_r + 0.5)
+            if shapely.contains(poly, shape) and shapely.distance(shapely.boundary(poly), shape) >= room:
+                base, thick_left = p.depth, design.thick - p.depth
+        if base is None and shapely.contains(part, shape) \
+                and shapely.distance(shapely.boundary(part), shape) >= inner_margin \
+                and all(shapely.distance(b, shape) >= inner_margin for b in busy):
+            base = 0.0
+        if base is None:
+            pl.refuse("ENGRAVE_PLACE", text=e.text)
+            continue
+        if any(shapely.distance(shape, other) < 0.5 for other in done):
+            pl.refuse("ENGRAVE_OVERLAP", text=e.text)
+        done.append(shape)
+        for ko in pl.keepouts:
+            ring = shapely.polygons(ko["ring"])
+            if any(shapely.distance(shapely.affinity.translate(shapely.convex_hull(shape), ox, oy), ring) < r_tool + 1.0
+                   for ox, oy in offsets):
+                pl.refuse("ENGRAVE_KEEPOUT", text=e.text, id=ko["id"])
+        chains = [vcarve.medial_axis(r) for r in e.regions]
+        depth = max(vcarve.max_radius(c) for c in chains) / tan
+        limit = min(float(tool["loc"]), r_tool / tan, thick_left - float(pl.lib.machine.get("min_floor", 3.0)))
+        if depth > limit + 1e-6:
+            pl.refuse("ENGRAVE_DEPTH", text=e.text, depth=depth, limit=limit, tool=tool["id"])
+        asked = (e.font or "").split(":")[0].strip()
+        if asked and e.family and asked.lower() != e.family.lower():
+            pl.note("selection.note.engrave_font", font=asked, used=e.family)
+        pl.engravings.append((e, base, chains))
 
 
 def _join_programs(pl):
@@ -466,6 +523,18 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     if raw_ko:
         _plan_keepouts(pl, raw_ko, prof, roundover_tool, options.get("keepout_profile") == "bridge")
 
+    # --- надписи V-фрезой ------------------------------------------------------------
+    engrave_tool = None
+    if design.engravings:
+        engrave_tool = forced.get("engrave") or max(lib.tools_for("engrave", "vee"), key=lambda t: t["loc"], default=None)
+        if engrave_tool is None:
+            pl.refuse("ENGRAVE_NONE")
+        else:
+            pick("engrave", engrave_tool)
+            pl.reasons["engrave"] = i18n.t("selection.reason.engrave", pl.lang, angle=float(engrave_tool["angle"]))
+            if not pl.refusals:
+                _plan_engravings(pl, engrave_tool, 1.0 + (roundover_tool["dia"] / 2.0 if roundover_tool else 0.0))
+
     if pl.refusals:
         return pl
 
@@ -478,6 +547,9 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
                              i18n.t("selection.op_title.rough", pl.lang, n=len(pl.cam_pockets), name=rough_tool["name"])))
         pl.ops.append(OpSpec("finish", "02_finish_%s.nc" % finish_tool["id"], "finish",
                              i18n.t("selection.op_title.finish", pl.lang, name=finish_tool["name"])))
+    if pl.engravings:
+        pl.ops.append(OpSpec("engrave", "02v_engrave_%s.nc" % engrave_tool["id"], "engrave",
+                             i18n.t("selection.op_title.engrave", pl.lang, name=engrave_tool["name"])))
     if pl.profile["mode"] == "full":
         pl.ops.append(OpSpec("profile", "03_profile_full.nc", "profile",
                              i18n.t("selection.op_title.profile_full", pl.lang),

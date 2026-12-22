@@ -68,6 +68,28 @@ def _validate_keepouts(kos):
                 raise JobError("errors.job.keepout", {"n": i + 1, "why": "z"})
 
 
+def _validate_engrave(items):
+    """options.engrave: [{text, size, x, y, angle, font}]; x, y - от центра детали."""
+    if not isinstance(items, list) or len(items) > 20:
+        raise JobError("errors.job.engrave")
+    for i, item in enumerate(items):
+        def bad(why):
+            raise JobError("errors.job.engrave_item", {"n": i + 1, "why": why})
+        if not isinstance(item, dict):
+            bad("object")
+        text = item.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > 200:
+            bad("text")
+        for key, lo, hi in (("size", 3.0, 500.0), ("x", -2000.0, 2000.0), ("y", -2000.0, 2000.0),
+                            ("angle", -360.0, 360.0)):
+            v = item.get(key, None if key == "size" else 0.0)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+                bad(key)
+        font = item.get("font")
+        if font is not None and (not isinstance(font, str) or len(font) > 120):
+            bad("font")
+
+
 def validate_job(j, name=None):
     if not isinstance(j, dict):
         raise JobError("errors.job.not_object")
@@ -121,6 +143,8 @@ def validate_job(j, name=None):
         raise JobError("errors.job.keepout_profile")
     if out["options"].get("programs", "separate") not in ("separate", "single"):
         raise JobError("errors.job.programs")
+    if "engrave" in out["options"]:
+        _validate_engrave(out["options"]["engrave"])
     if "keepouts" in out["options"]:
         _validate_keepouts(out["options"]["keepouts"])
     return out

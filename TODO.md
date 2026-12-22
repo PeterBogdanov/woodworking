@@ -25,7 +25,9 @@
 Popular CNC features, in the order of the 2026-12-22 review.
 - [x] One program with tool changes (`T` + `M6`) for the RTS-2 with a tool setter
 - [ ] Air cut of a program with tool changes on the machine
-- [ ] V-carve and text: signs, logos, names (V60 bit is in the library)
+- [x] V-carve text on the top or on a pocket floor (V60 bit)
+- [ ] Test cut of V-carve text on scrap
+- [ ] V-carve of logos (after SVG / DXF import) and wide letters with a flat bottom
 - [ ] Rest machining: a large bit clears the bulk, a small one cuts only the corners
 - [ ] V-carve inlay: pocket and plug with a glue gap (after V-carve)
 - [ ] SVG / DXF import

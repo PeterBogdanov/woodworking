@@ -227,12 +227,13 @@
   "stepover": 2.5,
   "doc": 1.5,
   "roles": [
-   "groove"
+   "groove",
+   "engrave"
   ],
   "num": 9,
   "color": "#c9a227",
   "notes": "Cadence/IDC: max D 3/8\" (9.525), 60° included, cut length 0.300\" = 7.62 mm, 3 flutes, OAL 2\" (50.8 mm), shank 1/4\", down-shear, ZrN; maker start: 85 ipm @ 14k rpm. The file previously said \"2-3 flutes\"; Cadence specifies 3.",
-  "hint": "Chamfers, engraving, V-grooves. Groove width = 1.155 × depth; the full 9.5 mm is reached at 8.25 mm depth. The 60° angle is accounted for in the relief envelope (cutter.kernel); the job preview still treats it as flat."
+  "hint": "Chamfers, engraving, V-grooves. Groove width = 1.155 × depth; the full 9.5 mm is reached at 8.25 mm depth. The 60° angle is accounted for in the relief envelope (cutter.kernel) and in the job height map."
  },
  {
   "id": "roundover_18",
