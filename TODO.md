@@ -23,3 +23,4 @@
 
 ## Backlog
 - [ ] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement
+- [ ] Laser support (engraving and cutting), after a laser module is bought: no hardware yet
