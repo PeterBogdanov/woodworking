@@ -45,7 +45,7 @@ function listed(names) {
 }
 
 /* opts: root (section of the tab), h, t, api(method, path, body), setErr(node, text), spinner(text), jobs() -> [names],
-   storage (localStorage or null), show(answer, seconds): result of a generation. */
+   storage (localStorage or null), show(answer, seconds): result of a generation, drop(force): it is outdated. */
 function create(opts) {
   var h = opts.h, t = opts.t, form = restore(read()), answer = null, busy = false;
   function $(id) { return opts.root.querySelector('#sheet-' + id); }
@@ -54,6 +54,7 @@ function create(opts) {
     answer = null;                    // the drawing must not show places of another form
     try { opts.storage.setItem(KEY, JSON.stringify(form)); } catch (e) { /* the form works without a storage */ }
     opts.setErr($('error'), '');
+    opts.drop(false);
     draw();
   }
 
@@ -133,12 +134,15 @@ function create(opts) {
     status.appendChild(opts.spinner(t(action === 'generate' ? 'generate.working' : 'plan.working')));
     try {
       var res = await opts.api('POST', '/api/sheet/' + action, body);
-      if (sent === JSON.stringify(form)) {
+      var same = sent === JSON.stringify(form);
+      if (same) {
         answer = res;
         draw();
         if (res.left.length) opts.setErr($('error'), t('errors.sheet.fit', { list: listed(res.left) }));
       }
-      if (action === 'generate') opts.show(res, Math.round((Date.now() - t0) / 1000));
+      if (action !== 'generate') return;
+      if (same) opts.show(res, Math.round((Date.now() - t0) / 1000));
+      else opts.drop(true);
     } catch (e) {
       opts.setErr($('error'), e.message);
     } finally {

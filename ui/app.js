@@ -2,8 +2,8 @@
 (function () {
 'use strict';
 
-var ROLES = ['rough', 'finish', 'rest', 'clear', 'engrave', 'profile', 'groove', 'surface'];
-var TOOL_TYPES = ['flat', 'bowl', 'ball', 'vee', 'surfacing'];
+var ROLES = ['rough', 'finish', 'rest', 'clear', 'engrave', 'profile', 'groove', 'roundover', 'surface'];
+var TOOL_TYPES = ['flat', 'bowl', 'ball', 'vee', 'surfacing', 'roundover'];
 var NAME_RE = /^[A-Za-z0-9_.-]+$/;
 
 var state = {
@@ -310,7 +310,34 @@ async function selectJob(name) {
 function hideResults() {
   $('#plan-panel').hidden = true;
   $('#gen-panel').hidden = true;
+  $('#job-stale').hidden = true;
+  state.resultsFor = null;
 }
+/* План и программы показываются только для тех параметров, по которым они сделаны. */
+function resultsFor() {
+  var p = jobPayload();
+  delete p.name; delete p.notes;            // на программу не влияют
+  return JSON.stringify(p);
+}
+function startResults() {
+  state.resultsFor = resultsFor();
+  $('#job-stale').hidden = true;
+}
+function checkResults() {
+  if (state.resultsFor && state.job && state.resultsFor !== resultsFor()) dropResults();
+}
+function dropResults() {
+  if (!state.resultsFor) return;
+  hideResults();
+  $('#job-stale').hidden = false;
+}
+function dropSheet(force) {
+  if ($('#sheet-gen-panel').hidden && !force) return;
+  $('#sheet-gen-panel').hidden = true;
+  $('#sheet-stale').hidden = false;
+  state.lastSheet = null;
+}
+function libraryChanged() { dropResults(); dropSheet(); }
 
 function fillEditor() {
   var j = state.job;
@@ -573,6 +600,7 @@ function previewUrl() {
   return '/api/preview.svg?' + q.join('&');
 }
 function schedulePreview() {
+  checkResults();
   if (preview.timer) clearTimeout(preview.timer);
   preview.timer = setTimeout(requestPreview, 400);
 }
@@ -620,6 +648,7 @@ function showSizes(svg) {
 }
 /* Editable keep-out zones over the Jobs top view (machine coords, blank corner = X0Y0). */
 function drawJobZones() {
+  checkResults();
   var svg = preview.svg, j = state.job;
   if (preview.detach) { preview.detach(); preview.detach = null; }
   if (!svg) return;
@@ -693,6 +722,7 @@ async function saveJob() {
     j.name = (r && r.name) || j.name;
     j._saved = true;
     saved = true;
+    dropSheet();
     await loadJobs();
     fillEditor();
   } catch (e) {
@@ -719,6 +749,7 @@ async function deleteJob() {
     if (r && r.ok === false) throw new Error((r.errors || []).join('; ') || t('common.serverRefused'));
     state.job = null;
     hideResults();
+    dropSheet();
     fillEditor();
     await loadJobs();
   } catch (e) {
@@ -732,6 +763,7 @@ async function planJob() {
   readJobFromForm();
   setErr($('#job-error'), '');
   if (keepoutsInvalid()) return;
+  startResults();
   var panel = $('#plan-panel'), body = clear($('#plan-body'));
   panel.hidden = false;
   body.appendChild(spinner(t('plan.calculating')));
@@ -825,6 +857,7 @@ async function generateJob() {
   readJobFromForm();
   setErr($('#job-error'), '');
   if (keepoutsInvalid()) return;
+  startResults();
   var panel = $('#gen-panel'), body = clear($('#gen-body'));
   panel.hidden = false;
   var t0 = Date.now();
@@ -933,6 +966,7 @@ function initJobs() {
   $('#job-delete').addEventListener('click', askDeleteJob);
   $('#job-plan').addEventListener('click', planJob);
   $('#job-generate').addEventListener('click', generateJob);
+  ['input', 'change'].forEach(function (e) { $('#job-editor').addEventListener(e, checkResults); });    // после обработчика поля
 }
 
 /* ================= БИБЛИОТЕКА ================= */
@@ -1136,6 +1170,7 @@ function openLibForm(kind, rec) {
       var r = await api('POST', L.endpoint, data);
       if (!r || r.ok === false) throw new Error(errorText(r) || t('common.serverRefused'));
       L.editing = data.id;
+      libraryChanged();
       await loadLibrary();
       var fresh = state.library[kind].filter(function (r) { return r.id === data.id; })[0];
       openLibForm(kind, fresh || data);
@@ -1154,6 +1189,7 @@ function openLibForm(kind, rec) {
         if (!r || r.ok === false) throw new Error(errorText(r) || t('common.serverRefused'));
         L.editing = null;
         box.hidden = true;
+        libraryChanged();
         await loadLibrary();
       } catch (e) {
         setErr(errNode, e.message);
@@ -1176,6 +1212,7 @@ async function saveMachine() {
   try {
     var r = await api('POST', '/api/library/machine', obj);
     if (!r || r.ok === false) throw new Error(errorText(r) || t('common.serverRefused'));
+    libraryChanged();
     await loadLibrary();
     clear(status).textContent = t('common.saved');
   } catch (e) {
@@ -1862,8 +1899,10 @@ function startShapeWatcher() {
       if (hasChanges) {
         await loadShapes();
 
+        if (changedNames.length) dropSheet();
         // Если открыт редактор заданий и изменена текущая форма
         if (state.job && changedNames.indexOf(state.job.shape) >= 0) {
+          dropResults();
           schedulePreview();
         }
 
@@ -1997,8 +2036,10 @@ function initSheet() {
   state.sheet = window.BoardcamSheet.create({
     root: $('#tab-sheet'), h: h, t: t, api: api, setErr: setErr, spinner: spinner, storage: storage,
     jobs: function () { return state.jobs.filter(function (j) { return !j.error; }).map(function (j) { return j.name; }); },
+    drop: dropSheet,
     show: function (res, seconds) {
       $('#sheet-gen-panel').hidden = false;
+      $('#sheet-stale').hidden = true;
       state.lastSheet = function () { renderGenerate(res, seconds, $('#sheet-gen-body')); };
       state.lastSheet();
     }

@@ -57,6 +57,9 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] On outlines shorter than about 250 mm the slopes of neighbouring tabs overlapped and a skin stayed all the way round: such parts now get fewer tabs
 - [ ] Local models are not good enough. Of the sketches made on 2026-12-22 one came out as rotated squares calling an undefined module, another as a self-crossing polygon instead of a star; about half of 75 locale strings translated by `qwen3-coder:30b` had to be rewritten. Take them out of the sketch tab and the routing table, or replace them
 - [x] A shape made from a sketch shows no parameters in the job editor: it needs the part size and the blank size X × Y × Z by default
+- [x] After an edit of the job, the library or the shape file the page kept showing the old plan and the old OK verdict
+- [x] Saving the roundover bit in the Library tab erased its role, because the form did not know it
+- [ ] The message about a successful import is shown in the error style
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement
