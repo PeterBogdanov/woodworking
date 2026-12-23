@@ -478,6 +478,7 @@
       "many": "  контур ({side}): мин. центр-деталь {worst:.3f} (нужно >= {need:.3f}), {n} точек внутри детали {status}"
     },
     "report.clearance.profile_len": "  контур ({side}): длина пути {lpath:.1f} мм при периметре {lring:.1f} + обход углов <= {limit:.1f} {status}",
+    "report.clearance.profile_depth": "  контур ({side}): глубина {depth:.1f} мм не взята на {shallow:.0f} мм пути, табы прорезаны лишнего на {thin:.0f} мм {status}",
     "report.status.violation": "!!! НАРУШЕНИЕ",
     "report.status.wall_cut": "!!! ВРЕЗАНИЕ В СТЕНКУ",
     "report.status.cuts_part": "!!! КОНТУР РЕЖЕТ ДЕТАЛЬ",

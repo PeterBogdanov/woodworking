@@ -451,6 +451,7 @@
       "other": "  outline ({side}): min center-to-part {worst:.3f} (need >= {need:.3f}), {n} points inside the part {status}"
     },
     "report.clearance.profile_len": "  outline ({side}): path length {lpath:.1f} mm vs perimeter {lring:.1f} + corner rounding <= {limit:.1f} {status}",
+    "report.clearance.profile_depth": "  outline ({side}): depth {depth:.1f} mm not reached along {shallow:.0f} mm, tabs cut too deep along {thin:.0f} mm {status}",
     "report.status.violation": "!!! VIOLATION",
     "report.status.wall_cut": "!!! CUTS INTO THE WALL",
     "report.status.cuts_part": "!!! OUTLINE CUTS THE PART",

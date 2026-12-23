@@ -15,7 +15,7 @@ import math
 from .. import i18n
 from . import adaptive
 from ..geometry.polyline import arc_points, circle_points, densify, dist_to_poly, point_inside
-from .tabs import tab_distances
+from .tabs import arc_positions, tab_distances, tab_marks, with_marks
 
 
 def link_move(pk, cur, p_next, Rt):
@@ -327,35 +327,36 @@ def op_profile(g, path, depth, tab_z, tool, cfg, lang=None, keepouts=None):
     nlev = max(1, int(math.ceil(depth / tool['doc'])))
     levels = [depth * i / nlev for i in range(1, nlev + 1)]
     use_tabs = tab_z is not None
-    tab_top = tab_z if use_tabs else depth
+    L = arc_positions(path)[1]
+    ramp = min(max(0.05 * L, cfg.ramp_len), 0.5 * L)
+    if runs is None:
+        # глубина задаётся только в точках пути, поэтому у прямых сторон нужны точки на концах табов и рампы
+        path = with_marks(path, [ramp] + (tab_marks(L, cfg.tabs, cfg.tab_len, cfg.tab_ramp) if use_tabs else []))
     dists, L = tab_distances(path, cfg.tabs)
     g.c("( " + i18n.t("gcode.profile_levels", lang, levels=" ".join("%.2f" % z for z in levels),
                       length=L) + " )")
     if runs is not None:
         g.c("( " + i18n.t("gcode.profile_bridges", lang, n=len(runs)) + " )")
         _profile_bridged(g, path, runs, dists, levels, tab_z, tool, cfg)
-        levels_to_cut = []
     else:
+        s = arc_positions(path)[0]
         g.go(x=path[0][0], y=path[0][1], move='G0')
-        levels_to_cut = levels
-    nramp = max(3, int(len(path) * 0.05))
-    for zi, zt in enumerate(levels_to_cut):
-        g.go(z=cfg.z_link, f=tool['plunge'])
-        for i, (x, y) in enumerate(path):
-            zc = -zt
-            if use_tabs and zt > tab_top:
-                dmin = dists[i]
-                half_in = cfg.tab_len / 2.0
-                if dmin <= half_in:
-                    zc = -tab_top
-                elif dmin < half_in + cfg.tab_ramp:       # плавный съезд, без вертикального ныряния
-                    zc = -(tab_top + (zt - tab_top) * (dmin - half_in) / cfg.tab_ramp)
-            if i < nramp:
-                g.go(x=x, y=y, z=cfg.z_link + (zc - cfg.z_link) * (i + 1) / nramp, f=tool['ramp'])
-            else:
-                g.go(x=x, y=y, z=zc, f=tool['feed'])
-        g.go(x=path[0][0], y=path[0][1], f=tool['feed'])
-        g.c()
+        g.go(z=cfg.z_link, move='G0')
+        g.go(z=0.0, f=tool['plunge'])
+        for zt in levels:
+            z0 = g.z                         # рампа с глубины предыдущего уровня: съём нигде не больше одного уровня
+            for i, (x, y) in enumerate(path):
+                zc = _profile_z(zt, tab_z, dists[i], cfg)
+                if s[i] < ramp - 1e-6:
+                    zc = max(zc, z0 + (-zt - z0) * s[i] / ramp)
+                g.go(x=x, y=y, z=zc, f=tool['ramp'] if s[i] <= ramp + 1e-6 else tool['feed'])
+            g.go(x=path[0][0], y=path[0][1], z=_profile_z(zt, tab_z, dists[0], cfg), f=tool['feed'])
+            g.c()
+        # под рампой последнего уровня остался клин - второй проход по этому участку
+        for i in range(1, len(path)):
+            if s[i] > ramp + 1e-6:
+                break
+            g.go(x=path[i][0], y=path[i][1], z=_profile_z(levels[-1], tab_z, dists[i], cfg), f=tool['feed'])
     g.c("G0 Z" + _f(cfg.z_retract + 8.0))
     g.c("M05")
     g.c("M30")

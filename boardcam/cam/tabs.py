@@ -13,6 +13,31 @@ def arc_positions(path):
     return s, L
 
 
+def with_marks(path, marks):
+    """Замкнутый путь с добавленными точками на расстояниях marks от начала (по модулю длины)."""
+    s, L = arc_positions(path)
+    todo = sorted(set(m % L for m in marks)) if L > 0 else []
+    out, k = [], 0
+    for i, a in enumerate(path):
+        b = path[(i + 1) % len(path)]
+        end = s[i + 1] if i + 1 < len(path) else L
+        out.append(a)
+        while k < len(todo) and todo[k] < end - 1e-6:
+            t = (todo[k] - s[i]) / (end - s[i])
+            if todo[k] > s[i] + 1e-6:
+                out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+            k += 1
+    return out
+
+
+def tab_marks(L, n_tabs, tab_len, tab_ramp):
+    """Расстояния от начала пути, где меняется наклон у табов, и середины между ними:
+    у короткого контура съезды соседних табов перекрываются."""
+    return [L * k / n_tabs for k in range(n_tabs)] + [
+            L * (k + 0.5) / n_tabs + d for k in range(n_tabs)
+            for d in (-tab_len / 2.0 - tab_ramp, -tab_len / 2.0, tab_len / 2.0, tab_len / 2.0 + tab_ramp)]
+
+
 def tab_distances(path, n_tabs):
     """Для каждой точки пути - расстояние (по дуге) до ближайшего центра таба.
     Центры: L*(k+0.5)/n от начала пути, как 360*i/TABS + 180/TABS у окружности."""

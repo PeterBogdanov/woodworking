@@ -7,7 +7,8 @@
 
 import math
 
-from ..geometry.polyline import pt, dist_to_poly, dist_to_rings, point_inside, min_corner_angle
+from ..cam.tabs import tab_distances
+from ..geometry.polyline import pt, densify, dist_to_poly, dist_to_rings, point_inside, min_corner_angle
 from ..geometry.distance import build_seg_grid, seg_grid_dist
 
 
@@ -68,6 +69,34 @@ def profile_clearance(path, outline_ring, r):
             if point_inside(p, outline_ring):
                 inside += 1
     return worst, inside
+
+
+def profile_depth(moves, path, depth, tab_z, cfg, skip=()):
+    """Глубина, до которой контур прорезан на самом деле, точка за точкой вдоль пути.
+
+    moves - перемещения операции в координатах детали; skip = [(кольцо, зазор)] - места под
+    прижимами, где материал остаётся намеренно. -> (мм пути не до глубины, мм табов тоньше замысла)."""
+    import numpy as np
+    dense = densify(path)
+    dists, L = tab_distances(dense, cfg.tabs)
+    half = cfg.tab_len / 2.0
+    want = np.full(len(dense), -float(depth))
+    if tab_z is not None and depth > tab_z:
+        want = -(tab_z + (depth - tab_z) * np.clip((np.array(dists) - half) / cfg.tab_ramp, 0.0, 1.0))
+    cut = np.array([m[:6] for m in moves if m[6] and min(m[2], m[5]) < 0.0], dtype=float).reshape(-1, 6)
+    a, v = cut[:, :2], cut[:, 3:5] - cut[:, :2]
+    vv = np.maximum((v * v).sum(axis=1), 1e-18)
+    shallow = thin = 0
+    for p, w in zip(dense, want):
+        if any(point_inside(p, ring) or dist_to_poly(p, ring) < gap + 1.0 for ring, gap in skip):
+            continue
+        t = np.clip(((np.array(p) - a) * v).sum(axis=1) / vv, 0.0, 1.0)
+        near = np.hypot(*(a + v * t[:, None] - p).T) < 0.02
+        z = (cut[:, 2] + (cut[:, 5] - cut[:, 2]) * t)[near]
+        z = z.min() if len(z) else 0.0
+        shallow += z > w + 0.1
+        thin += z < w - 0.1
+    return shallow * L / len(dense), thin * L / len(dense)
 
 
 def sharpest_corner(pk):

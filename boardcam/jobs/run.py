@@ -127,9 +127,11 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                 elif op.kind == "profile":
                     d = design if side == "top" else design.mirrored_y()
                     path = profile_path(d, tool["dia"] / 2.0, cfg.sag_finish)
-                    prof_paths.append((side, path, tool["dia"] / 2.0, d))
+                    start = len(g.moves)
                     ops.op_profile(g, path, op.extra["depth"], op.extra["tab_z"], tool, cfg, lang=lang,
                                    keepouts=plan.bridges)
+                    skip = [([(x - g.ox, y - g.oy) for x, y in ring], gap) for ring, gap in plan.bridges or ()]
+                    prof_paths.append((side, path, tool["dia"] / 2.0, d, op.extra, g.moves[start:], skip))
                 elif op.kind == "clear":
                     moves = ops.op_clear(g, plan.engravings, plan.floors, tool, cfg, lang=lang)
                     clear_moves = clear_moves or moves
@@ -273,7 +275,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                             total=nbad + npts, allow=cfg.wall_allow))
             if not good:
                 rep.ok = False
-    for side, path, r, d in prof_paths:
+    for side, path, r, d, extra, moves, skip in prof_paths:
         ring = d.outline.ring(cfg.sag_finish)
         worst, inside = analytic.profile_clearance(path, ring, r)
         good = worst >= r - 0.05 and inside == 0
@@ -291,6 +293,12 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                         lring=L_ring, limit=limit,
                         status=("OK" if L_path <= limit * 1.02 + 1.0 else i18n.t("report.status.offset_self_intersect", lang))))
         if L_path > limit * 1.02 + 1.0:
+            rep.ok = False
+        shallow, thin = analytic.profile_depth(moves, path, extra["depth"], extra["tab_z"], cfg, skip)
+        good = shallow < 1.5 and thin < 1.5
+        rep.line(i18n.t("report.clearance.profile_depth", lang, side=side_label, depth=extra["depth"], shallow=shallow,
+                        thin=thin, status=("OK" if good else i18n.t("report.status.violation", lang))))
+        if not good:
             rep.ok = False
 
     if rests:
@@ -403,7 +411,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     with open(os.path.join(tmp_dir, "job_sheet.md"), "w", encoding="utf-8") as f:
         f.write(job_sheet(design, plan, sheet_files, rep.verdict, ctx, lang=lang))
     paths = preview_paths(plan, pockets, design, cfg)
-    for side, path, r, d in prof_paths:
+    for side, path, *_ in prof_paths:
         paths.append(('profile', path + [path[0]]))
     paths.extend(("rest", ln) for x in rests for levels in x.groups for ln in levels[-1][1])
     with open(os.path.join(tmp_dir, "preview.svg"), "w", encoding="utf-8") as f:
