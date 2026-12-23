@@ -1,9 +1,8 @@
 # Release packages
 
-**Status:** first run on 2026-12-22 for v4.5.0. The Windows package was built, installed and tested. The Linux package
-was built, but its test failed because of a harmless file of fontconfig, so nothing was published. A trial run the same
-day on the branch `release-test` built, installed and tested both packages. Publishing itself has not run yet. Before a
-release tag, push the commit to `release-test` and wait until the run succeeds.
+**Status:** the first published release is v4.6.0, 2026-12-23: both packages were built, installed and tested on GitHub.
+They have not been tried on a real computer yet. v4.5.0 has a tag but no release: the test stopped it. Before a release tag,
+push the commit to `release-test` and wait until the run succeeds.
 
 ## What is in a package
 
@@ -85,7 +84,7 @@ publishes nothing; the packages are in the artifacts of the run. If the Linux te
 an annotation of the run, readable without a login.
 
 The test (`packaging/smoke.py`) starts the installed launcher and checks the main page, the bundled OpenSCAD, a preview
-with text, a complete job, and that nothing was written to the installation directory. On Linux it runs in a clean Ubuntu
+with text, a complete job, and that nothing but the font marks of fontconfig was written to the installation directory. On Linux it runs in a clean Ubuntu
 22.04 container without Python, together with an update and an uninstall.
 
 ## Updating the dependencies

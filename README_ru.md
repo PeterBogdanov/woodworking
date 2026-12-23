@@ -4,7 +4,7 @@ CAM для ЧПУ по дереву. Станок Onefinity Elite 2 Woodworker, 
 
 ## Установка релиза
 
-Всё внутри: Python, его библиотеки и OpenSCAD. Ещё не опробовано: первый релиз пока не выпущен.
+Всё внутри: Python, его библиотеки и OpenSCAD. Пакеты проверены на GitHub, на настоящем компьютере ещё нет.
 
 - Linux x86_64: `curl -fsSL https://github.com/PeterBogdanov/woodworking/releases/latest/download/install.sh | sh`
 - Windows 10 / 11: [boardcam-windows-x86_64-setup.exe](https://github.com/PeterBogdanov/woodworking/releases/latest/download/boardcam-windows-x86_64-setup.exe)

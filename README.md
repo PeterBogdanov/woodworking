@@ -4,7 +4,7 @@ CAM for wood CNC. Machine: Onefinity Elite 2 Woodworker, controller Redline RTS-
 
 ## Installing a release
 
-Everything is included: Python, its libraries and OpenSCAD. Not tried yet: the first release is still to be made.
+Everything is included: Python, its libraries and OpenSCAD. The packages are tested on GitHub, not on a real computer yet.
 
 - Linux x86_64: `curl -fsSL https://github.com/PeterBogdanov/woodworking/releases/latest/download/install.sh | sh`
 - Windows 10 / 11: [boardcam-windows-x86_64-setup.exe](https://github.com/PeterBogdanov/woodworking/releases/latest/download/boardcam-windows-x86_64-setup.exe)

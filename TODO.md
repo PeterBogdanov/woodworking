@@ -41,9 +41,10 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] Time estimate with machine acceleration, rapid descent through levels that are already cut
 
 ## Release
-- [ ] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release. Both packages pass on the branch `release-test`; publishing waits for the next version tag (docs/release.md)
-- [ ] Linux package: download and install everything with one URL, all dependencies included (Python and its libraries, OpenSCAD). Built, installed and tested in a clean Ubuntu 22.04 on GitHub, not published yet
-- [ ] The same package for Windows, all dependencies included. Built, installed and tested on GitHub, not published yet
+- [x] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release. First release: v4.6.0 (docs/release.md)
+- [x] Linux package: download and install everything with one URL, all dependencies included (Python and its libraries, OpenSCAD). Published with v4.6.0, tested in a clean Ubuntu 22.04 on GitHub
+- [x] The same package for Windows, all dependencies included. Published with v4.6.0, tested on GitHub
+- [ ] Install a package on a real computer, Linux and Windows, and make a job there
 
 ## New interface
 - [x] Design a new look for the UI: beautiful and clear without a manual. Chosen on 2026-12-22: "Stanina" (tried after "Sinka", see 1e0a79e), dark by default, light on a button
@@ -60,6 +61,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] Color scheme: choose the base color and its half-tones after a look at research on color perception and psychology (legibility, fatigue, warning colors, color blindness), with sources
 
 ## Bugs
+- [ ] Go through the program with Pyotr after v4.6.0: some places are still rough and do not always work. Write each one down here
 - [x] The profile left a wedge at its start: the ramp section of the last level was never cut to depth (about 5 % of the outline)
 - [x] Tabs on straight edges were cut thin or through, because the depth was set only at the corners of the outline
 - [x] On outlines shorter than about 250 mm the slopes of neighbouring tabs overlapped and a skin stayed all the way round: such parts now get fewer tabs
