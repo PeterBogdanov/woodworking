@@ -3,6 +3,18 @@
 A job lives in `jobs/<name>.json`. Edit it in the "Jobs" tab of the UI or by hand.
 After editing: **Plan** (check) -> **Generate** (G-code + report).
 
+## Shape from a drawing (SVG, DXF)
+
+"New shape" in the job list accepts a photo, an SVG or a DXF. A drawing is taken exactly as drawn, colours do not matter:
+
+- the largest closed contour is the edge of the part, contours inside it are pockets, contours inside pockets are islands;
+- lines are joined at their ends; open lines, text and images are skipped and reported, a white page background is ignored;
+- two separate outer contours, crossing contours or a contour that crosses itself are refused;
+- an empty size keeps the size of the drawing, otherwise the longer side is scaled to it; an empty pocket depth means 40 % of the thickness.
+
+The result is `shapes/<name>.scad` with the parameters `size_x`, `size_y` (stretch the drawing), `thick`, `pocket_depth`,
+`floor_r` (0 = flat floor, 6.35 = bowl bit) and the blank.
+
 ## Machine coordinates
 
 - **X0 Y0 = front-left corner of the blank**, **Z0 = top**.

@@ -417,6 +417,8 @@ def make_handler(root, user_jobs_dir=None):
                 data = base64.b64decode(raw)
             except Exception:
                 raise ApiError(400, "errors.shape.no_image")
+            if os.path.splitext(str(b.get("filename") or ""))[1].lower() in (".svg", ".dxf"):
+                return self._drawing_import(b, name, data)
             ext = ".png" if data[:4] == b"\x89PNG" else ".jpg"
             fd, tmp = tempfile.mkstemp(suffix=ext)
             try:
@@ -434,6 +436,12 @@ def make_handler(root, user_jobs_dir=None):
                     os.unlink(tmp)
                 except OSError:
                     pass
+            self._write_shape(name, code)
+            return self._json({"ok": True, "name": name, "file": "shapes/" + name + ".scad",
+                               "size": res.size_mm, "points": len(res.outline_pts),
+                               "pocket": bool(res.pocket_pts), "assumptions": assumptions})
+
+        def _write_shape(self, name, code):
             os.makedirs(shapes_dir, exist_ok=True)
             with io.open(os.path.join(shapes_dir, name + ".scad"), "w", encoding="utf-8") as f:
                 f.write(code + "\n")
@@ -441,9 +449,25 @@ def make_handler(root, user_jobs_dir=None):
             if not os.path.isfile(json_path):
                 with io.open(json_path, "w", encoding="utf-8") as f:
                     f.write("{}\n")
-            return self._json({"ok": True, "name": name, "file": "shapes/" + name + ".scad",
-                               "size": res.size_mm, "points": len(res.outline_pts),
-                               "pocket": bool(res.pocket_pts), "assumptions": assumptions})
+
+        def _drawing_import(self, b, name, data):
+            """SVG или DXF -> shapes/<имя>.scad: самый большой контур - край, внутри него карманы."""
+            from .design import artwork, drawing
+            from .trace_import import parse_size
+            num = lambda k: float(b[k]) if b.get(k) not in (None, "") else None     # noqa: E731
+            try:
+                code, info = drawing.build(data, str(b["filename"]), name, size=parse_size(b.get("size")),
+                                           thickness=num("thickness"), pocket_depth=num("pocket_depth"),
+                                           with_pocket=bool(b.get("pocket")))
+            except (artwork.ArtworkError, drawing.DrawingError) as e:
+                raise ApiError(400, "errors.shape.drawing", {"why": i18n.t(e.code, self.lang, **e.params)})
+            except (TypeError, ValueError, OverflowError) as e:
+                raise ApiError(400, "errors.shape.drawing", {"why": str(e)})
+            self._write_shape(name, code)
+            return self._json({"ok": True, "name": name, "file": "shapes/" + name + ".scad", "size": info["size"],
+                               "points": info["points"], "pocket": info["pockets"] > 0, "pockets": info["pockets"],
+                               "skipped": info["skipped"], "assumptions": [],
+                               "notes": [{"code": c, "params": dict(p, name=str(b["filename"]))} for c, p in info["notes"]]})
 
         def _artwork(self):
             """SVG или DXF {name, data: base64} -> папка рисунков; в ответе размер и что не прочиталось."""

@@ -1827,7 +1827,12 @@ function initShapeImport() {
   });
   $('#import-close').addEventListener('click', function () { card.hidden = true; });
   $('#import-go').addEventListener('click', importShape);
+  $('#import-file').addEventListener('change', function () {
+    if (isDrawing(this.files && this.files[0])) $('#import-with-pocket').checked = true;
+  });
 }
+
+function isDrawing(file) { return !!file && /\.(svg|dxf)$/i.test(file.name); }
 
 async function importShape() {
   var file = $('#import-file').files && $('#import-file').files[0];
@@ -1844,7 +1849,7 @@ async function importShape() {
       r.readAsDataURL(file);
     });
     var res = await api('POST', '/api/shapes/import', {
-      image: dataUrl, name: name,
+      image: dataUrl, name: name, filename: file.name,
       size: $('#import-size').value.trim(),
       thickness: $('#import-thickness').value,
       pocket_depth: $('#import-pocket').value,
@@ -1856,7 +1861,12 @@ async function importShape() {
     hideResults(); fillEditor(); renderJobList();
     $('#shape-import').hidden = true;
     status.textContent = '';
-    setErr($('#jobs-error'), t('import.done', { name: res.name, points: res.points }));
+    var said = isDrawing(file)
+      ? [t('import.doneDrawing', { name: res.name, w: res.size[0], h: res.size[1], pockets: res.pockets })]
+      : [t('import.done', { name: res.name, points: res.points })];
+    if (res.skipped) said.push(t('import.skipped', { n: res.skipped }));
+    (res.notes || []).forEach(function (n) { said.push(t(n.code, n.params)); });
+    setErr($('#jobs-error'), said.join('\n'));
   } catch (e) {
     status.textContent = '';
     setErr($('#jobs-error'), e.message);

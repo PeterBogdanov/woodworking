@@ -32,11 +32,14 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] Rest machining: a large bit clears the bulk, a small one cuts only the corners
 - [ ] V-carve inlay: pocket and plug with a glue gap (after V-carve)
 - [x] SVG / DXF import for engraving
-- [ ] SVG / DXF contours as part outline and pockets
+- [x] SVG / DXF contours as part outline and pockets
 - [ ] Two-sided machining: pockets and handles on both sides, dowel registration
 - [ ] 3D toolpath playback before the run
 - [ ] Nesting of different parts on one blank
 - [ ] Time estimate with machine acceleration, fewer retracts between levels
+
+## Bugs
+- [ ] A shape made from a sketch shows no parameters in the job editor: it needs the part size and the blank size X × Y × Z by default
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement

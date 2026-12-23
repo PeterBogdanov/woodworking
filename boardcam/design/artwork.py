@@ -55,6 +55,22 @@ def parse(data, name):
     return geom, notes
 
 
+def contours(data, name):
+    """bytes -> (замкнутые кольца в мм, Y вверх; предупреждения). Цвет не важен, белый фон листа не считается."""
+    if len(data) > MAX_BYTES:
+        raise ArtworkError("errors.art.big", {"mb": MAX_BYTES // 1024 // 1024})
+    ext = os.path.splitext(name)[1].lower()
+    if ext == ".svg":
+        rings, notes = _Svg(data).rings()
+    elif ext == ".dxf":
+        rings, notes = _dxf_rings(data)
+    else:
+        raise ArtworkError("errors.art.type", {"name": name})
+    if not rings:
+        raise ArtworkError("errors.art.empty", {"name": name})
+    return rings, notes
+
+
 @functools.lru_cache(maxsize=16)
 def _load(path, mtime, size):
     with open(path, "rb") as f:
@@ -329,6 +345,7 @@ class _Svg(object):
         self.dark = shapely.Polygon()
         self.light = shapely.Polygon()
         self.lost, self.count = {}, 0
+        self.curves = []            # (точки, белая заливка без линии) - для чертежа детали
 
     @staticmethod
     def _tag(e):
@@ -371,6 +388,23 @@ class _Svg(object):
         notes = [(_LOST[k], {"n": n}) for k, n in sorted(self.lost.items())]
         k = self._scale()
         return shapely.affinity.scale(geom, k, -k, origin=(0, 0)), notes
+
+    def rings(self):
+        """Замкнутые контуры независимо от цвета; куски сшиваются по концам, как в DXF."""
+        self._walk(self.root, np.eye(3), dict(_INHERIT), 0)
+        notes = [(_LOST[k], {"n": n}) for k, n in sorted(self.lost.items())]
+        curves = list(self.curves)
+        if len(curves) > 1:
+            box = np.array([np.r_[p.min(axis=0), p.max(axis=0)] for p, _ in curves])
+            whole = np.r_[box[:, :2].min(axis=0), box[:, 2:].max(axis=0)]
+            curves = [c for c, b in zip(curves, box) if not (c[1] and np.allclose(b, whole, atol=1e-6))]
+        k = self._scale()
+        rings, open_n = _join([[(float(x) * k, -float(y) * k) for x, y in p] for p, _ in curves])
+        if not rings and open_n:
+            raise ArtworkError("errors.art.open", {"n": open_n})
+        if open_n:
+            notes.append(("artwork.lost.open", {"n": open_n}))
+        return _unique(rings), notes
 
     def _scale(self):
         """мм на единицу рисунка: height="50mm" вместе с viewBox, иначе пиксели CSS."""
@@ -448,10 +482,19 @@ class _Svg(object):
     def _paint(self, subs, st, m):
         own = st["own"]
         jobs = []
-        if st["fill"] not in ("none", "transparent") and _length(own.get("fill-opacity"), 1.0) > 0.0:
+        painted = lambda k: (st[k] not in ("none", "transparent") and _length(own.get(k + "-opacity"), 1.0) > 0.0    # noqa: E731
+                             and (k == "fill" or _length(st["stroke-width"], 1.0) > 0))
+        if painted("fill") or painted("stroke"):
+            blank = not painted("stroke") and _is_white(st["color"] if st["fill"] == "currentColor" else st["fill"])
+            for p, closed in subs:
+                if (closed or painted("fill")) and p[0] != p[-1]:
+                    p = list(p) + [p[0]]
+                xy = np.c_[np.asarray(p, dtype=float), np.ones(len(p))] @ m.T
+                self.curves.append((xy[:, :2], blank))
+        if painted("fill"):
             jobs.append((fill([p for p, _ in subs], st["fill-rule"] == "evenodd"), st["fill"]))
         width = _length(st["stroke-width"], 1.0)
-        if st["stroke"] not in ("none", "transparent") and width > 0 and _length(own.get("stroke-opacity"), 1.0) > 0.0:
+        if painted("stroke"):
             cap = {"round": "round", "square": "square"}.get(st["stroke-linecap"], "flat")
             join = {"round": "round", "bevel": "bevel"}.get(st["stroke-linejoin"], "mitre")
             lines = [shapely.linearrings(p) if closed and len(p) > 2 else shapely.linestrings(p) for p, closed in subs]
@@ -554,6 +597,12 @@ _INSUNITS = {1: 25.4, 2: 304.8, 4: 1.0, 5: 10.0, 6: 1000.0}
 
 
 def _dxf(data):
+    rings, notes = _dxf_rings(data)
+    return fill(rings, True), notes
+
+
+def _dxf_rings(data):
+    """Замкнутые контуры в мм, без повторов."""
     pairs = _pairs(data)
     model, blocks = _entities(pairs)
     unit = next((_INSUNITS.get(int(pairs[k + 1][1]), 1.0) for k in range(len(pairs) - 1)
@@ -647,7 +696,7 @@ def _dxf(data):
         notes.append(("artwork.lost.entities", {"list": ", ".join("%s: %d" % kv for kv in sorted(lost.items()))}))
     if not rings and open_n:
         raise ArtworkError("errors.art.open", {"n": open_n})
-    return shapely.affinity.scale(fill(_unique(rings), True), unit, unit, origin=(0, 0)), notes
+    return [[(x * unit, y * unit) for x, y in r] for r in _unique(rings)], notes
 
 
 def _unique(rings):
