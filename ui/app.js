@@ -91,6 +91,9 @@ function msgLine(m) {
   return h('div', { class: msgClass(m.level), text: parts.join(' ') });
 }
 
+/* Новый вид (new.js) раскладывает те же поля по шагам; об изменениях он узнаёт отсюда. */
+function emit(what) { document.dispatchEvent(new CustomEvent('boardcam', { detail: what })); }
+
 /* ---------- HTTP ---------- */
 async function api(method, path, body) {
   var opts = { method: method, headers: { 'Accept-Language': BoardcamI18n.getLang() } };
@@ -137,6 +140,8 @@ function showTab(name) {
   if (name === 'relief') loadReliefTools();
   if (name === 'sketch') loadSketchModels();
   if (name === 'sheet') loadJobs().then(function () { state.sheet.refreshJobs(); });
+  state.tab = name;
+  emit('tab');
 }
 
 /* ---------- doctor ---------- */
@@ -276,8 +281,8 @@ function normalizeJob(j) {
   j.preset = j.preset || '';
   return j;
 }
-function jobPayload() {
-  var j = state.job;
+function jobPayload(job) {
+  var j = job || state.job;
   // Pass every option through (keepouts etc.); only the form-edited ones are normalized here.
   var options = Object.assign({}, j.options, {
     flatten: j.options.flatten, profile_mode: j.options.profile_mode,
@@ -311,7 +316,8 @@ function hideResults() {
   $('#plan-panel').hidden = true;
   $('#gen-panel').hidden = true;
   $('#job-stale').hidden = true;
-  state.resultsFor = null;
+  state.resultsFor = state.lastPlan = state.lastGen = state.failed = null;
+  emit('results');
 }
 /* План и программы показываются только для тех параметров, по которым они сделаны. */
 function resultsFor() {
@@ -320,16 +326,19 @@ function resultsFor() {
   return JSON.stringify(p);
 }
 function startResults() {
-  state.resultsFor = resultsFor();
   $('#job-stale').hidden = true;
+  state.failed = null;
+  return state.resultsFor = resultsFor();
 }
 function checkResults() {
   if (state.resultsFor && state.job && state.resultsFor !== resultsFor()) dropResults();
+  emit('edit');
 }
 function dropResults() {
   if (!state.resultsFor) return;
   hideResults();
   $('#job-stale').hidden = false;
+  emit('results');
 }
 function dropSheet(force) {
   if ($('#sheet-gen-panel').hidden && !force) return;
@@ -546,7 +555,7 @@ function renderOverrides() {
     var clearBtn = h('button', { type: 'button', class: 'btn small', title: t('jobs.resetOverride'), text: '×', onclick: function () {
       input.value = ''; setOverride(name, '', kind);
     } });
-    tb.appendChild(h('tr', {}, [
+    tb.appendChild(h('tr', { 'data-param': name }, [
       h('td', { text: paramLabel(j.shape, p), title: paramHint(j.shape, p) }),
       h('td', { class: 'preset-val', text: presetVal === '' ? '—' : presetVal }),
       h('td', {}, input),
@@ -554,6 +563,7 @@ function renderOverrides() {
     ]));
   });
   if (!(s.params || []).length) tb.appendChild(h('tr', {}, h('td', { colspan: 4, class: 'muted', text: t('jobs.noParams') })));
+  emit('params');
 }
 function setOverride(name, raw, kind) {
   var j = state.job;
@@ -645,6 +655,7 @@ function showSizes(svg) {
     return v.length === 3 && v.every(isFinite) ? t(r[0], { x: v[0], y: v[1], z: v[2] }) : '';
   }).filter(Boolean).join(' · ');
   $('#job-sizes').textContent = text;
+  emit('preview');
 }
 /* Editable keep-out zones over the Jobs top view (machine coords, blank corner = X0Y0). */
 function drawJobZones() {
@@ -696,6 +707,8 @@ function jobBusy(on, statusNode) {
   if (!on && state.job) $('#job-delete').disabled = !jobDeletable(state.job);
   var st = clear($('#job-status'));
   if (statusNode) st.appendChild(statusNode);
+  state.busy = on;
+  emit('busy');
 }
 function readJobFromForm() {
   var j = state.job;
@@ -722,6 +735,7 @@ async function saveJob() {
     j.name = (r && r.name) || j.name;
     j._saved = true;
     saved = true;
+    emit('saved');
     dropSheet();
     await loadJobs();
     fillEditor();
@@ -763,17 +777,20 @@ async function planJob() {
   readJobFromForm();
   setErr($('#job-error'), '');
   if (keepoutsInvalid()) return;
-  startResults();
+  var key = startResults();
   var panel = $('#plan-panel'), body = clear($('#plan-body'));
   panel.hidden = false;
   body.appendChild(spinner(t('plan.calculating')));
   jobBusy(true, spinner(t('plan.working')));
   try {
     var res = await api('POST', '/api/plan', jobPayload());
+    if (state.resultsFor !== key) return;       // пока считали, задание изменили
     state.lastPlan = res;
     renderPlan(res);
+    emit('results');
   } catch (e) {
     clear(body).appendChild(h('div', { class: 'errline', text: e.message }));
+    if (state.resultsFor === key) state.failed = e.message;
   } finally {
     jobBusy(false, null);
   }
@@ -857,7 +874,7 @@ async function generateJob() {
   readJobFromForm();
   setErr($('#job-error'), '');
   if (keepoutsInvalid()) return;
-  startResults();
+  var key = startResults();
   var panel = $('#gen-panel'), body = clear($('#gen-body'));
   panel.hidden = false;
   var t0 = Date.now();
@@ -872,11 +889,14 @@ async function generateJob() {
     } catch (e) {
       if (e.data && (e.data.refused || e.data.verdict !== undefined)) res = e.data; else throw e;
     }
+    if (state.resultsFor !== key) return;       // пока считали, задание изменили
     var secs = Math.round((Date.now() - t0) / 1000);
     state.lastGen = { res: res, seconds: secs };
     renderGenerate(res, secs);
+    emit('results');
   } catch (e) {
     clear(body).appendChild(h('div', { class: 'errline', text: e.message }));
+    if (state.resultsFor === key) state.failed = e.message;
   } finally {
     clearInterval(timer);
     jobBusy(false, null);
@@ -966,7 +986,7 @@ function initJobs() {
   $('#job-delete').addEventListener('click', askDeleteJob);
   $('#job-plan').addEventListener('click', planJob);
   $('#job-generate').addEventListener('click', generateJob);
-  ['input', 'change'].forEach(function (e) { $('#job-editor').addEventListener(e, checkResults); });    // после обработчика поля
+  ['input', 'change'].forEach(function (e) { $('#tab-jobs').addEventListener(e, checkResults); });    // после обработчика поля; вкладка, а не редактор: новый вид раскладывает поля по шагам
 }
 
 /* ================= БИБЛИОТЕКА ================= */
@@ -1342,13 +1362,17 @@ async function showRunViewer(r, programs) {
   }
   setErr(errNode, problems.join('\n'));
 }
+/* Цвет операции из палитры нового вида; в прежнем виде её нет, и остаётся цвет фрезы. */
+function opColor(role) {
+  return getComputedStyle(document.documentElement).getPropertyValue('--op-' + role.split('_')[0]).trim();
+}
 /* Programs of a run -> playback panel. Program coordinates become part coordinates (centre, Z0 = top of the part). */
 function startPlayback(r, d, programs, viewer) {
   var plan = d.plan || {}, design = d.design || {}, blank = design.blank || {};
   var corner = blank.origin === 'corner', tools = {}, byFile = {}, frame = { flip: false, dz: 0 };
   Object.keys(plan.tools || {}).forEach(function (role) {
     var x = plan.tools[role];
-    var shown = { name: x.name || x.id, dia: x.dia, len: Math.max(x.loc || 0, 20), type: x.type, angle: x.angle, color: x.color };
+    var shown = { name: x.name || x.id, dia: x.dia, len: Math.max(x.loc || 0, 20), type: x.type, angle: x.angle, color: opColor(role) || x.color };
     tools['role ' + role] = shown;
     if (x.num) tools[x.num] = shown;
   });
@@ -2027,6 +2051,7 @@ function reRenderTranslatables() {
   if (state.lastSheet) state.lastSheet();
   var sel = $('#lang');
   if (sel) sel.value = BoardcamI18n.getLang();
+  emit('lang');
 }
 
 /* ---------- разные детали на одной заготовке ---------- */
@@ -2267,7 +2292,15 @@ async function init() {
   loadReliefTools();
   await loadJobs();
   startShapeWatcher();
+  emit('ready');
 }
+/* То, чем пользуется новый вид: логика и проверки остаются здесь. */
+window.BoardcamApp = {
+  state: state, h: h, plan: planJob, generate: generateJob, save: saveJob, payload: jobPayload, gateRun: gateRun,
+  showTab: showTab, openRun: openRun, loadRuns: loadRuns, msgLine: msgLine, verdictLabel: verdictLabel, roleLabel: roleLabel,
+  minutes: minutes, normalize: normalizeJob,
+  restore: function (job) { state.job = normalizeJob(job); hideResults(); fillEditor(); renderJobList(); }
+};
 document.addEventListener('DOMContentLoaded', function () {
   BoardcamI18n.onLangChange(reRenderTranslatables);
   BoardcamI18n.init().then(start).catch(start);

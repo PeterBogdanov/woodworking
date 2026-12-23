@@ -46,10 +46,11 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] The same package for Windows, all dependencies included. Written, first build and installation pending
 
 ## New interface
-- [ ] Design a new look for the UI: beautiful and clear without a manual. Think it over first, show the options, then build
-- [ ] Two modes with a switch, the current interface and the new one; the current one stays until the new one replaces it fully
-- [ ] Own icon set drawn for this project, nothing taken from the internet
-- [ ] Color scheme: choose the base color and its half-tones after a look at research on color perception and psychology (legibility, fatigue, warning colors, color blindness), with sources
+- [x] Design a new look for the UI: beautiful and clear without a manual. Chosen on 2026-12-22: "Sinka", dark by default, light on a button
+- [ ] New look, second part: dimension lines and a section on the drawing, a list of free and occupied places for clamps
+- [x] Two modes with a switch, the current interface and the new one; the current one stays until the new one replaces it fully
+- [x] Own icon set drawn for this project, nothing taken from the internet
+- [x] Color scheme: choose the base color and its half-tones after a look at research on color perception and psychology (legibility, fatigue, warning colors, color blindness), with sources
 
 ## Bugs
 - [x] The profile left a wedge at its start: the ramp section of the last level was never cut to depth (about 5 % of the outline)
@@ -60,6 +61,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] After an edit of the job, the library or the shape file the page kept showing the old plan and the old OK verdict
 - [x] Saving the roundover bit in the Library tab erased its role, because the form did not know it
 - [ ] The message about a successful import is shown in the error style
+- [ ] The example job `clamp-test` (shape `board_v3`) does not build: pocket 1 has no area left after filleting
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement

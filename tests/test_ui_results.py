@@ -31,7 +31,7 @@ def test_library_form_knows_every_type_and_role():
 HARNESS = r"""
 const src = require('fs').readFileSync(process.argv[1] + '/ui/app.js', 'utf8');
 const take = n => { const m = new RegExp('^function ' + n + '\\([^)]*\\) \\{[\\s\\S]*?^\\}', 'm').exec(src); if (!m) throw new Error(n); return m[0]; };
-const nodes = {}, state = { job: null };
+const nodes = {}, state = { job: null }, emit = () => {};
 const $ = id => nodes[id] = nodes[id] || { hidden: true };
 eval(['jobPayload', 'hideResults', 'resultsFor', 'startResults', 'checkResults', 'dropResults', 'dropSheet', 'libraryChanged'].map(take).join('\n'));
 const job = () => ({ name: 'a', shape: 'tray', preset: '', material: 'maple', overrides: {}, tools: {}, notes: '', options: { count: 1 } });

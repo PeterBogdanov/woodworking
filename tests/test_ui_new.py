@@ -1,0 +1,133 @@
+# -*- coding: utf-8 -*-
+"""The new look (ui/new.js, ui/new.css): the page scripts run in node on a stand-in DOM (ui_dom.js)."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from html.parser import HTMLParser
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NODE = shutil.which("node")
+node_only = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+
+def _read(name):
+    with open(os.path.join(ROOT, "ui", name), encoding="utf-8") as f:
+        return f.read()
+
+
+class _Tree(HTMLParser):
+    VOID = {"input", "link", "meta", "br", "hr", "img"}
+
+    def __init__(self, text):
+        super().__init__()
+        self.root = ["#root", {}, []]
+        self.open = [self.root]
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        node = [tag, {k: v or "" for k, v in attrs}, []]
+        self.open[-1][2].append(node)
+        if tag not in self.VOID:
+            self.open.append(node)
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.open) - 1, 0, -1):
+            if self.open[i][0] == tag:
+                del self.open[i:]
+                return
+
+    def handle_data(self, data):
+        if data.strip():
+            self.open[-1][2].append(data)
+
+
+def _page(tmp_path, look):
+    tree = tmp_path / "tree.json"
+    tree.write_text(json.dumps(_Tree(_read("index.html")).root), encoding="utf-8")
+    p = subprocess.run([NODE, os.path.join(ROOT, "tests", "ui_dom.js"), ROOT, str(tree), look],
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    out = json.loads(p.stdout.splitlines()[-1])
+    assert out["errors"] == []
+    return out
+
+
+@node_only
+def test_new_look(tmp_path):
+    out = _page(tmp_path, "new")
+    assert out["rail"]
+    # every field of the job has a place in the steps; these two buttons are replaced by the main button
+    assert out["leftBehind"] == ["job-plan", "job-generate"]
+    assert out["blank"] == ["blank_x", "blank_y", "blank_thick"]
+    assert (out["bits"], out["plans"]) == (2, 1)             # planned once by itself, not in a loop
+    assert out["checked"][3:] == ["ok", "ok"]
+    assert len(out["links"]) == 3 and all(out["links"])
+    assert out["viewer"] and out["viewerInRuns"]
+    # the router is set by hand: one setting for all programs is shown once, different ones next to each program
+    assert out["settings"] == [0, 3]
+    assert out["twoSettings"] == [["2.6", "16000"], ["3.2", "18000"]]
+    # an edit takes the verdict and the programs off the screen
+    assert out["edited"] == {"steps": ["", "", "", "stale", ""], "links": [None], "note": True, "tag": True}
+    # a run with problems gives no programs to take to the machine
+    assert out["bad"]["steps"][3:] == ["bad", "bad"]
+    assert out["bad"]["links"] == [None, None, None]
+    assert out["bad"]["banner"] == "banner bad"
+    # a refusal leads to the step where it is fixed; programs are made only by the button
+    assert out["refused"] == {"steps": ["", "", "", "refused", ""], "generated": 2}
+    assert out["fixOn"] == 1
+    # switching the look takes the unsaved job along
+    assert (out["draft"], out["saved"]) == (4, "classic")
+
+
+@node_only
+def test_classic_look_is_untouched(tmp_path):
+    out = _page(tmp_path, "classic")
+    assert not out["rail"] and out["editor"]
+    assert (out["draft"], out["saved"]) == (1, "new")
+
+
+@node_only
+@pytest.mark.parametrize("saved, query, look, theme", [
+    ({}, "", "new", "dark"),
+    ({"boardcam.ui": "classic", "boardcam.theme": "light"}, "", "classic", "light"),
+    ({"boardcam.ui": "classic"}, "?ui=new", "new", "dark"),
+    ({}, "?ui=classic", "classic", "dark"),
+    (None, "", "new", "dark"),                              # the storage is switched off
+])
+def test_look_and_theme_at_start(saved, query, look, theme):
+    script = re.search(r"<script>(.*?)</script>", _read("index.html"), re.S).group(1)
+    code = """const saved = %s, document = { documentElement: { dataset: {} } }, location = { search: %s };
+const localStorage = { getItem: k => { if (!saved) throw new Error('off'); return k in saved ? saved[k] : null; } };
+%s
+console.log(JSON.stringify(document.documentElement.dataset));""" % (json.dumps(saved), json.dumps(query), script)
+    p = subprocess.run([NODE, "-e", code], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout) == {"ui": look, "theme": theme}
+
+
+def test_icons_exist():
+    drawn = set(re.findall(r'<symbol id="([\w-]+)"', _read("icons.svg")))
+    code = _read("new.js")
+    used = set(re.findall(r"'(i-[a-z]+)'", code))
+    assert used and used <= drawn
+    kinds = set(re.findall(r"role\.(\w+)", " ".join(json.load(open(os.path.join(ROOT, "locales", "en.json"), encoding="utf-8")))))
+    kinds.discard("plug")
+    assert {"o-" + k for k in kinds} <= drawn
+    for theme in ("dark", "light"):
+        block = re.search(r'\[data-theme="%s"\] \{(.*?)\n\}' % theme, _read("new.css"), re.S).group(1)
+        assert kinds <= set(re.findall(r"--op-(\w+)", block)), theme
+
+
+def test_styles_do_not_reach_the_classic_look():
+    css = re.sub(r"/\*.*?\*/", "", _read("new.css"), flags=re.S)
+    css = re.sub(r"@media[^{]*\{", "", css)
+    allowed = re.compile(r'^(:root)?\[data-ui="(new|classic)"\]|^\.(n-|ic\b|ui-mode\b)|^button\.n-')
+    for head in re.findall(r"([^{}]+)\{", css):
+        for selector in re.split(r",(?![^()]*\))", head):
+            if selector.strip():
+                assert allowed.match(selector.strip()), selector

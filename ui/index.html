@@ -4,7 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>boardcam</title>
+<script>
+/* The look and the theme are known before the first paint. ?ui=classic or ?ui=new works for one visit. */
+(function (d) {
+  function saved(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  var once = /[?&]ui=(new|classic)\b/.exec(location.search);
+  d.ui = once ? once[1] : saved('boardcam.ui') === 'classic' ? 'classic' : 'new';
+  d.theme = saved('boardcam.theme') === 'light' ? 'light' : 'dark';
+})(document.documentElement.dataset);
+</script>
 <link rel="stylesheet" href="/ui/styles.css?v={{VERSION}}">
+<link rel="stylesheet" href="/ui/new.css?v={{VERSION}}">
 </head>
 <body>
 <header class="top">
@@ -19,6 +29,9 @@
     <button type="button" class="tab" data-tab="runs" data-i18n="nav.runs"></button>
   </nav>
   <select id="lang" data-i18n-aria-label="common.language"></select>
+  <span class="ui-mode">
+    <button type="button" data-ui="new" data-i18n="new.modeNew"></button><button type="button" data-ui="classic" data-i18n="new.modeClassic"></button>
+  </span>
 </header>
 <div id="doctor-banner" class="banner bad" hidden></div>
 <div id="global-error" class="errline" style="padding:6px 16px" hidden></div>
@@ -640,5 +653,6 @@
 <script src="/ui/relief_layout.js?v={{VERSION}}"></script>
 <script src="/ui/sheet.js?v={{VERSION}}"></script>
 <script src="/ui/app.js?v={{VERSION}}"></script>
+<script src="/ui/new.js?v={{VERSION}}"></script>
 </body>
 </html>

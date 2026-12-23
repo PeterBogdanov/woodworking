@@ -1,0 +1,113 @@
+'use strict';
+/* A small stand-in for the browser: enough DOM to run index.html with the real scripts of ui/ in node.
+   Usage: node ui_dom.js ROOT TREE LOOK, TREE is index.html as [tag, attributes, children] (see test_ui_new.py).
+   Layout, styles, WebGL and the server are not here: requests get fixed answers. */
+const fs = require('fs'), vm = require('vm'), [,, ROOT, TREE, UI] = process.argv;
+class Ev { constructor(type, o) { Object.assign(this, { type, defaultPrevented: false }, o); } preventDefault() { this.defaultPrevented = true; } stopPropagation() { this.stopped = true; } }
+class Text { constructor(s) { this.data = String(s); this.parentNode = null; } get textContent() { return this.data; } get nodeValue() { return this.data; } set nodeValue(v) { this.data = v; } remove() { this.parentNode && this.parentNode.removeChild(this); } }
+function camel(s) { return s.replace(/-(\w)/g, (_, c) => c.toUpperCase()); }
+function dash(s) { return s.replace(/[A-Z]/g, c => '-' + c.toLowerCase()); }
+function compound(sel) { const o = { cls: [], attr: [] }; sel.replace(/^([\w-]+)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/g, (m, t, i, c, a, v) => { if (t) o.tag = t; if (i) o.id = i; if (c) o.cls.push(c); if (a) o.attr.push([a, v]); return ''; }); return o; }
+const cache = {};
+function parse(s) { return cache[s] = cache[s] || s.split(',').map(p => p.trim().replace(/\s*>\s*/g, ' > ').split(/\s+(?![^\[]*\])/).map(x => x === '>' ? '>' : compound(x))); }
+function hit(e, c) { return (!c.tag || e.tag === c.tag) && (!c.id || e.id === c.id) && c.cls.every(k => e.classList.contains(k)) && c.attr.every(([a, v]) => e.getAttribute(a) !== null && (v === undefined || e.getAttribute(a) === v)); }
+function match(e, parts) { let i = parts.length - 1; if (!hit(e, parts[i])) return false; let n = e.parentNode; i--; while (i >= 0) { const direct = parts[i] === '>'; if (direct) i--; while (n && n.tag && !hit(n, parts[i])) { if (direct) return false; n = n.parentNode; } if (!n || !n.tag) return false; n = n.parentNode; i--; } return true; }
+class El {
+  constructor(tag) { this.tag = tag; this.tagName = tag.toUpperCase(); this.attrs = {}; this.childNodes = []; this.parentNode = null; this.on = {}; this.style = { }; this.ownerDocument = document; this._v = undefined;
+    const me = this; this.dataset = new Proxy({}, { get: (_, k) => me.attrs['data-' + dash(String(k))], set: (_, k, v) => { me.attrs['data-' + dash(k)] = String(v); return true; } });
+    this.classList = { contains: c => me.className.split(/\s+/).includes(c), toggle: (c, on) => { const s = new Set(me.className.split(/\s+/).filter(Boolean)); (on === undefined ? !s.has(c) : on) ? s.add(c) : s.delete(c); me.className = [...s].join(' '); }, add: c => me.classList.toggle(c, true), remove: c => me.classList.toggle(c, false) }; }
+  get id() { return this.attrs.id || ''; } set id(v) { this.attrs.id = v; }
+  get className() { return this.attrs.class || ''; } set className(v) { this.attrs.class = v; }
+  get hidden() { return 'hidden' in this.attrs; } set hidden(v) { if (v) this.attrs.hidden = ''; else delete this.attrs.hidden; }
+  get children() { return this.childNodes.filter(n => n instanceof El); } get firstChild() { return this.childNodes[0] || null; }
+  get options() { return this.querySelectorAll('option'); } get selectedOptions() { const v = this.value; return this.options.filter(o => o.value === v).slice(0, 1); }
+  get value() { if (this.tag === 'select') { const o = this.options; return o.some(x => x.value === this._v) ? this._v : o.length ? o[0].value : ''; } return this._v !== undefined ? this._v : (this.attrs.value !== undefined ? this.attrs.value : this.tag === 'option' ? this.textContent : ''); } set value(v) { this._v = String(v); }
+  get textContent() { return this.childNodes.map(n => n.textContent).join(''); } set textContent(s) { this.childNodes.forEach(n => n.parentNode = null); this.childNodes = []; if (s !== '' && s !== null && s !== undefined) this.appendChild(new Text(s)); }
+  set innerHTML(s) { this.textContent = ''; const m = /<svg([^>]*)>/.exec(s); if (m) { const e = new El('svg'); m[1].replace(/([\w-]+)="([^"]*)"/g, (_, k, v) => { e.attrs[k] = v; return ''; }); this.appendChild(e); } }
+  appendChild(n) { return this.insertBefore(n, null); }
+  insertBefore(n, ref) { if (!n || typeof n !== 'object') throw new TypeError('insertBefore: not a node ' + n); if (n.parentNode) n.parentNode.removeChild(n); const i = ref ? this.childNodes.indexOf(ref) : this.childNodes.length; if (i < 0) throw new Error('no reference node'); this.childNodes.splice(i, 0, n); n.parentNode = this; return n; }
+  removeChild(n) { this.childNodes.splice(this.childNodes.indexOf(n), 1); n.parentNode = null; return n; } remove() { this.parentNode && this.parentNode.removeChild(this); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } setAttribute(k, v) { this.attrs[k] = String(v); } removeAttribute(k) { delete this.attrs[k]; } setAttributeNS(_, k, v) { this.setAttribute(k, v); }
+  walk(f) { this.childNodes.forEach(n => { if (n instanceof El) { f(n); n.walk(f); } }); }
+  querySelectorAll(s) { const p = parse(s), r = []; this.walk(e => { if (p.some(x => match(e, x))) r.push(e); }); return r; } querySelector(s) { return this.querySelectorAll(s)[0] || null; }
+  closest(s) { const p = parse(s); let n = this; while (n && n.tag) { if (p.some(x => match(n, x))) return n; n = n.parentNode; } return null; }
+  addEventListener(t, f, c) { (this.on[t] = this.on[t] || []).push([f, !!c]); } removeEventListener() {}
+  dispatchEvent(e) { e.target = e.target || this; const path = []; for (let n = this; n; n = n.parentNode) path.push(n); const run = (n, cap) => (n.on[e.type] || []).filter(x => x[1] === cap).forEach(([f]) => { e.currentTarget = n; f.call(n, e); }); path.slice().reverse().forEach(n => run(n, true)); if (e.bubbles) path.every(n => { run(n, false); return !e.stopped; }); else run(this, false); return !e.defaultPrevented; }
+  click() { if (!this.disabled) this.dispatchEvent(new Ev('click', { bubbles: true })); } focus() {} scrollIntoView() {} getContext() { return null; } getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; } setPointerCapture() {}
+}
+let document = null;
+const doc = document = new El('#document'); doc.ownerDocument = null;
+function build(t) { if (typeof t === 'string') return new Text(t); const e = new El(t[0]); Object.assign(e.attrs, t[1]); if ('checked' in t[1]) e.checked = true; if ('disabled' in t[1]) e.disabled = true; t[2].forEach(c => e.appendChild(build(c))); return e; }
+JSON.parse(fs.readFileSync(TREE))[2].filter(x => typeof x !== 'string').forEach(x => doc.appendChild(build(x)));
+Object.assign(doc, { createElement: t => new El(t), createElementNS: (_, t) => new El(t), createTextNode: s => new Text(s), getElementById: i => doc.querySelector('#' + i) });
+doc.documentElement = doc.querySelector('html'); doc.body = doc.querySelector('body'); doc.documentElement.dataset.ui = UI; doc.documentElement.dataset.theme = 'dark';
+const mem = () => { const m = {}; return { getItem: k => k in m ? m[k] : null, setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; };
+const read = f => JSON.parse(fs.readFileSync(ROOT + '/' + f, 'utf8')), calls = [];
+const job = { schema: 1, name: 'j1', shape: 'tray', preset: '', material: 'walnut', overrides: {}, tools: {}, options: { flatten: 'auto', profile_mode: 'auto', roundover: 'off', count: 1 }, notes: '' };
+const plan = { ok: true, refusals: [], notes: [], reasons: {}, tools: { rough: { id: 'a', num: 5, title: 'Jenny', dia: 6.35, rpm: 16000, dial: 2.6 }, profile: { id: 'a', num: 5, title: 'Jenny', dia: 6.35, rpm: 16000, dial: 2.6 } }, ops: [{ kind: 'rough', role: 'rough', filename: '01.nc', title: 'x' }, { kind: 'profile', role: 'profile', filename: '03.nc', title: 'y' }], keepouts: [] };
+const world = { plan, gen: { ok: true, verdict: 'ok', report: 'R', files: [{ name: '01.nc', url: '/runs/j1/s/nc/01.nc', size: 9, minutes: 18 }, { name: '03.nc', url: '/runs/j1/s/nc/03.nc', size: 9, minutes: 5 }], run: { job: 'j1', stamp: 's', url: '/runs/j1/s/' }, plan } };
+function answer(m, url, body) {
+  if (url === '/api/locales') return { languages: [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Russian' }] };
+  if (url.startsWith('/locales/')) return read(url.slice(1).split('?')[0]);
+  if (url === '/api/shapes') return [{ name: 'tray', presets: {}, params: [{ name: 'blank_x', default: 400 }, { name: 'blank_y', default: 300 }, { name: 'blank_thick', default: 22 }, { name: 'length', default: 360 }] }];
+  if (url === '/api/library') return { tools: read('data/tools.json'), materials: read('data/materials.json'), machine: read('data/machine.json'), dials: {}, clamps: [] };
+  if (url === '/api/jobs' && m === 'GET') return [{ name: 'j1', shape: 'tray', source: 'user' }]; if (url === '/api/jobs') return { ok: true, name: 'j1' };
+  if (url === '/api/jobs/j1') return JSON.parse(JSON.stringify(job)); if (url === '/api/doctor') return { openscad: {} };
+  if (url === '/api/plan') return { plan: world.plan, design: {} }; if (url === '/api/generate') return world.gen;
+  if (url === '/api/runs') return [Object.assign({ has_stl: false, has_heightmap: false, seconds: 3 }, world.gen, world.gen.run)]; if (url.startsWith('/api/runs/')) return { design: { blank: { origin: 'corner', size_x: 1, size_y: 1, thick: 1 } }, plan: world.plan };
+  if (url.startsWith('/api/preview.svg')) return '<svg data-part="1 2 3" data-blank="400 300 22" data-mm-k="1" data-mm-x0="0" data-mm-y0="0">'; if (url.startsWith('/api/')) return {}; return 'G0 X0';
+}
+const errors = [], box = { document: doc, console, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, setInterval: () => 0, clearInterval() {}, Promise, JSON, Math, Node: Object, Event: Ev, CustomEvent: Ev, FileReader: class {}, navigator: { language: 'ru', languages: ['ru'] }, localStorage: mem(), sessionStorage: mem(), location: { pathname: '/', search: '', assign(u) { calls.push(['assign', u]); } }, getComputedStyle: () => ({ getPropertyValue: () => '' }), requestAnimationFrame() {}, encodeURIComponent, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
+  fetch: (u, o) => { const m = (o && o.method) || 'GET', a = answer(m, u, o && o.body); calls.push([m, u]); return Promise.resolve({ ok: true, status: 200, statusText: '', text: () => Promise.resolve(typeof a === 'string' ? a : JSON.stringify(a)), json: () => Promise.resolve(a), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) }); } };
+Object.defineProperty(box, 'Node', { value: class { static [Symbol.hasInstance](x) { return x instanceof El || x instanceof Text; } } });
+box.window = box; process.on('unhandledRejection', e => errors.push(String(e && e.stack || e)));
+vm.createContext(box);
+for (const s of doc.querySelectorAll('script')) { const src = (s.getAttribute('src') || '').split('?')[0]; if (!src) continue; doc.currentScript = { src: src + '?v=9' }; vm.runInContext(fs.readFileSync(ROOT + src, 'utf8'), box, { filename: src }); }
+
+/* ---------- the scenario; prints what was seen as JSON ---------- */
+const $ = s => doc.querySelector(s), $$ = s => doc.querySelectorAll(s), wait = ms => new Promise(r => setTimeout(r, ms));
+const vis = e => { for (; e && e.tag; e = e.parentNode) if (e.hidden) return false; return true; };
+const steps = () => $$('.n-steps button').map(b => b.dataset.state || '');
+const step = async i => { $$('.n-steps button')[i].click(); await wait(80); };
+const primary = async () => { $$('.n-act .btn')[1].click(); await wait(100); };
+const links = () => $$('.n-program a').concat($$('.n-act a')).map(a => a.getAttribute('href'));
+const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEvent(new Ev('change', { bubbles: true })); await wait(40); };
+(async () => {
+  const out = {};
+  doc.dispatchEvent(new Ev('DOMContentLoaded')); await wait(100);
+  $$('#job-list .row')[0].click(); await wait(100);
+  out.rail = !!$('.n-rail');
+  out.editor = vis($('#job-editor'));
+  if (UI === 'new') {
+    out.leftBehind = $$('#tab-jobs > .cols input, #tab-jobs > .cols select, #tab-jobs > .cols textarea, #tab-jobs > .cols button').map(e => e.id);
+    out.blank = $$('.n-blank tr').map(r => r.dataset.param);
+    await step(2);
+    out.bits = $$('.n-bits .n-op').length;
+    out.plans = calls.filter(c => c[1] === '/api/plan').length;
+    await step(3); await primary();
+    out.checked = steps();
+    await step(4);
+    out.settings = [$$('.n-set').length, $('.n-facts').querySelectorAll('dd').length];
+    out.links = links(); out.viewer = !!$('.n-view-3d #run-viewer');
+    $$('.tab')[6].click(); await wait(50); out.viewerInRuns = !!$('#run-detail #run-viewer');
+    $$('.tab')[0].click(); await wait(50);
+    await edit('3');
+    out.edited = { steps: steps(), links: links(), note: vis($('#job-stale')), tag: $('.n-tag').textContent !== '' };
+    world.gen = Object.assign({}, world.gen, { ok: false, verdict: 'bad' });
+    plan.tools.profile = Object.assign({}, plan.tools.profile, { rpm: 18000, dial: 3.24 });
+    await step(3); await primary(); await step(4);
+    out.twoSettings = $$('.n-set').map(e => e.textContent.replace(/[^\d. ]/g, '').trim().split(/\s+/));
+    out.bad = { steps: steps(), links: links(), banner: $('.n-canvas .banner').className };
+    world.plan = { ok: false, tools: {}, ops: [], notes: [], refusals: [{ level: 'error', code: 'selection.keepout_over_part', params: {} }] };
+    await edit('4'); await step(3);
+    await primary();
+    out.refused = { steps: steps(), generated: calls.filter(c => c[1] === '/api/generate').length };
+    $('.n-refusal button').click(); await wait(20);
+    out.fixOn = $$('.n-steps button').findIndex(b => b.classList.contains('on'));
+  }
+  $$('.ui-mode button')[UI === 'new' ? 1 : 0].click();
+  out.draft = JSON.parse(box.sessionStorage.getItem('boardcam.draft')).job.options.count;
+  out.saved = box.localStorage.getItem('boardcam.ui');
+  out.errors = errors;
+  console.log(JSON.stringify(out));
+})().catch(e => { console.error(e.stack); process.exit(1); });
