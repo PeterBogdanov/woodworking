@@ -79,8 +79,9 @@ changes from updates; delete it to return to the shipped one.
 3. `.github/workflows/release.yml` builds both packages, installs each and tests it, then publishes the release with
    `install.sh`, both packages and `SHA256SUMS`. If any step fails, nothing is published.
 
-Trial run: Actions, release, Run workflow. It builds and tests the same way and publishes nothing; the packages are in
-the artifacts of the run. The button appears once the workflow is on the main branch.
+Trial run: Actions, release, Run workflow, or a push to the branch `release-test`. It builds and tests the same way and
+publishes nothing; the packages are in the artifacts of the run. If the Linux test fails, the end of its log is shown as
+an annotation of the run, readable without a login.
 
 The test (`packaging/smoke.py`) starts the installed launcher and checks the main page, the bundled OpenSCAD, a preview
 with text, a complete job, and that nothing was written to the installation directory. On Linux it runs in a clean Ubuntu

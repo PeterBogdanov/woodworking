@@ -20,9 +20,12 @@ useradd -m user
 cat > /home/user/test.sh <<'TEST'
 set -eu
 cd "$HOME"
+echo "--- install"
 sh /src/dist/install.sh --archive /src/dist/boardcam-linux-x86_64.tar.gz
 installed="$HOME/.local/share/boardcam"
+echo "--- doctor"
 "$HOME/.local/bin/boardcam" doctor
+echo "--- smoke test"
 "$installed/python/bin/python3" -I -B /src/packaging/smoke.py "$installed"
 
 echo "--- update over the installed copy"

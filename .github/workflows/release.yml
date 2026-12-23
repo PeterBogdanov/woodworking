@@ -1,10 +1,12 @@
 # Builds the Linux and Windows packages; for a version tag also publishes them. See docs/release.md.
-# Started by hand (workflow_dispatch) it builds and tests everything and publishes nothing.
+# Started by hand (workflow_dispatch) or by a push to the branch release-test it builds and tests everything and
+# publishes nothing.
 name: release
 
 on:
   push:
     tags: ["v*"]
+    branches: [release-test]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +24,14 @@ jobs:
       - name: Build
         run: python3 packaging/build.py linux --repository "$GITHUB_REPOSITORY"
       - name: Install, test and uninstall in a clean Ubuntu 22.04
-        run: docker run --rm --volume "$PWD:/src:ro" ubuntu:22.04 sh /src/packaging/linux/test_install.sh
+        id: test
+        shell: bash     # with pipefail
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" ubuntu:22.04 sh /src/packaging/linux/test_install.sh 2>&1 \
+            | tee "$RUNNER_TEMP/test.log"
+      - name: Show why the test failed
+        if: failure() && steps.test.conclusion == 'failure'
+        run: python3 packaging/annotate.py "Linux package" "$RUNNER_TEMP/test.log"
       - uses: actions/upload-artifact@v7
         with:
           name: linux

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tarfile
 import threading
 import zipfile
@@ -252,5 +253,22 @@ def test_workflow():
     assert jobs["publish"]["needs"] == ["linux", "windows"]
     for step in (s for j in jobs.values() for s in j["steps"]):
         assert re.fullmatch(r"actions/[a-z-]+@v\d+", step["uses"]) if "uses" in step else step["run"]
+    # a trial run comes from a branch, only a pushed tag publishes
+    assert doc[True]["push"] == {"tags": ["v*"], "branches": ["release-test"]}       # YAML reads the key "on" as True
+    assert jobs["publish"]["if"] == "github.ref_type == 'tag' && github.event_name == 'push'"
+    # behind a pipe the failure of the test must still stop the job
+    test = [s for s in jobs["linux"]["steps"] if "test_install.sh" in s.get("run", "")]
+    assert [s["shell"] for s in test] == ["bash"]
     for script in re.findall(r"packaging/[\w/]+\.\w+", json.dumps(jobs)):
         assert os.path.isfile(os.path.join(ROOT, script)), script
+
+
+def test_annotation_shows_the_end_of_the_log(tmp_path):
+    log = tmp_path / "test.log"
+    log.write_text("".join("line %d\n" % i for i in range(100)) + "\n100% wrong\r\nlast\n", encoding="utf-8")
+    out = subprocess.check_output([sys.executable, os.path.join(PACKAGING, "annotate.py"), "Linux package", str(log)]).decode()
+    assert out.startswith("::error title=Linux package::line 62%0A") and out.endswith("%0Aline 99%0A100%25 wrong%0Alast\n")
+    assert out.count("\n") == 1                              # the command must stay on one line
+    log.write_text("x" * 9000 + "\nreason", encoding="utf-8")
+    out = subprocess.check_output([sys.executable, os.path.join(PACKAGING, "annotate.py"), "t", str(log)]).decode()
+    assert len(out) < 3600 and out.endswith("reason\n")
