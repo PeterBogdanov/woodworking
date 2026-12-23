@@ -192,6 +192,14 @@ def validate_machine(rec):
     for k in ("count", "len", "h", "ramp"):
         if k not in t:
             errors.append(_err("errors.library.machine_tabs_field", field=k))
+    motion = rec.get("motion", {})
+    if not isinstance(motion, dict):
+        errors.append(_err("errors.library.machine_motion"))
+    else:
+        for k in ("accel_xy", "accel_z", "rapid_xy", "rapid_z", "corner"):
+            if k in motion and not (_is_num(motion[k]) and motion[k] > 0):
+                errors.append(_err("errors.library.machine_motion"))
+                break
     if "routers" in rec:
         errors += _validate_routers(rec)
     return errors

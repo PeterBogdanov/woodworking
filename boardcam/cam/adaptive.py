@@ -303,6 +303,8 @@ def cut(g, pk, z, z_prev, tool, allow, F_extra, cfg):
         g.go(x=isl.center[0] + isl.helix_r, y=isl.center[1], move="G0")
         top = z_prev - 0.5                 # полмиллиметра над дном предыдущего уровня
         g.go(z=cfg.z_link, move="G0")
+        if z_prev > 1.0:
+            g.go(z=1.0 - z_prev, move="G0")      # прошлый уровень здесь уже выбран
         g.go(z=-top, f=tool["plunge"])
         cur = _helix(g, isl, top, z, tool)
         done, last = set(), None
@@ -328,6 +330,7 @@ def cut(g, pk, z, z_prev, tool, allow, F_extra, cfg):
                     q = allp[_nearest(allp, pts[0])[0]]
                 g.go(z=cfg.z_link, move="G0")
                 g.go(x=q[0], y=q[1], move="G0")
+                g.go(z=1.0 - z, move="G0")
                 g.go(z=-z, f=tool["plunge"])
             for x, y in pts:
                 g.go(x=x, y=y, f=tool["feed"])

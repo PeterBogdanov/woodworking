@@ -166,6 +166,7 @@
     "errors.library.stepover_positive": "{what}: stepover (шаг между проходами) должен быть > 0 для ролей rough/finish",
     "errors.library.feed_scale_range": "{what}: feed_scale {value} вне разумного 0.2..3",
     "errors.library.machine_field": "станок: field должен быть [X, Y] в мм",
+    "errors.library.machine_motion": "станок: в motion должны быть положительные числа (accel_xy, accel_z, rapid_xy, rapid_z, corner)",
     "errors.library.machine_tabs_field": "станок: tabs без поля {field}",
     "errors.library.routers_list": "станок: routers - список записей с разными id",
     "errors.library.router_record": "роутер {id}: нужны id, name и dial (points по возрастанию или k и b)",
@@ -414,7 +415,7 @@
     "report.section.engrave": "КОНТРОЛЬ ГРАВИРОВКИ",
     "report.engrave.text": "  «{text}»: поверхность на {base:.1f} мм, глубина {depth:.2f} мм, шрифт {font}",
     "report.engrave.check": "  поверхность на {base:.1f} мм: выход за контур {over:.3f} мм (допуск {tol:.2f}), не дорезано {left:.1f} % площади  {status}",
-    "report.section.files": "ФАЙЛЫ И ОЦЕНКА ВРЕМЕНИ (подача + 35% на разгоны/переезды)",
+    "report.section.files": "ФАЙЛЫ И ОЦЕНКА ВРЕМЕНИ",
     "report.section.lint": "ЛИНТЕР G-КОДА (читает записанные .nc)",
     "report.product.shape": "  фигура / набор ............. {shape} / {preset}",
     "report.product.job": "   (задание {job})",
@@ -501,6 +502,7 @@
       "few": "  {fn:<36s} {n:6d} строки {kb:6.1f} КБ  путь {path:6.1f} м  ~{mins:4.0f} мин",
       "many": "  {fn:<36s} {n:6d} строк {kb:6.1f} КБ  путь {path:6.1f} м  ~{mins:4.0f} мин"
     },
+    "report.time.line": "  время посчитано с ускорением ({accel:.0f} мм/с²) и быстрыми ходами; на ходы по воздуху уходит {air:.1f} мин, {part:.0f} %",
     "report.files.total": "  ИТОГО ~{total:.0f} мин машинного времени (+ смена фрез, настройка, шлифовка)",
     "report.lint.line": "  {fn:<36s} {result}",
     "report.hm.header": "КОНТРОЛЬ ПО КАРТЕ ВЫСОТ (STL фигуры против траекторий, шаг {pitch:.1f} мм, допуск {tol:.2f} мм; {tris} треуг., {sec:.1f} с)",
@@ -515,6 +517,7 @@
       "few": "  !!! ЗАРЕЗ: {n} ячейки ({area:.1f} см²) ниже замысла, максимум {max:.2f} мм у X{x:.1f} Y{y:.1f}{outside}",
       "many": "  !!! ЗАРЕЗ: {n} ячеек ({area:.1f} см²) ниже замысла, максимум {max:.2f} мм у X{x:.1f} Y{y:.1f}{outside}"
     },
+    "report.hm.rapid": "  !!! спуски быстрым ходом в дерево: {n}, худший заходит на {max:.2f} мм в X{x:.1f} Y{y:.1f} Z{z:.1f} {status}",
     "report.hm.no_gouge": "  зарезов нет ................ обработка нигде не глубже замысла более чем на {tol:.2f} мм OK",
     "report.hm.gap": {
       "one": "  карман {fid:<3s}: {hole} - {n} ячейка ({area:.1f} см²) фреза могла снять и не сняла, до {max:.2f} мм",

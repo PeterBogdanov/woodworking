@@ -163,6 +163,7 @@
     "errors.library.stepover_positive": "{what}: stepover must be > 0 for rough/finish roles",
     "errors.library.feed_scale_range": "{what}: feed_scale {value} out of reasonable 0.2..3",
     "errors.library.machine_field": "machine: field must be [X, Y] in mm",
+    "errors.library.machine_motion": "machine: motion must hold positive numbers (accel_xy, accel_z, rapid_xy, rapid_z, corner)",
     "errors.library.machine_tabs_field": "machine: tabs missing field {field}",
     "errors.library.routers_list": "machine: routers must be a list of records with unique ids",
     "errors.library.router_record": "router {id}: needs id, name and dial (ascending points or k and b)",
@@ -394,7 +395,7 @@
     "report.section.engrave": "ENGRAVING CHECK",
     "report.engrave.text": "  \"{text}\": surface at {base:.1f} mm, depth {depth:.2f} mm, font {font}",
     "report.engrave.check": "  surface at {base:.1f} mm: outside the contour {over:.3f} mm (limit {tol:.2f}), not cut {left:.1f} % of the area  {status}",
-    "report.section.files": "FILES AND TIME ESTIMATE (feed + 35% for ramps/rapids)",
+    "report.section.files": "FILES AND TIME ESTIMATE",
     "report.section.lint": "G-CODE LINTER (reads the written .nc)",
     "report.product.shape": "  shape / preset ............. {shape} / {preset}",
     "report.product.job": "   (job {job})",
@@ -471,6 +472,7 @@
       "one": "  {fn:<36s} {n:6d} line {kb:6.1f} KB  path {path:6.1f} m  ~{mins:4.0f} min",
       "other": "  {fn:<36s} {n:6d} lines {kb:6.1f} KB  path {path:6.1f} m  ~{mins:4.0f} min"
     },
+    "report.time.line": "  time counts acceleration ({accel:.0f} mm/s²) and rapids; moves in the air take {air:.1f} min, {part:.0f} %",
     "report.files.total": "  TOTAL ~{total:.0f} min of machine time (+ bit changes, setup, sanding)",
     "report.lint.line": "  {fn:<36s} {result}",
     "report.hm.header": "HEIGHTMAP CHECK (figure STL vs toolpaths, step {pitch:.1f} mm, tolerance {tol:.2f} mm; {tris} tri., {sec:.1f} s)",
@@ -483,6 +485,7 @@
       "one": "  !!! GOUGE: {n} cell ({area:.1f} cm²) below the design, up to {max:.2f} mm at X{x:.1f} Y{y:.1f}{outside}",
       "other": "  !!! GOUGE: {n} cells ({area:.1f} cm²) below the design, up to {max:.2f} mm at X{x:.1f} Y{y:.1f}{outside}"
     },
+    "report.hm.rapid": "  !!! rapid moves down into wood: {n}, the worst enters {max:.2f} mm at X{x:.1f} Y{y:.1f} Z{z:.1f} {status}",
     "report.hm.no_gouge": "  no gouges .................. machining is nowhere deeper than the design by more than {tol:.2f} mm OK",
     "report.hm.gap": {
       "one": "  pocket {fid:<3s}: {hole} - {n} cell ({area:.1f} cm²) the bit could cut but did not, up to {max:.2f} mm",

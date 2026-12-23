@@ -7,11 +7,12 @@
 import json
 import math
 import os
+import re
 import shutil
 import time
 
 from .. import VERSION, full_version, i18n
-from ..cam import adaptive, ops, vcarve
+from ..cam import adaptive, motion, ops, vcarve
 from ..cam import rest as restcam
 from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
@@ -362,7 +363,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         shutil.rmtree(tmp_dir)
     os.makedirs(os.path.join(tmp_dir, "nc"))
     rep.section(i18n.t("report.section.files", lang))
-    total = 0.0
+    total = air = 0.0
+    axes = motion.Machine(lib.machine)
     sheet_files = []
     programs = {}                    # имя файла -> операции в порядке выполнения
     for item in files:
@@ -381,7 +383,12 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
             text = redline.render(title, tool, c, g, lang=lang)
         with open(os.path.join(tmp_dir, "nc", fn), "w", encoding="utf-8") as f:
             f.write(text)
-        op_mins = [g.cut_len / max(tool['feed'], 1.0) * 1.35 for _, g, tool, _, _ in items]
+        op_mins = []
+        for _, g, _, _, _ in items:
+            secs = motion.durations(g.moves, g.feeds, axes)
+            pause = sum(float(p) for p in re.findall(r"^G4 P([\d.]+)", "\n".join(g.L), re.M))    # разгон между копиями
+            op_mins.append((float(secs.sum()) + pause + redline.SPINUP_SEC) / 60.0)
+            air += sum(t for t, m in zip(secs, g.moves) if not m[6] or min(m[2], m[5]) >= 0.0) / 60.0
         mins = sum(op_mins)
         total += mins
         size = len(text.encode("utf-8"))
@@ -391,6 +398,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                           "role": ", ".join(dict.fromkeys(it[2]["id"] for it in items))})
         sheet_files.extend(it + (m,) for it, m in zip(items, op_mins))
     rep.line(i18n.t("report.files.total", lang, total=total))
+    rep.line(i18n.t("report.time.line", lang, accel=axes.accel_xy, air=air, part=100.0 * air / max(total, 1e-9)))
 
     rep.section(i18n.t("report.section.lint", lang))
     for fn, items in programs.items():

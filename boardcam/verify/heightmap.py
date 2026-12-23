@@ -118,14 +118,34 @@ def tool_profile(tool):
     return prof, r
 
 
-def stamp_moves(hm, moves, tool, dz_step=0.05):
-    """Отштамповать рабочие ходы (в координатах детали) отпечатком фрезы на карте."""
+def _rapid_hit(hm, x, y, z, prof, r):
+    """На сколько мм спуск быстрым ходом в (x, y) до z заходит в ещё не снятый материал."""
+    worst = 0.0
+    j0, j1 = int(math.floor((y - r - hm.y0) / hm.pitch)), int(math.floor((y + r - hm.y0) / hm.pitch))
+    i0, i1 = int(math.floor((x - r - hm.x0) / hm.pitch)), int(math.floor((x + r - hm.x0) / hm.pitch))
+    for j in range(max(0, j0), min(hm.ny - 1, j1) + 1):
+        for i in range(max(0, i0), min(hm.nx - 1, i1) + 1):
+            cx, cy = hm.cell_center(i, j)
+            d = math.hypot(cx - x, cy - y)
+            if d <= r:
+                worst = max(worst, hm.z[j * hm.nx + i] - z - prof(d))
+    return worst
+
+
+def stamp_moves(hm, moves, tool, dz_step=0.05, hits=None):
+    """Отштамповать рабочие ходы (в координатах детали) отпечатком фрезы на карте.
+
+    hits - список, куда попадают спуски быстрым ходом в материал: (x, y, z, на сколько мм)."""
     prof, r = tool_profile(tool)
     x0, y0, nx, ny, pitch = hm.x0, hm.y0, hm.nx, hm.ny, hm.pitch
     z = hm.z
     rr = r + 1e-9
     for (xa, ya, za, xb, yb, zb, cutting) in moves:
         if not cutting:
+            if hits is not None and zb < za and zb < 0.0:
+                deep = _rapid_hit(hm, xb, yb, zb, prof, r)
+                if deep > 0.0:
+                    hits.append((xb, yb, zb, deep))
             continue
         if za >= 0.0 and zb >= 0.0:
             continue
@@ -172,12 +192,12 @@ def stamp_moves(hm, moves, tool, dz_step=0.05):
     return hm
 
 
-def machined_map(blank, pitch, ops_moves):
+def machined_map(blank, pitch, ops_moves, hits=None):
     """ops_moves: [(tool, moves)] верхней стороны в системе Z0 = верх детали."""
     x0, y0, nx, ny = grid_for_blank(blank, pitch)
     hm = HeightMap(x0, y0, nx, ny, pitch, 0.0)
     for tool, moves in ops_moves:
-        stamp_moves(hm, moves, tool)
+        stamp_moves(hm, moves, tool, hits=hits)
     return hm
 
 
@@ -299,14 +319,15 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
         if fn.startswith("00") or side == "bottom" or "roundover" in tool.get("roles", ()):
             continue
         ops_moves.append((tool, g.moves))
-    mmap = machined_map(design.blank, cfg.heightmap_pitch, ops_moves)
+    hits = []
+    mmap = machined_map(design.blank, cfg.heightmap_pitch, ops_moves, hits)
     tf = plan.tools.get("rest") or plan.tools.get("finish") or plan.tools.get("rough")
     finish_r = tf["dia"] / 2.0 if tf else 3.0
     edge_band = float(design.derived.get("edge_band", 0.0) or 0.0)
     cmp = compare(dmap, mmap, design.outline, pockets, finish_r, cfg.gouge_tol, cfg.heightmap_pitch, edge_band)
     for fn, g, tool, title, side in files:
         if any(tool is t for t in carved):
-            stamp_moves(mmap, g.moves, tool)
+            stamp_moves(mmap, g.moves, tool, hits=hits)
     res.heightmap = mmap
     res.heightmap_cmp = cmp
     a = cfg.heightmap_pitch ** 2 / 100.0      # см2 на ячейку
@@ -320,6 +341,12 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
         rep.ok = False
     else:
         rep.line(i18n.t("report.hm.no_gouge", lang, tol=cfg.gouge_tol))
+    hits = [h for h in hits if h[3] > cfg.gouge_tol]
+    if hits:
+        x, y, z, deep = max(hits, key=lambda h: h[3])
+        rep.line(i18n.t("report.hm.rapid", lang, n=len(hits), max=deep, x=x, y=y, z=z,
+                        status=i18n.t("report.status.violation", lang)))
+        rep.ok = False
     hole = i18n.t("report.status.hole", lang)
     for pk in pockets:
         st = cmp.per_pocket[pk.fid]

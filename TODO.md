@@ -36,7 +36,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] Two-sided machining: pockets and handles on both sides, dowel registration
 - [x] 3D toolpath playback before the run
 - [ ] Nesting of different parts on one blank
-- [ ] Time estimate with machine acceleration, fewer retracts between levels
+- [x] Time estimate with machine acceleration, rapid descent through levels that are already cut
 
 ## Release
 - [ ] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release

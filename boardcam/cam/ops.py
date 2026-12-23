@@ -17,6 +17,8 @@ from . import adaptive
 from ..geometry.polyline import arc_points, circle_points, densify, dist_to_poly, point_inside
 from .tabs import arc_positions, tab_distances, tab_marks, with_marks
 
+DROP_GAP = 1.0      # быстрый спуск в выбранном месте не доходит до дна прошлого уровня, мм
+
 
 def link_move(pk, cur, p_next, Rt):
     """Безопасная связка конца дуги со следующей. None -> отвод."""
@@ -64,10 +66,20 @@ def cut_contour(g, pk, z, tool, Rt, cfg, lang=None):
         g.go(z=cfg.z_retract, move='G0')
 
 
-def cut_raster(g, pk, raster, z, tool, allow, sag, Rt, cfg):
-    """Растр дна на глубине -z со связками: дуги (polar) или строки (linear)."""
+def drop(g, z, tool, cleared=0.0):
+    """Спуск до глубины z. До cleared (дно, уже выбранное здесь прошлым уровнем) - быстрым ходом,
+    не доходя DROP_GAP, дальше на подаче врезания."""
+    if cleared > DROP_GAP:
+        g.go(z=DROP_GAP - cleared, move='G0')
+    g.go(z=-z, f=tool['plunge'])
+
+
+def cut_raster(g, pk, raster, z, tool, allow, sag, Rt, cfg, cleared=0.0):
+    """Растр дна на глубине -z со связками: дуги (polar) или строки (linear).
+
+    cleared - глубина, до которой вся область центров уже выбрана прошлым уровнем."""
     if getattr(raster, 'kind', 'polar') == 'linear':
-        return cut_raster_linear(g, pk, raster.rows, z, tool, sag, Rt, cfg)
+        return cut_raster_linear(g, pk, raster.rows, z, tool, sag, Rt, cfg, cleared)
     arcs = raster.rows if hasattr(raster, 'rows') else raster
     cur = None
     for k, (rho, ivs) in enumerate(arcs):
@@ -99,7 +111,7 @@ def cut_raster(g, pk, raster, z, tool, allow, sag, Rt, cfg):
                 if link is None:
                     g.go(z=cfg.z_link, move='G0')
                     g.go(x=p0[0], y=p0[1], move='G0')
-                    g.go(z=-z, f=tool['plunge'])
+                    drop(g, z, tool, cleared)
                 else:
                     for (x, y) in link:
                         g.go(x=x, y=y, f=tool['ramp'])
@@ -111,7 +123,7 @@ def cut_raster(g, pk, raster, z, tool, allow, sag, Rt, cfg):
         g.go(z=cfg.z_retract, move='G0')
 
 
-def cut_raster_linear(g, pk, rows, z, tool, sag, Rt, cfg):
+def cut_raster_linear(g, pk, rows, z, tool, sag, Rt, cfg, cleared=0.0):
     """Строки вдоль X змейкой; связка между отрезками - как у дуг (весь отрезок связки
     проверяется на зазор), иначе подъём на z_link и врезание; первый вход - рампой
     вдоль отрезка на длине ramp_len."""
@@ -141,7 +153,7 @@ def cut_raster_linear(g, pk, rows, z, tool, sag, Rt, cfg):
                 if link is None:
                     g.go(z=cfg.z_link, move='G0')
                     g.go(x=p0[0], y=p0[1], move='G0')
-                    g.go(z=-z, f=tool['plunge'])
+                    drop(g, z, tool, cleared)
                 else:
                     for (lx, ly) in link:
                         g.go(x=lx, y=ly, f=tool['ramp'])
@@ -201,7 +213,9 @@ def op_rough(g, pockets, tool, cfg, lang=None, roughing="raster"):
             g.c("(   " + i18n.t("gcode.rough_level", lang, count=len(ras.rows), z=z,
                                 kind=ras.kind, rows=len(ras.rows), rt=ras.Rt) + " )")
             cut_contour(g, pk, z, tool, ras.Rt, cfg, lang)
-            cut_raster(g, pk, ras, z, tool, cfg.wall_allow, cfg.sag_rough, ras.Rt, cfg)
+            # отступ уровня с глубиной только растёт: над этим уровнем всё выбрано до z_prev
+            cut_raster(g, pk, ras, z, tool, cfg.wall_allow, cfg.sag_rough, ras.Rt, cfg, cleared=z_prev)
+            z_prev = z
             g.c()
     g.c("G0 Z" + _f(cfg.z_retract + 8.0))
     g.c("M05")

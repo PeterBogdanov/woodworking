@@ -163,6 +163,16 @@ Set **in machine coordinates** (from the blank corner):
   Bridges need a full-depth profile (no flip), no outer roundover, and a clamp clear of pockets, holes and grooves.
   The bit must stick out of the collet by more than the clamp height plus the cut depth: the plan prints the number.
 
+## Time estimate
+
+The time of every program is computed move by move: acceleration, slowing down at corners, rapids, spindle spin-up. The numbers of
+the machine are in the `motion` block of `data/machine.json`: `accel_xy`, `accel_z` in mm/s², `rapid_xy`, `rapid_z` in mm/min,
+`corner` in mm (how far the controller may round a corner). They only affect the estimate, never the program. The defaults are typical
+for the Elite series and have not been compared with the machine: time a program once and correct `accel_xy` if the estimate is off.
+
+When roughing comes back into a pocket, it goes down through the levels that are already cut as a rapid, stops 1 mm above the last
+floor and continues at the plunge feed. The height map check reports every rapid that would enter wood.
+
 ## Playback
 
 An open run in the Runs tab plays its programs in the 3D view: choose the program, press play or drag the slider, pick a speed of 1x to 200x.

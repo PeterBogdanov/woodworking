@@ -28,6 +28,14 @@
  "max_blank": 800,
  "z_safe": 9.0,
  "z_link": 3.0,
+ "motion": {
+  "accel_xy": 500.0,
+  "accel_z": 500.0,
+  "rapid_xy": 15240.0,
+  "rapid_z": 3000.0,
+  "corner": 0.05,
+  "note": "только для оценки времени: мм/с2 и мм/мин, corner - скругление угла в мм. Заводские числа Elite, на RTS-2 не проверены"
+ },
  "ramp_len": 25.0,
  "sag_rough": 0.06,
  "sag_finish": 0.01,

@@ -20,6 +20,7 @@ class GCode(object):
         self.path = []
         self.segs = []          # рабочие отрезки XY для контроля покрытия
         self.moves = []         # все перемещения (x0,y0,z0,x1,y1,z1,cutting) для карты высот
+        self.feeds = []         # подача каждого перемещения, мм/мин; None - холостой ход G0
         self.ox, self.oy = offset
 
     def c(self, s=''):
@@ -33,6 +34,7 @@ class GCode(object):
             self.cut_len += math.hypot(nx - self.xy[0], ny - self.xy[1])
             self.path.append((nx, ny))
             self.segs.append((self.xy, (nx, ny)))
+        self.feeds.append(None if move == 'G0' else f)
         self.moves.append((self.xy[0], self.xy[1], self.z, nx, ny, nz, f is not None))
         line = move
         if x is not None:
