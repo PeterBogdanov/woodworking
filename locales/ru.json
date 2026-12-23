@@ -1135,7 +1135,7 @@
     "param.board_v3.pocket_depth": "Глубина кармана, мм",
     "param.board_v3.pocket_r": "Скругление выступов кармана, мм",
     "nav.relief": "Рельеф из фото",
-    "relief.dropTitle": "Photo to Relief",
+    "relief.dropTitle": "Рельеф из фото",
     "relief.dropSub": "Загрузите JPG/PNG — построим карту высот",
     "relief.chooseImage": "Нажмите или перетащите фото (JPG/PNG)",
     "relief.chooseOther": "Выбрать другое",
