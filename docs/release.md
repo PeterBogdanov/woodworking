@@ -1,7 +1,8 @@
 # Release packages
 
-**Status:** the pipeline is written and its parts are tested on macOS, but no package has been built yet.
-Start the workflow by hand once before the first release tag.
+**Status:** first run on 2026-12-22 for v4.5.0. The Windows package was built, installed and tested. The Linux package
+was built, but its test in the clean container failed, so nothing is published. Before the next release tag start the
+workflow by hand and wait until it succeeds.
 
 ## What is in a package
 
