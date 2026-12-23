@@ -19,9 +19,11 @@
   POST /api/sheet/layout          {name, parts: [{job, count}], blank: [x, y, z], gap, rotate, programs, keepouts}
                                   -> {placed, left, total, used, blank, gap, border}: разные задания на одной заготовке
   POST /api/sheet/generate        то же тело -> раскладка и ответ как у /api/generate
-  GET  /api/runs                  список прогонов (новые первыми)
+  POST /api/surface               торцовка   -> прогон out/surface/<stamp>
+  POST /api/relief                рельеф из фото -> прогон out/relief/<stamp>
+  GET  /api/runs                  список прогонов (новые первыми); kind = relief | surface у прогонов без задания
   GET  /api/runs/<job>/<stamp>    design.json прогона
-  GET  /runs/<job>/<stamp>/<file> файлы прогона (nc/*.nc, report.txt, job_sheet.md, preview.svg,
+  GET  /runs/<job>/<stamp>/<file> файлы прогона (nc/*.nc, report.txt, job_sheet.md, preview.svg или preview.png,
                                   model.stl, machined.bin, design.json, run.zip)
   GET  /api/preview.svg?shape=&preset=&<param>=...   быстрый вид сверху без траекторий
 """
@@ -62,11 +64,11 @@ from .jobs import jobfile
 from .jobs import run as runmod
 
 SAFE = re.compile(r"^[A-Za-z0-9_.\-]{1,80}$")
-RUN_FILES = re.compile(r"^(nc/[A-Za-z0-9_.\-]+\.nc|report\.txt|job_sheet\.md|preview\.svg|model\.stl|machined\.bin|design\.json|run\.zip)$")
+RUN_FILES = re.compile(r"^(nc/[A-Za-z0-9_.\-]+\.nc|report\.txt|job_sheet\.md|preview\.(?:svg|png)|model\.stl|machined\.bin|design\.json|run\.zip)$")
 UI_EXT = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
 FILE_TYPES = {".nc": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8",
-              ".svg": "image/svg+xml", ".stl": "application/octet-stream", ".bin": "application/octet-stream",
+              ".svg": "image/svg+xml", ".png": "image/png", ".stl": "application/octet-stream", ".bin": "application/octet-stream",
               ".json": "application/json; charset=utf-8", ".zip": "application/zip"}
 
 
@@ -83,13 +85,16 @@ def _decode_image(s):
         return None
 
 
-def _png_b64(arr):
-    import base64
-    import io
+def _png(arr):
     from PIL import Image
     buf = io.BytesIO()
     Image.fromarray(arr).save(buf, format="PNG")
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    return buf.getvalue()
+
+
+def _b64(data):
+    import base64
+    return base64.b64encode(data).decode("ascii")
 
 
 def _hillshade_b64(heights):
@@ -235,8 +240,6 @@ def make_handler(root, user_jobs_dir=None):
                 return self._sheet(parts[2] == "generate")
             if method == "POST" and parts == ["api", "surface"]:
                 return self._surface()
-            if method == "GET" and parts == ["api", "surface", "download"]:
-                return self._surface_download()
             if method == "POST" and parts == ["api", "runs", "delete"]:
                 return self._runs_delete()
             if method == "GET" and parts[:2] == ["api", "runs"]:
@@ -247,8 +250,6 @@ def make_handler(root, user_jobs_dir=None):
                 return self._preview(q)
             if method == "POST" and parts == ["api", "relief"]:
                 return self._relief()
-            if method == "GET" and parts == ["api", "relief", "download"]:
-                return self._relief_download(q)
             raise ApiError(404, "errors.http.not_found")
 
         def _page(self):
@@ -592,8 +593,10 @@ def make_handler(root, user_jobs_dir=None):
             return self._json(dict(sheet.to_dict(), **self._run_answer(request["name"], res)))
 
         def _surface(self):
+            from .jobs import direct
             from .surface import generate, _Blank, surface_preview_svg
             from .post.redline import render
+            t_start = time.time()
             body = self._body()
             try:
                 width = float(body.get("width", 200.0))
@@ -637,11 +640,8 @@ def make_handler(root, user_jobs_dir=None):
             if kos:
                 warnings.append({"code": "surface.keepoutUncut", "params": {"n": len(kos)}})
             svg = surface_preview_svg(width, height, gcode.segs, tool, lang=self.lang, keepouts=kos)
-            os.makedirs(out_dir, exist_ok=True)
-            svg_file = os.path.join(out_dir, "surface.preview.svg")
-            with open(svg_file, "w", encoding="utf-8") as f:
-                f.write(svg)
-            blank = _Blank(width, height, depth)
+            stamp = runmod.free_stamp(os.path.join(out_dir, "surface"))
+            blank = _Blank(width, height, depth)        # the thickness is not asked: the layer that is cut off
             ctx = {
                 "z_safe": z_safe,
                 "blank": blank,
@@ -649,7 +649,7 @@ def make_handler(root, user_jobs_dir=None):
                 "shape": "surface",
                 "preset": None,
                 "job": "surface",
-                "stamp": time.strftime("%Y%m%d-%H%M%S"),
+                "stamp": stamp,
                 "zero": i18n.t("machine.zero_corner", self.lang),
                 "whole_blank": True,
                 "openscad_version": "-",
@@ -658,17 +658,21 @@ def make_handler(root, user_jobs_dir=None):
             title = i18n.t("surface.title", self.lang, w=width, h=height, d=depth)
             nc_text = render(title, tool, ctx, gcode, lang=self.lang)
 
-            out_file = os.path.join(out_dir, "surface.nc")
-            with open(out_file, "w", encoding="utf-8") as f:
-                f.write(nc_text)
+            facts = [i18n.t("surface.report.area", self.lang, w=width, h=height,
+                            zero=i18n.t("report.product.zero_corner", self.lang)),
+                     i18n.t("surface.report.cut", self.lang, d=depth, step=step, overlap=overlap * 100.0)]
+            if kos:
+                facts.append(i18n.t("runs.report.zones", self.lang, n=len(kos)))
+            res = direct.save("surface", out_dir, stamp, blank, facts, [direct.Program("surface", tool, title, gcode, nc_text)],
+                              svg, machine, errors, warnings, t_start, lang=self.lang)
+            answer = self._run_answer("surface", res)
 
             preview_lines = nc_text.splitlines()[:60]
-            return self._json({
-                "ok": True,
+            return self._json(dict(answer, **{
                 # ok = the request succeeded; safe/verdict = the program may run on the machine.
-                "safe": not errors,
-                "verdict": "bad" if errors else "ok",
-                "filename": "surface.nc",
+                "ok": True,
+                "safe": res.ok,
+                "filename": res.files[0]["name"],
                 "lines": len(nc_text.splitlines()),
                 "size_bytes": len(nc_text.encode("utf-8")),
                 "tool": tool["name"],
@@ -676,35 +680,21 @@ def make_handler(root, user_jobs_dir=None):
                 "warnings": warnings,
                 "errors": errors,
                 "preview_svg": svg,
-                "download_url": "/api/surface/download",
+                "download_url": answer["files"][0]["url"],
                 "preview": "\n".join(preview_lines)
-            })
-
-        def _surface_download(self):
-            out_file = os.path.join(out_dir, "surface.nc")
-            if not os.path.isfile(out_file):
-                raise ApiError(404, "errors.surface.not_generated")
-            with open(out_file, "rb") as f:
-                data = f.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Disposition", 'attachment; filename="surface.nc"')
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            }))
 
         def _relief(self):
-            import time
-
             from .post.redline import render as post_render
             import numpy as np
 
-            from .jobs import jobfile
+            from .jobs import direct
             from .relief import depth, keepout, relief as relmod, simulate, toolpath
             from .relief import preview as relpreview
             from .relief.validate import validate
             from .surface import _Blank
 
+            t_start = time.time()
             b = self._body()
             raw = _decode_image(b.get("image"))
             if not raw:
@@ -824,7 +814,9 @@ def make_handler(root, user_jobs_dir=None):
             if hm.size == 0:
                 raise ApiError(400, "errors.relief.empty")
             heights = relmod.heights_mm(hm, max_depth, stock_thickness)
-            stl = relmod.relief_stl(hm, width, height, max_depth, stock_thickness)
+            # Row 0 of the map is the far edge of the blank, as in the toolpaths; the origin is that of every run.
+            stl = relmod.relief_stl(hm[::-1], width, height, max_depth, stock_thickness,
+                                    origin=(ox - blank_w / 2.0, oy - blank_h / 2.0, -stock_thickness))
 
             finish_dia = float(finish_rec.get("dia") or finish.get("dia"))
             machined = simulate.machined_heights(heights, finish_dia, width, height,
@@ -863,7 +855,7 @@ def make_handler(root, user_jobs_dir=None):
             def tool_name(rec):
                 return rec.get("title") or rec.get("name") or rec.get("id")
 
-            stamp = time.strftime("%Y%m%d-%H%M%S")
+            stamp = runmod.free_stamp(os.path.join(out_dir, "relief"))
             title_r = "relief %gx%g depth %g - ROUGH" % (width, height, max_depth)
             title_f = "relief %gx%g depth %g - FINISH" % (width, height, max_depth)
             rough_tool = post_tool(rough_rec, rough)
@@ -871,38 +863,33 @@ def make_handler(root, user_jobs_dir=None):
             rough_nc = post_render(title_r, rough_tool, ctx_for(stamp), rough_g, lang=self.lang)
             finish_nc = post_render(title_f, finish_tool, ctx_for(stamp), finish_g, lang=self.lang)
 
-            rough_feed = rough.get("feed") or 2000.0
-            finish_feed = finish.get("feed") or 2000.0
-            est_min = rough_g.cut_len / rough_feed + finish_g.cut_len / finish_feed
-
-            depth_png = _png_b64((hm // 257).astype("uint8"))
+            depth_png = _b64(_png((hm // 257).astype("uint8")))
             relief_png = _hillshade_b64(heights)
             # Whole-blank preview: clamp zones outside the relief stay visible,
             # the band marks the strip the larger tool stays out of.
             clearance = max(float(rough.get("dia") or 0.0), finish_dia) / 2.0
-            machined_png = _png_b64(relpreview.machined_preview(
+            machined_png = _png(relpreview.machined_preview(
                 machined, width, height, ox, oy, blank_w, blank_h,
                 stock_thickness, kos, clearance=clearance))
 
-            os.makedirs(out_dir, exist_ok=True)
-            stl_path = os.path.join(out_dir, "relief.%s.stl" % stamp)
-            rough_path = os.path.join(out_dir, "relief.%s.rough.nc" % stamp)
-            finish_path = os.path.join(out_dir, "relief.%s.finish.nc" % stamp)
-            with open(stl_path, "wb") as f:
-                f.write(stl)
-            with open(rough_path, "w", encoding="utf-8") as f:
-                f.write(rough_nc)
-            with open(finish_path, "w", encoding="utf-8") as f:
-                f.write(finish_nc)
+            facts = [i18n.t("report.product.blank", self.lang, x=blank_w, y=blank_h, z=stock_thickness,
+                            zero=i18n.t("report.product.zero_corner", self.lang)),
+                     i18n.t("relief.report.place", self.lang, w=width, h=height, x=ox, y=oy, d=max_depth)]
+            if kos:
+                facts.append(i18n.t("runs.report.zones", self.lang, n=len(kos)))
+            programs = [direct.Program("rough", rough_tool, title_r, rough_g, rough_nc),
+                        direct.Program("finish", finish_tool, title_f, finish_g, finish_nc)]
+            res = direct.save("relief", out_dir, stamp, _Blank(blank_w, blank_h, stock_thickness), facts, programs, machined_png,
+                              machine, v["errors"], v["warnings"], t_start, stl=stl, lang=self.lang)
+            answer = self._run_answer("relief", res)
 
-            return self._json({
-                "ok": True,
+            return self._json(dict(answer, **{
                 # ok = the request succeeded; safe/verdict = the program may run on the machine.
-                "safe": not v["errors"],
-                "verdict": "bad" if v["errors"] else "ok",
+                "ok": True,
+                "safe": res.ok,
                 "depth_png": depth_png,
                 "relief_png": relief_png,
-                "machined_png": machined_png,
+                "machined_png": _b64(machined_png),
                 "summary": {
                     "width": width,
                     "height": height,
@@ -918,7 +905,7 @@ def make_handler(root, user_jobs_dir=None):
                     "finish_dia": round(finish_dia, 2),
                     "raster_angle": raster_angle,
                     "detail_mm": round(finish_dia, 2),
-                    "est_time_min": round(est_min, 1),
+                    "est_time_min": round(sum(p.minutes for p in programs), 1),
                     "rough_rpm": rough_tool["rpm"],
                     "finish_rpm": finish_tool["rpm"],
                     "rough_dial": round(float(rough_tool["dial"]), 1),
@@ -930,31 +917,12 @@ def make_handler(root, user_jobs_dir=None):
                 "errors": v["errors"],
                 "warnings": v["warnings"],
                 "download": {
-                    "stl": "/api/relief/download?kind=stl&stamp=%s" % stamp,
-                    "rough_nc": "/api/relief/download?kind=rough.nc&stamp=%s" % stamp,
-                    "finish_nc": "/api/relief/download?kind=finish.nc&stamp=%s" % stamp,
+                    "stl": answer["run"]["url"] + "model.stl",
+                    "rough_nc": answer["files"][0]["url"],
+                    "finish_nc": answer["files"][1]["url"],
                 },
                 "preview": "\n".join(rough_nc.splitlines()[:40]),
-            })
-
-        def _relief_download(self, q):
-            kind = q.get("kind")
-            stamp = q.get("stamp")
-            if kind not in ("stl", "rough.nc", "finish.nc") or not stamp or not SAFE.match(stamp):
-                raise ApiError(404, "errors.http.not_found")
-            fn = "relief.%s.%s" % (stamp, kind)
-            p = os.path.join(out_dir, fn)
-            if not os.path.isfile(p):
-                raise ApiError(404, "errors.http.not_found")
-            with open(p, "rb") as f:
-                data = f.read()
-            ctype = "application/octet-stream" if kind == "stl" else "text/plain; charset=utf-8"
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Disposition", 'attachment; filename="%s"' % fn)
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            }))
 
         def _runs(self, rest):
             if not rest:
@@ -975,7 +943,7 @@ def make_handler(root, user_jobs_dir=None):
                                 continue
                             out.append({"job": job, "stamp": stamp, "verdict": m.get("verdict"), "ok": m.get("ok"),
                                         "files": m.get("files", []), "seconds": m.get("seconds"),
-                                        "shape": (m.get("design") or {}).get("shape"),
+                                        "kind": m.get("kind"), "shape": (m.get("design") or {}).get("shape"),
                                         "preset": ((m.get("design") or {}).get("source") or {}).get("preset"),
                                         "url": "/runs/%s/%s/" % (job, stamp),
                                         "has_stl": os.path.isfile(os.path.join(jd, stamp, "model.stl")),

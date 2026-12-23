@@ -450,8 +450,9 @@ def run_sheet(request, jobs, root, lib, out_root=None, openscad=None, stamp=None
     sheet = lay_out(prepare(request, jobs, root, lib, lang, openscad, want_stl=True, art_dir=art_dir))
     if sheet.left:
         return sheet, None
-    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
-    return sheet, generate(sheet, lib, os.path.join(out_root or paths.out_dir(root), request["name"], stamp), stamp, lang)
+    job_dir = os.path.join(out_root or paths.out_dir(root), request["name"])
+    stamp = stamp or runmod.free_stamp(job_dir)
+    return sheet, generate(sheet, lib, os.path.join(job_dir, stamp), stamp, lang)
 
 
 def listed(names):

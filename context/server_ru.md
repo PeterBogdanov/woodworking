@@ -7,9 +7,10 @@
 - GET /api/doctor, /api/shapes, /api/library
 - POST /api/library/{tools|materials|machine}, DELETE /api/library/<kind>/<id>
 - GET/POST/DELETE /api/jobs, /api/jobs/<name>
-- POST /api/plan, /api/generate, /api/surface; GET /api/surface/download
+- POST /api/plan, /api/generate
+- POST /api/relief, /api/surface — сохраняются как прогоны `out/relief/<stamp>/`, `out/surface/<stamp>/` (jobs/direct.py); в ответе ссылки на их файлы
 - POST /api/sheet/layout, /api/sheet/generate — разные задания на одной заготовке
-- GET /api/runs, /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
+- GET /api/runs (`kind` = relief | surface у прогона без задания), /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
 - GET /api/preview.svg; GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime
 

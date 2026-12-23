@@ -1260,6 +1260,8 @@ async function loadRuns() {
   }
   renderRuns();
 }
+/* What was made: relief and surfacing are runs without a job, they have a kind, named as their tab. */
+function runWhat(r) { return r.kind ? t('nav.' + r.kind) : [r.shape, r.preset].filter(Boolean).join(' / '); }
 function renderRuns() {
   var tb = clear($('#runs-body'));
   $('#runs-confirm').hidden = true;
@@ -1279,7 +1281,7 @@ function renderRuns() {
     tb.appendChild(h('tr', { class: 'click', onclick: function (e) { if (e.target && e.target.tagName === 'INPUT') return; openRun(r); } }, [
       h('td', { onclick: function (e) { e.stopPropagation(); } }, cb),
       h('td', { text: r.job }), h('td', { class: 'mono', text: r.stamp }),
-      h('td', { text: [r.shape, r.preset].filter(Boolean).join(' / ') }),
+      h('td', { text: runWhat(r) }),
       h('td', { class: r.ok ? 'verdict-ok' : 'verdict-bad', style: 'white-space:normal', text: verdictLabel(r.verdict) || (r.ok ? t('common.ok') : '—') }),
       h('td', { text: typeof r.seconds === 'number' ? t('units.sec', { value: Math.round(r.seconds) }) : '' })
     ]));
@@ -1295,23 +1297,26 @@ async function openRun(r) {
   setErr($('#viewer-error'), '');
   $('#run-title').textContent = r.job + ' · ' + r.stamp;
   var url = r.url;
-  body.appendChild(h('div', { class: 'banner ' + (r.ok ? 'ok' : 'bad'), text: r.ok ? (verdictLabel(r.verdict) || t('common.ok')) : t('common.doNotRun') + '\n' + verdictLabel(r.verdict) }));
-  var meta = [[r.shape, r.preset].filter(Boolean).join(' / ')];
+  var banner = h('div', { class: 'banner' }), zip = h('a', { href: url + 'run.zip', text: 'run.zip' }), links = [zip];
+  body.appendChild(banner);
+  var meta = [runWhat(r)];
   if (typeof r.seconds === 'number') meta.push(t('units.sec', { value: Math.round(r.seconds) }));
   body.appendChild(h('div', { class: 'muted', text: meta.filter(Boolean).join(' · ') }));
   if (Array.isArray(r.files) && r.files.length) {
     body.appendChild(h('h3', { text: t('generate.files') }));
     body.appendChild(h('ul', { class: 'files' }, r.files.map(function (f) {
-      return h('li', {}, [h('a', { href: url + 'nc/' + enc(f.name), download: f.name, text: f.name }), ' ',
-        h('span', { class: 'muted', text: [kb(f.size), minutes(f.minutes)].filter(Boolean).join(', ') })]);
+      var link = h('a', { href: url + 'nc/' + enc(f.name), download: f.name, text: f.name });
+      links.push(link);
+      return h('li', {}, [link, ' ', h('span', { class: 'muted', text: [kb(f.size), minutes(f.minutes)].filter(Boolean).join(', ') })]);
     })));
   }
+  gateRun(banner, links, r.ok === true);
   body.appendChild(h('div', { class: 'kv' }, [
-    h('a', { href: url + 'run.zip', text: 'run.zip' }), ' · ',
-    h('a', { href: url + 'job_sheet.md', target: '_blank', text: 'job_sheet.md' }), ' · ',
+    zip, ' · ',
+    r.kind ? null : [h('a', { href: url + 'job_sheet.md', target: '_blank', text: 'job_sheet.md' }), ' · '],
     h('a', { href: url + 'report.txt', target: '_blank', text: 'report.txt' })
   ]));
-  body.appendChild(h('div', { class: 'preview' }, h('img', { src: url + 'preview.svg', alt: t('jobs.topView') })));
+  body.appendChild(h('div', { class: 'preview' }, h('img', { src: url + (r.kind === 'relief' ? 'preview.png' : 'preview.svg'), alt: t('jobs.topView') })));
   var pre = h('pre', { class: 'report', text: t('runs.loadingReport') });
   body.appendChild(pre);
   fetchText(url + 'report.txt').then(function (t) { pre.textContent = t; }, function (e) { pre.textContent = ''; setErr($('#run-error'), t('errors.load.report', { msg: e.message })); });

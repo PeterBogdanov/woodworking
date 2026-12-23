@@ -388,6 +388,14 @@ def check_part(rep, design, plan, cut, res, verify_heightmap=None, lang=None):
             rep.ok = False
 
 
+def program_time(g, axes):
+    """-> (минуты операции вместе с раскруткой шпинделя, из них минуты в воздухе). axes - motion.Machine."""
+    secs = motion.durations(g.moves, g.feeds, axes)
+    pause = sum(float(p) for p in re.findall(r"^G4 P([\d.]+)", "\n".join(g.L), re.M))    # разгон между копиями
+    air = sum(t for t, m in zip(secs, g.moves) if not m[6] or min(m[2], m[5]) >= 0.0) / 60.0
+    return (float(secs.sum()) + pause + redline.SPINUP_SEC) / 60.0, air
+
+
 def write_programs(rep, res, tmp_dir, files, design, plan, lib, ctx, lang=None):
     """Файлы .nc, оценка времени и линтер; -> операции с минутами для карты работы."""
     cfg, blank = plan.cfg, design.blank
@@ -417,10 +425,9 @@ def write_programs(rep, res, tmp_dir, files, design, plan, lib, ctx, lang=None):
             f.write(text)
         op_mins = []
         for _, g, _, _, _ in items:
-            secs = motion.durations(g.moves, g.feeds, axes)
-            pause = sum(float(p) for p in re.findall(r"^G4 P([\d.]+)", "\n".join(g.L), re.M))    # разгон между копиями
-            op_mins.append((float(secs.sum()) + pause + redline.SPINUP_SEC) / 60.0)
-            air += sum(t for t, m in zip(secs, g.moves) if not m[6] or min(m[2], m[5]) >= 0.0) / 60.0
+            op_min, op_air = program_time(g, axes)
+            op_mins.append(op_min)
+            air += op_air
         mins = sum(op_mins)
         total += mins
         size = len(text.encode("utf-8"))
@@ -455,6 +462,16 @@ def run_context(design, plan, lib, job_name, stamp, lang=None):
             "z_safe": plan.cfg.z_retract, "zero": redline.zero_note(design.blank, lang=lang)}
 
 
+def free_stamp(job_dir):
+    """Метка нового прогона. Второй прогон за ту же секунду получает номер, а не каталог первого."""
+    now = stamp = time.strftime("%Y%m%d-%H%M%S")
+    n = 1
+    while any(os.path.exists(os.path.join(job_dir, stamp + ext)) for ext in ("", ".tmp")):
+        n += 1
+        stamp = "%s-%d" % (now, n)
+    return stamp
+
+
 def open_run(run_dir):
     """Пустой <run_dir>.tmp: каталог прогона появляется целиком, когда всё записано."""
     tmp_dir = run_dir.rstrip("/\\") + ".tmp"
@@ -465,14 +482,21 @@ def open_run(run_dir):
 
 
 def close_run(rep, res, tmp_dir, run_dir, sheet_md, preview, meta, t_start):
-    """Отчёт, карта работы, превью, design.json, архив; <run_dir>.tmp -> run_dir."""
+    """Отчёт, карта работы (None - её нет), картинка (текст SVG или байты PNG), design.json, архив; <run_dir>.tmp -> run_dir."""
     report = rep.finish()
     res.ok = rep.ok
     res.verdict = rep.verdict
     res.report = report
-    for fn, text in (("report.txt", report), ("job_sheet.md", sheet_md), ("preview.svg", preview)):
-        with open(os.path.join(tmp_dir, fn), "w", encoding="utf-8") as f:
-            f.write(text)
+    texts = {"report.txt": report, "job_sheet.md": sheet_md}
+    if isinstance(preview, bytes):
+        with open(os.path.join(tmp_dir, "preview.png"), "wb") as f:
+            f.write(preview)
+    else:
+        texts["preview.svg"] = preview
+    for fn, text in texts.items():
+        if text is not None:
+            with open(os.path.join(tmp_dir, fn), "w", encoding="utf-8") as f:
+                f.write(text)
     if res.heightmap is not None:
         res.heightmap.save(os.path.join(tmp_dir, "machined.bin"))
     head = {"boardcam": full_version(), "stamp": res.stamp, "job": meta.pop("job"), "verdict": rep.verdict, "ok": rep.ok,
@@ -603,7 +627,7 @@ def run_job(job, root, lib, out_root=None, openscad=None, heightmap=True, stamp=
     if not plan.ok:
         return design, plan, None
     out_root = out_root or paths.out_dir(root)
-    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
+    stamp = stamp or free_stamp(os.path.join(out_root, job["name"]))
     run_dir = os.path.join(out_root, job["name"], stamp)
     hm = None
     if heightmap and stl_path:

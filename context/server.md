@@ -7,9 +7,10 @@ Endpoints:
 - GET /api/doctor, /api/shapes, /api/library
 - POST /api/library/{tools|materials|machine}, DELETE /api/library/<kind>/<id>
 - GET/POST/DELETE /api/jobs, /api/jobs/<name>
-- POST /api/plan, /api/generate, /api/surface; GET /api/surface/download
+- POST /api/plan, /api/generate
+- POST /api/relief, /api/surface — saved as runs `out/relief/<stamp>/`, `out/surface/<stamp>/` (jobs/direct.py); the answer has the links to their files
 - POST /api/sheet/layout, /api/sheet/generate — different jobs on one blank
-- GET /api/runs, /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
+- GET /api/runs (`kind` = relief | surface for a run without a job), /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
 - GET /api/preview.svg; GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime
 

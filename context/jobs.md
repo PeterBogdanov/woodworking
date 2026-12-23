@@ -14,4 +14,10 @@ sheet.py: different saved jobs on one blank. validate -> prepare (loads the jobs
 every (job, turn) is planned and checked by the code of run.py with the geometry already turned (design/transform.py), then operations
 are merged by kind and bit; verify/sheet.py reads the written .nc back and measures every cut against the other parts.
 
+direct.py: runs without a job, relief from a photo and surfacing. The server makes and checks the programs, save() writes nc/, report.txt,
+preview.png (relief) or preview.svg (surfacing), model.stl (relief), design.json and run.zip with open_run / close_run of run.py. No job_sheet.md.
+design.json has `kind`: a job may be called relief or surface too, then its runs lie in the same folder and have no `kind`.
+
+free_stamp (run.py) names every new run: the second one in the same second gets `<stamp>-2`, a run never replaces another one.
+
 jobsheet.py: job sheet (markdown). package.py: zip.

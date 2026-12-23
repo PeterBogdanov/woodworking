@@ -79,7 +79,7 @@ def test_server_leaves_the_application_directory_alone(installed, call, monkeypa
     assert snapshot(app) == before
     assert opened == str(user / "shapes" / "tray.scad")
     assert (user / "shapes" / "tray.json").read_bytes() == (app / "shapes" / "tray.json").read_bytes()
-    assert (user / "out" / "surface.nc").is_file()
+    assert [p.suffix for p in (user / "out" / "surface").glob("*/nc/*")] == [".nc"]
     assert (user / "jobs" / "mine.json").is_file()
 
 

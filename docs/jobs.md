@@ -210,6 +210,16 @@ are read back and every cut is measured against the other parts: less than 0.9 m
 around its own part, makes the run not OK. The run is in the Runs tab with the 3D view and playback, under the name of the sheet.
 Not checked on the machine yet.
 
+## Relief and surfacing runs
+
+The Photo to Relief and Surfacing tabs save every result as a run, `out/relief/<stamp>/` and `out/surface/<stamp>/`, listed in the Runs tab next to the jobs:
+numbered programs in `nc/` (`01_rough_<bit>.nc`, `02_finish_<bit>.nc`; `01_surface_<bit>.nc`), `report.txt` with the errors and warnings, a picture,
+`design.json`, `run.zip`, for a relief also `model.stl`. There is no job sheet. When there are errors, the programs cannot be downloaded.
+
+- The model lies where the relief is cut: X0 Y0 is the centre of the blank, Z0 its top, as in the runs of jobs.
+- A job may be called `relief` or `surface` too. Its runs lie in the same folder, each in a directory of its own.
+- Files made by older versions directly in `out/` (`relief.*`, `surface.*`) stay where they are and are not listed.
+
 ## Time estimate
 
 The time of every program is computed move by move: acceleration, slowing down at corners, rapids, spindle spin-up. The numbers of

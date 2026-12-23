@@ -19,9 +19,10 @@ def heights_mm(heightmap, max_depth, stock_thickness):
     return z.astype(np.float32)
 
 
-def relief_stl(heightmap, width_mm, height_mm, max_depth, stock_thickness, max_cells=256):
-    """bytes бинарного STL: замкнутый солид (верх=рельеф, дно z=0, 4 вертикальных борта).
+def relief_stl(heightmap, width_mm, height_mm, max_depth, stock_thickness, max_cells=256, origin=(0.0, 0.0, 0.0)):
+    """bytes бинарного STL: замкнутый солид (верх=рельеф, дно плоское, 4 вертикальных борта).
 
+    Строка 0 карты лежит на y=0. origin - где стоит угол дна (x=0, y=0, z=0).
     Для сетки STL карта прореживается до ≤ max_cells по большей стороне.
     """
     hm = np.asarray(heightmap, dtype=np.float32)
@@ -40,7 +41,7 @@ def relief_stl(heightmap, width_mm, height_mm, max_depth, stock_thickness, max_c
 
     top = np.stack([X, Y, z], axis=-1).reshape(-1, 3)
     bottom = np.stack([X, Y, np.zeros_like(X)], axis=-1).reshape(-1, 3)
-    V = np.concatenate([top, bottom], axis=0)       # (2*H*W, 3)
+    V = np.concatenate([top, bottom], axis=0) + np.asarray(origin, dtype=np.float32)      # (2*H*W, 3)
     NB = H * W
 
     tris = []
