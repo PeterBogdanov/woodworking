@@ -101,31 +101,41 @@ def _ramp(g, line, z0, z1, tool):
 
 def cut(g, lines, depths, top, allowed, tool, cfg):
     """Проходы lines на глубинах depths; top - глубина поверхности, allowed - где можно идти в материале."""
-    safe = shapely.buffer(allowed, 1e-3)
-    shapely.prepare(safe)
+    cut_levels(g, [(z, lines, allowed) for z in depths], top, tool, cfg)
+
+
+def cut_levels(g, levels, top, tool, cfg):
+    """levels = [(глубина, проходы, область центров)] сверху вниз.
+
+    На следующий проход и уровень фреза переходит не поднимаясь, если отрезок лежит в области
+    центров той глубины, на которой она идёт."""
     feed = tool.get("feed_contour", tool["feed"])
     g.go(z=cfg.z_retract, move="G0")
-    prev = top
-    for z in depths:
-        todo, down = [list(p) for p in lines if len(p) > 1], False
+    prev, down, safe = top, False, None
+    for z, lines, allowed in levels:
+        todo, fresh = [list(p) for p in lines if len(p) > 1], True      # fresh: глубина ещё прошлого уровня
+        here = shapely.buffer(allowed, 1e-3)
+        shapely.prepare(here)
         while todo:
             near = [_start_near(p, g.xy) for p in todo]
             k = min(range(len(todo)), key=lambda i: near[i][0])
             dist, line = near[k]
             todo.pop(k)
-            if down and dist <= 3.0 * tool["dia"] and shapely.covers(safe, shapely.linestrings([g.xy, line[0]])):
-                g.go(x=line[0][0], y=line[0][1], f=tool["ramp"])
+            stay = down and dist <= 3.0 * tool["dia"] and shapely.covers(safe, shapely.linestrings([g.xy, line[0]]))
+            if stay:
+                if dist > 1e-6:
+                    g.go(x=line[0][0], y=line[0][1], f=tool["ramp"])
             else:
                 if down:
                     g.go(z=cfg.z_link, move="G0")
                 g.go(x=line[0][0], y=line[0][1], move="G0")
                 g.go(z=min(cfg.z_link, 2.0) - prev, move="G0")
                 g.go(z=-prev, f=tool["plunge"])
+            if fresh or not stay:
                 _ramp(g, line, prev, z, tool)
-                down = True
+            fresh, down, safe = False, True, here
             for x, y in line[1:]:
                 g.go(x=x, y=y, f=feed)
         if down:
-            g.go(z=cfg.z_link, move="G0")
-        prev = z
+            prev = z
     g.go(z=cfg.z_retract, move="G0")

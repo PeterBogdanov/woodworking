@@ -300,7 +300,7 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
             continue
         ops_moves.append((tool, g.moves))
     mmap = machined_map(design.blank, cfg.heightmap_pitch, ops_moves)
-    tf = plan.tools.get("finish") or plan.tools.get("rough")
+    tf = plan.tools.get("rest") or plan.tools.get("finish") or plan.tools.get("rough")
     finish_r = tf["dia"] / 2.0 if tf else 3.0
     edge_band = float(design.derived.get("edge_band", 0.0) or 0.0)
     cmp = compare(dmap, mmap, design.outline, pockets, finish_r, cfg.gouge_tol, cfg.heightmap_pitch, edge_band)

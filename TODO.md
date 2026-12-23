@@ -29,7 +29,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] Test cut of V-carve text on scrap
 - [x] V-carve of logos from SVG / DXF
 - [x] Flat bottom for wide letters and solid logo areas
-- [ ] Rest machining: a large bit clears the bulk, a small one cuts only the corners
+- [x] Rest machining: a large bit clears the bulk, a small one cuts only the corners
 - [ ] V-carve inlay: pocket and plug with a glue gap (after V-carve)
 - [x] SVG / DXF import for engraving
 - [x] SVG / DXF contours as part outline and pockets

@@ -49,6 +49,7 @@ The result is `shapes/<name>.scad` with the parameters `size_x`, `size_y` (stret
 | `profile_mode` | `auto` / `full` / `flip` | profile in one setup / with a flip |
 | `count` | 1…99 | number of copies on the blank |
 | `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | top edge rounding |
+| `rest` | `off` / `on` | a small bit cuts the corners after a large one (see below) |
 | `programs` | `separate` / `single` | a file per operation / one file with tool changes (see below) |
 | `engrave` | list of texts and drawings (see below) | V-carved text, SVG and DXF drawings |
 | `keepouts` | list of zones (see below) | excluded zones — clamps |
@@ -61,6 +62,18 @@ The result is `shapes/<name>.scad` with the parameters `size_x`, `size_y` (stret
   A pocket barely wider than the bit is still cut at full width by the wall pass.
 - Feed and depth per level come from the tool library and are the same for both, so `adaptive` takes about twice as long.
   It pays off in hard wood, or after a cutting test with a larger `doc`.
+
+## Corners after a large bit (`rest`)
+
+`options.rest: "on"` adds the operation `02r_rest_<tool>.nc` after the finishing pass: a small end mill with the role `rest`
+visits only the places the finishing bit could not enter, corner by corner, down to the floor.
+
+- What is left is computed from the real moves of the finishing pass, not from the ideal shape.
+- In flat pockets the finishing pass may then go to the large roughing bit, and the small one only cuts the corners: a 90 × 50 mm
+  pocket takes about 3 minutes instead of 5.
+- At a rounded floor (`floor_fillet_r`) the flat bit follows the radius in steps of 0.45 mm along the arc; sand them off.
+- The largest `rest` bit that leaves about as little as the smallest one is picked; override with `tools.rest`.
+- The report compares the uncut area before and after and checks that the bit stayed inside the wall (limit 0.05 mm).
 
 ## One file with tool changes (`programs`)
 

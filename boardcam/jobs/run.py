@@ -12,6 +12,7 @@ import time
 
 from .. import VERSION, full_version, i18n
 from ..cam import adaptive, ops, vcarve
+from ..cam import rest as restcam
 from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
 from ..geometry.offset import offset_outward
@@ -25,6 +26,7 @@ from .jobsheet import job_sheet
 from .package import zip_run
 
 
+REST_TOL = 0.05          # заход мелкой фрезы за контур кармана, мм
 ENGRAVE_TOL = 0.05       # выход V-фрезы за контур буквы, мм
 ENGRAVE_LEFT = 0.01      # доля площади букв, до которой фреза не дошла
 
@@ -86,6 +88,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     files = []                       # (fn, GCode, tool, title, side)
     g_rough = g_fin = None
     engrave_moves = None             # первая копия: [перемещения V-фрезы] по надписям
+    fin_moves, rests, rest_moves = {}, [], {}    # первая копия: чистовая по карманам, доработка углов
     clear_moves = {}                 # первая копия: номер надписи -> перемещения концевой фрезы
     prof_paths = []                  # (side, path, r)
     offsets = [(0.0, 0.0)]
@@ -112,7 +115,15 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                     ops.op_rough(g, [(pk, depths[pk.fid], fillets[pk.fid]) for pk in pockets], tool, cfg, lang=lang,
                                  roughing=plan.roughing)
                 elif op.kind == "finish":
-                    ops.op_finish(g, [(pk, depths[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
+                    moves = ops.op_finish(g, [(pk, depths[pk.fid]) for pk in pockets], tool, cfg, lang=lang)
+                    fin_moves = fin_moves or moves
+                elif op.kind == "rest":
+                    if not k:
+                        rests = [restcam.prepare(pk.fid, pk.region, depths[pk.fid], fillets[pk.fid], fin_moves[pk.fid],
+                                                 plan.tools["finish"], tool) for pk in pockets]
+                        rests = [x for x in rests if x.groups]
+                    moves = ops.op_rest(g, rests, plan.tools["finish"], tool, cfg, lang=lang)
+                    rest_moves = rest_moves or moves
                 elif op.kind == "profile":
                     d = design if side == "top" else design.mirrored_y()
                     path = profile_path(d, tool["dia"] / 2.0, cfg.sag_finish)
@@ -213,7 +224,9 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         rep.line(i18n.t("report.geometry.pocket", lang, fid=pk.fid, axis=math.degrees(pk.mid),
                         area=pk.area / 100.0, rmin=pk.r_min, depth=depths[pk.fid], ang=ang))
         if ang < 60.0:
-            rep.fail(i18n.t("report.geometry.sharp", lang, fid=pk.fid, ang=ang))
+            # в чертеже и при доработке углов острый угол задуман, в остальных фигурах это брак контура
+            sharp = rep.warn if "rest" in plan.tools or design.variant == "drawing" else rep.fail
+            sharp(i18n.t("report.geometry.sharp", lang, fid=pk.fid, ang=ang))
         for h in pk.holes:
             rep.line(i18n.t("report.geometry.island", lang, n=len(h)))
 
@@ -279,6 +292,16 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                         status=("OK" if L_path <= limit * 1.02 + 1.0 else i18n.t("report.status.offset_self_intersect", lang))))
         if L_path > limit * 1.02 + 1.0:
             rep.ok = False
+
+    if rests:
+        rep.section(i18n.t("report.section.rest", lang))
+        for x in rests:
+            over, after = restcam.check(x, rest_moves[x.fid], plan.tools["rest"])
+            good = over <= REST_TOL
+            rep.line(i18n.t("report.rest.line", lang, fid=x.fid, before=x.before.area, after=after, tool=plan.tools["rest"]["id"],
+                            over=over, tol=REST_TOL, status=("OK" if good else i18n.t("report.status.violation", lang))))
+            if not good:
+                rep.ok = False
 
     if engrave_moves:
         rep.section(i18n.t("report.section.engrave", lang))
@@ -382,6 +405,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     paths = preview_paths(plan, pockets, design, cfg)
     for side, path, r, d in prof_paths:
         paths.append(('profile', path + [path[0]]))
+    paths.extend(("rest", ln) for x in rests for levels in x.groups for ln in levels[-1][1])
     with open(os.path.join(tmp_dir, "preview.svg"), "w", encoding="utf-8") as f:
         f.write(topview_svg(design, pockets, paths, lang=lang,
                             keepouts=plan.keepouts, clearance=plan.keepout_clearance))

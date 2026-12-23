@@ -168,6 +168,39 @@ class Plan(object):
                              for ko in self.keepouts]}
 
 
+def _finish_fits(pl, tool):
+    """Прямая чистовая входит в каждый карман и достаёт до дна."""
+    r = tool["dia"] / 2.0
+    return all(dp.depth <= float(tool["loc"]) + 1e-9
+               and (pk.plan_raster(r, 0.0, tool["stepover"]) or pk.contour_runs(r)[0]) for pk, dp in pl.cam_pockets)
+
+
+def _plan_rest(pl, finish, forced):
+    """Мелкая фреза для углов после чистовой: самая крупная, которая оставляет почти столько же, сколько самая мелкая."""
+    from ..cam import rest
+    polys = [(rest.polygon(pk.region), pk, dp) for pk, dp in pl.cam_pockets]
+    todo = [(poly, pk, dp) for poly, pk, dp in polys if rest.corners(poly, finish["dia"] / 2.0).area >= 1.0]
+    if not todo:
+        pl.note("selection.note.rest_nothing", level="info", tool=finish["id"])
+        return
+    mills = [forced] if forced else pl.lib.tools_for("rest", "flat")
+    mills = sorted((t for t in mills if t["type"] == "flat" and t["dia"] < finish["dia"] - 1e-6), key=lambda t: -t["dia"])
+    if not mills:
+        pl.refuse("REST_NONE", dia=finish["dia"])
+        return
+    left = [sum(rest.leftover(poly, finish["dia"] / 2.0, t["dia"] / 2.0) for poly, _, _ in todo) for t in mills]
+    k = next(i for i, a in enumerate(left) if a <= 1.15 * min(left) + 2.0 * len(todo))
+    mill = mills[k]
+    for poly, pk, dp in todo:
+        if dp.depth > float(mill["loc"]) + 1e-9:
+            pl.refuse("REST_LOC", fid=pk.fid, depth=dp.depth, tool=mill["id"], loc=float(mill["loc"]))
+        area = rest.leftover(poly, finish["dia"] / 2.0, mill["dia"] / 2.0)
+        if area >= 1.0:
+            pl.note("selection.note.rest_left", feature=pk.fid, level="info", fid=pk.fid, area=area, tool=mill["id"])
+    pl.tools["rest"] = pl.lib.scaled_tool(mill, pl.material)
+    pl.reasons["rest"] = i18n.t("selection.reason.rest", pl.lang, dia=finish["dia"])
+
+
 def _flat_bottom(pl, e, chains, limit, forced):
     """Плоское дно надписи: фреза, проходы и ветви для V-фрезы; -> новые ветви.
 
@@ -346,6 +379,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     min_floor = float(lib.machine.get("min_floor", 3.0))
 
     # --- карманы: чистовая --------------------------------------------------------
+    rest_on = options.get("rest") == "on"
     finish_tool = None
     fillets = sorted({round(p.floor_fillet_r, 2) for p in design.pockets})
     if design.pockets:
@@ -377,6 +411,10 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
                                               tool=M.tool_short(near)) if near else ""))
             else:
                 cands = lib.tools_for("finish", "flat")
+                if rest_on:
+                    # углы доберёт мелкая фреза, поэтому дно и стенки может пройти и крупная черновая
+                    cands = [t for t in cands + [t for t in lib.tools_for("rough", "flat") if t not in cands]
+                             if _finish_fits(pl, t)] or cands
                 if "finish" in forced:
                     finish_tool = forced["finish"]
                     pl.reasons["finish"] = i18n.t("selection.reason.finish_forced", pl.lang)
@@ -435,6 +473,9 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
             ras = pk.plan_raster(rough_tool["dia"] / 2.0, cfg.wall_allow, rough_tool["stepover"], F_extra=F)
             if not ras:
                 pl.note("selection.note.rough_floor", fid=pk.fid, rt=ras.Rt, feature=pk.fid)
+
+    if rest_on and finish_tool is not None and not pl.refusals:
+        _plan_rest(pl, finish_tool, forced.get("rest"))
 
     # --- стенки ---------------------------------------------------------------------
     wall = design.derived.get("wall_min")
@@ -585,6 +626,9 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
                              i18n.t("selection.op_title.rough", pl.lang, n=len(pl.cam_pockets), name=rough_tool["name"])))
         pl.ops.append(OpSpec("finish", "02_finish_%s.nc" % finish_tool["id"], "finish",
                              i18n.t("selection.op_title.finish", pl.lang, name=finish_tool["name"])))
+    if "rest" in pl.tools:
+        pl.ops.append(OpSpec("rest", "02r_rest_%s.nc" % pl.tools["rest"]["id"], "rest",
+                             i18n.t("selection.op_title.rest", pl.lang, name=pl.tools["rest"]["name"])))
     if "clear" in pl.tools:
         pl.ops.append(OpSpec("clear", "02u_clear_%s.nc" % pl.tools["clear"]["id"], "clear",
                              i18n.t("selection.op_title.clear", pl.lang, name=pl.tools["clear"]["name"])))
