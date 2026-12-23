@@ -93,14 +93,15 @@ const asked = () => calls.filter(c => c[1] === '/api/clamps').length;
 const field = async (sel, v, type) => { const i = $(sel); i.value = v; i.dispatchEvent(new Ev(type || 'input', { bubbles: true })); await wait(1); };
 async function clampScene(out) {
   let release; const hold = () => { world.hold = new Promise(r => { release = r; }); };
-  const x0 = '#job-keepouts .ko-num';
+  const x0 = '#job-keepouts .ko-num', folds = () => $$('#job-keepouts .ko-coords').map(d => !!d.open);
+  out.folds = [folds(), $$('#job-keepouts .ko-card').map(c => c.querySelectorAll('.ko-num').length - c.querySelectorAll('.ko-coords .ko-num').length)];
   hold(); $$('.n-steps button')[1].click(); await wait(40);
   out.waiting = states(); release(); await wait(40);
   out.answered = states(); out.icons = $$('.n-state').map(e => e.className);
   hold(); await field(x0, '5'); out.edited = states(); await wait(40);
   await field(x0, '7'); release(); world.hold = null; await wait(3); out.late = states();    // the answer is for 5
   await wait(60); out.again = states();
-  const before = asked(); await field(x0, ''); await wait(40); out.invalid = [states(), asked() - before];
+  const before = asked(); await field(x0, ''); await wait(40); out.invalid = [states(), asked() - before]; out.folds.push(folds());
   await field(x0, '8'); await wait(40); out.fixed = states();
   hold(); await field('#job-count', '2'); await wait(40); out.typing = states();             // the field is not left yet
   await field('#job-count', '2', 'change'); out.count = states(); release(); await wait(60); out.counted = states();

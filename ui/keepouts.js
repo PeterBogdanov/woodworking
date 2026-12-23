@@ -26,7 +26,13 @@ function addDrawn(list, box) {
 
 /* Clamp presets (data/clamps.json) offered by every editor. */
 var presets = [];
-var editors = new Map();   // container -> {zones, onChange}
+var editors = new Map();   // container -> {zones, onChange, open: {id: true}, the zones with unfolded coordinates}
+
+/* In the new look clamps are placed on the drawing, so their coordinates are folded; the height stays in sight. */
+function folds() {
+  var root = global.document && global.document.documentElement;
+  return !!(root && root.dataset && root.dataset.ui === 'new');
+}
 
 function setPresets(list) {
   presets = list || [];
@@ -225,6 +231,8 @@ function refreshErrors(containerDiv, zones) {
     }
     if (hasError) {
       cards[j].classList.add('ko-bad');
+      var fold = cards[j].querySelector('.ko-coords');
+      if (fold) fold.open = true;      // what has to be corrected is in sight
     } else {
       cards[j].classList.remove('ko-bad');
     }
@@ -233,7 +241,8 @@ function refreshErrors(containerDiv, zones) {
 
 function renderEditor(container, list, onChange) {
   var zones = (list || []).map(function(z) { var r = {}; for (var k in z) r[k] = z[k]; return r; });
-  editors.set(container, { zones: zones, onChange: onChange });
+  var open = (editors.get(container) || {}).open || {};
+  editors.set(container, { zones: zones, onChange: onChange, open: open });
   var containerDiv = el('div');
   container.innerHTML = '';
   container.appendChild(containerDiv);
@@ -290,8 +299,16 @@ function renderEditor(container, list, onChange) {
       head.appendChild(deleteBtn);
       card.appendChild(head);
 
-      var grid = el('div', {class: 'ko-grid'});
-      function numField(name, key, extra) {
+      var grid = el('div', {class: 'ko-grid'}), coords = grid;
+      if (folds() && zone.kind !== 'polygon') {
+        var fold = el('details', {class: 'ko-coords'}, el('summary', {}, t('keepouts.col.coords')));
+        coords = el('div', {class: 'ko-grid'});
+        fold.appendChild(coords);
+        fold.open = !!open[zone.id];
+        fold.addEventListener('toggle', function() { open[zone.id] = fold.open; });
+        card.appendChild(fold);
+      }
+      function numField(to, name, key, extra) {
         var label = el('label', {class: 'ko-field'});
         label.appendChild(el('span', {}, name));
         var attrs = {type: 'number', step: 'any', class: 'ko-num', value: isNum(zone[key]) ? zone[key] : ''};
@@ -302,14 +319,14 @@ function renderEditor(container, list, onChange) {
           commit(false);
         });
         label.appendChild(input);
-        grid.appendChild(label);
+        to.appendChild(label);
       }
       if (zone.kind === 'polygon') {
         grid.appendChild(el('span', {class: 'ko-poly'}, t('keepouts.polygonPoints', {n: zone.points.length})));
       } else {
-        FIELDS[zone.kind || 'rect'].forEach(function (f) { numField(f, f); });
+        FIELDS[zone.kind || 'rect'].forEach(function (f) { numField(coords, f, f); });
       }
-      numField('z', 'z', {min: 0, title: t('keepouts.col.z')});
+      numField(grid, 'z', 'z', {min: 0, title: t('keepouts.col.z')});
       card.appendChild(grid);
 
       listDiv.appendChild(card);

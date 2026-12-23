@@ -111,6 +111,8 @@ def test_a_clamp_is_free_only_after_the_answer_for_these_parameters(tmp_path):
     assert out["late"] == unknown                            # an answer for the parameters before the last edit
     assert out["again"] == known
     assert out["invalid"] == [unknown, 0]                    # an empty field: nothing to ask about
+    # coordinates are folded, the height of every clamp is not; a wrong number unfolds its clamp
+    assert out["folds"] == [[False, False], [1, 1], [True, False]]
     assert out["fixed"] == known
     assert out["typing"] == out["count"] == unknown and out["counted"] == known
     assert out["library"] == unknown and out["rechecked"] == known

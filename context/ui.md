@@ -16,6 +16,8 @@ drawing.js — the drawing of the new look, placed by new.js; in the classic loo
 - the section under the top view, at its scale and only on the Part step (GET /api/section, the parameters of the top view plus `section_y`). It shows the design, not the result of the programs. Hidden on screens up to 800 px;
 - the clamp list of the Blank step. The state comes from POST /api/clamps and is kept with the parameters it was given for; any other parameters, an edit, a failure or a run that did not pass the check give "not checked". No geometry of clamps in JavaScript.
 Events of app.js: `sources` means the library or the file of the shape changed, so answers for the same parameters are void too.
+No plan and no programs without a material: `noMaterial()` in app.js shows the error and sends the event `material`, new.js opens the Blank step. Saving is allowed.
+keepouts.js folds the coordinates of a clamp in the new look (`.ko-coords`), the height stays in sight; a wrong number unfolds them.
 Nothing of the user is lost or outdated without a word:
 - saving under the name of another job or of an example asks first (`_name` is the name the job was opened with), a name that cannot be saved opens its field (event `name`);
 - in the new look another job in place of a changed one asks first (`touched()` in new.js), closing the page asks too;
