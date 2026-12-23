@@ -41,6 +41,8 @@ bowl_r = 6.35;
 
 // ---------------------------------------------------------------- геометрия ---
 
+// точки записаны для этого размера; size_x и size_y его растягивают
+size_k = [size_x / 198.33, size_y / 193.84];
 outline_pts = [
     [-13.45, 97.95],
     [-23.39, 97.08],
@@ -234,13 +236,13 @@ function fn_for(r, seg) = max(16, ceil(2 * PI * r / seg));
 module outline_region(seg) {
     offset(r = -notch_r, $fn = fn_for(notch_r, seg)) offset(delta = notch_r)
         offset(r = tip_r, $fn = fn_for(tip_r, seg)) offset(delta = -tip_r)
-            polygon(outline_pts);
+            scale(size_k) polygon(outline_pts);
 }
 
 module feature_region(k, seg) {
     offset(r = -3, $fn = fn_for(3, seg)) offset(delta = 3)
         offset(r = pocket_r, $fn = fn_for(pocket_r, seg)) offset(delta = -pocket_r)
-            polygon(pocket_pts);
+            scale(size_k) polygon(pocket_pts);
 }
 
 module feature_cut(k, seg) {

@@ -29,7 +29,7 @@ STRICT OUTPUT RULES:
    // === UNITS ===
    // units: mm
    // === PARAMETERS ===
-   // snake_case variables with trailing comments
+   // snake_case variables, each a plain number with a trailing comment: name = 120; // meaning, mm
    // === ASSUMPTIONS ===
    // guesses and unreadable dimensions
    // === MODEL ===
@@ -39,6 +39,7 @@ STRICT OUTPUT RULES:
 
 3. OpenSCAD code must define:
    - blank_x, blank_y, blank_thick (overall stock)
+   - size_x, size_y (finished part extents; the outline and the pockets must scale with them)
    - thick (part height)
    - pocket_depth (if pocket exists)
    - module outline_region(seg)  // 2D polygon/offset/hull of outer contour

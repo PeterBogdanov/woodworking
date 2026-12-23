@@ -39,7 +39,8 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] Time estimate with machine acceleration, fewer retracts between levels
 
 ## Bugs
-- [ ] A shape made from a sketch shows no parameters in the job editor: it needs the part size and the blank size X × Y × Z by default
+- [ ] Local models are not good enough. Of the sketches made on 2026-12-22 one came out as rotated squares calling an undefined module, another as a self-crossing polygon instead of a star; about half of 75 locale strings translated by `qwen3-coder:30b` had to be rewritten. Take them out of the sketch tab and the routing table, or replace them
+- [x] A shape made from a sketch shows no parameters in the job editor: it needs the part size and the blank size X × Y × Z by default
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement

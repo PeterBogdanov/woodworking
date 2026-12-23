@@ -298,7 +298,7 @@ def make_handler(root, user_jobs_dir=None):
 
         def _shapes(self):
             from .scad import runner
-            from .sweep import customizer_params
+            from .sweep import shape_params
             out = []
             if not os.path.isdir(shapes_dir):
                 return out
@@ -311,7 +311,7 @@ def make_handler(root, user_jobs_dir=None):
                     mtime = os.path.getmtime(full_p)
                 except OSError:
                     mtime = 0
-                params = [{"name": n, "default": d, "values": v} for n, d, v in customizer_params(full_p)]
+                params = shape_params(full_p)
                 out.append({"name": name, "file": "shapes/" + fn,
                             "mtime": mtime,
                             "presets": runner.read_presets(os.path.join(shapes_dir, name + ".json")),

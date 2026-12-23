@@ -184,14 +184,14 @@ function paramKind(p) {
   if (typeof d === 'number' || (typeof d === 'string' && d.trim() !== '' && isFinite(Number(d)))) return { type: 'number' };
   return { type: 'text' };
 }
-/* Локализованное имя/подсказка параметра фигуры (fallback — имя переменной). */
-function paramLabel(shape, name) {
-  var k = 'param.' + shape + '.' + name;
-  return (BoardcamI18n.has(k)) ? t(k) : name;
+/* Localized parameter name: of the shape, then a common one, then the comment in the .scad file. */
+function paramLabel(shape, p) {
+  var own = 'param.' + shape + '.' + p.name, common = 'param.common.' + p.name;
+  return BoardcamI18n.has(own) ? t(own) : BoardcamI18n.has(common) ? t(common) : (p.label || p.name);
 }
-function paramHint(shape, name) {
-  var k = 'param.' + shape + '.' + name + '.hint';
-  return (BoardcamI18n.has(k)) ? t(k) : '';
+function paramHint(shape, p) {
+  var k = 'param.' + shape + '.' + p.name + '.hint';
+  return BoardcamI18n.has(k) ? t(k) : [p.name, p.label].filter(Boolean).join(': ');
 }
 
 /* ---------- библиотека (данные) ---------- */
@@ -489,7 +489,7 @@ function renderOverrides() {
       input.value = ''; setOverride(name, '', kind);
     } });
     tb.appendChild(h('tr', {}, [
-      h('td', { text: paramLabel(j.shape, name), title: paramHint(j.shape, name) }),
+      h('td', { text: paramLabel(j.shape, p), title: paramHint(j.shape, p) }),
       h('td', { class: 'preset-val', text: presetVal === '' ? '—' : presetVal }),
       h('td', {}, input),
       h('td', {}, clearBtn)
@@ -568,6 +568,7 @@ function requestPreview() {
       preview.svg.removeAttribute('height');
     }
     preview.detach = null;
+    showSizes(preview.svg);
     drawJobZones();
     previewDone(true);
   }, function () { previewDone(false); });
@@ -577,6 +578,14 @@ function previewDone(ok) {
   $('#preview-spin').hidden = true;
   if (!ok) { preview.lastUrl = ''; setErr($('#preview-error'), t('jobs.previewFailed', { url: previewUrl() })); }
   if (preview.queued) { preview.queued = false; requestPreview(); }
+}
+/* Part and blank size of the shape as OpenSCAD built it, whatever its parameters are. */
+function showSizes(svg) {
+  var text = [['jobs.partSize', 'data-part'], ['jobs.blankSize', 'data-blank']].map(function (r) {
+    var v = ((svg && svg.getAttribute(r[1])) || '').split(' ').map(Number);
+    return v.length === 3 && v.every(isFinite) ? t(r[0], { x: v[0], y: v[1], z: v[2] }) : '';
+  }).filter(Boolean).join(' · ');
+  $('#job-sizes').textContent = text;
 }
 /* Editable keep-out zones over the Jobs top view (machine coords, blank corner = X0Y0). */
 function drawJobZones() {

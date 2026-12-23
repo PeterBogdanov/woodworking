@@ -59,6 +59,44 @@ def customizer_params(script):
     return out
 
 
+_LITERAL = re.compile(r"""^\s*([A-Za-z_]\w*)\s*=\s*(-?\d+\.?\d*|"[^"]*"|true|false)\s*;\s*(?://\s*(.*?))?\s*$""")
+_SERVICE = {"export", "floor_style", "floor_steps", "seg_2d", "seg_3d"}     # выбирает сам boardcam
+
+
+def shape_params(script):
+    """Параметры формы для редактора: [{name, default, values, label}].
+
+    Кроме переменных с диапазоном в комментарии берутся и простые присваивания чисел и строк:
+    в скетчах от модели диапазонов нет. label - пояснение из комментария рядом или строкой выше."""
+    ranged = {n: (d, v) for n, d, v in customizer_params(script)}
+    out, hidden, above = [], False, ""
+    with open(script, encoding="utf-8") as f:
+        for line in f:
+            if re.match(r"^\s*(module|function)\b", line):
+                break
+            m = re.match(r"^\s*/\*\s*\[(.*?)\]\s*\*/", line)
+            if m:
+                hidden, above = m.group(1).strip().lower() == "hidden", ""
+                continue
+            text = re.match(r"^\s*//\s*(.*?)\s*$", line)
+            if text:
+                above = "" if re.match(r"^\W*$|^=", text.group(1)) else text.group(1)
+                continue
+            m = re.match(r"^\s*([A-Za-z_]\w*)\s*=", line)
+            name = m.group(1) if m else None
+            if name in ranged and not hidden:
+                default, values = ranged[name]
+                out.append({"name": name, "default": default, "values": values, "label": above})
+            elif name and not hidden and name not in _SERVICE:
+                m = _LITERAL.match(line)
+                if m:
+                    value = m.group(2)
+                    out.append({"name": name, "default": value.strip('"'), "label": m.group(3) or "",
+                                "values": ["true", "false"] if value in ("true", "false") else []})
+            above = ""
+    return out
+
+
 def _fmt(v):
     return ("%.6g" % v)
 

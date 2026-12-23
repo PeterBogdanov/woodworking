@@ -13,6 +13,7 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
     W = blank.size_x * scale + 120
     H = blank.size_y * scale + 120
     cx, cy = W / 2.0 + 10, H / 2.0 + 10
+    x0, y0, x1, y1 = design.outline.bbox()
 
     def T(p):
         return (cx + p[0] * scale, cy - p[1] * scale)
@@ -20,8 +21,9 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
     # data-mm-*: where blank-corner machine X0 Y0 lies in svg units and svg units per mm,
     # so the UI can overlay editable keep-out zones (they use blank-corner coords).
     o = ['<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f"'
-         ' data-mm-x0="%.2f" data-mm-y0="%.2f" data-mm-k="%g">'
-         % (W, H, W, H, cx - blank.size_x / 2.0 * scale, cy + blank.size_y / 2.0 * scale, scale),
+         ' data-mm-x0="%.2f" data-mm-y0="%.2f" data-mm-k="%g" data-part="%g %g %g" data-blank="%g %g %g">'
+         % (W, H, W, H, cx - blank.size_x / 2.0 * scale, cy + blank.size_y / 2.0 * scale, scale,
+            round(x1 - x0, 1), round(y1 - y0, 1), design.thick, blank.size_x, blank.size_y, blank.thick),
          '<rect width="100%" height="100%" fill="#f7f2e8"/>']
     o.append('<defs><marker id="ax-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d00"/></marker></defs>')
     bx, by = blank.size_x / 2.0, blank.size_y / 2.0

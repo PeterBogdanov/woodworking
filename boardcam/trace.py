@@ -591,6 +591,8 @@ bowl_r = {bowl_r};
 
 // ---------------------------------------------------------------- геометрия ---
 
+// точки записаны для этого размера; size_x и size_y его растягивают
+size_k = [size_x / {size_x}, size_y / {size_y}];
 outline_pts = [
 {outline_points_str}
 ];
@@ -602,7 +604,7 @@ function fn_for(r, seg) = max(16, ceil(2 * PI * r / seg));
 module outline_region(seg) {{
     offset(r = -notch_r, $fn = fn_for(notch_r, seg)) offset(delta = notch_r)
         offset(r = tip_r, $fn = fn_for(tip_r, seg)) offset(delta = -tip_r)
-            polygon(outline_pts);
+            scale(size_k) polygon(outline_pts);
 }}
 
 {feature_region_module}
@@ -689,7 +691,7 @@ def generate_scad(trace_result: TraceResult, spec: SketchSpec) -> str:
         feature_region_module = """module feature_region(k, seg) {
     offset(r = -3, $fn = fn_for(3, seg)) offset(delta = 3)
         offset(r = pocket_r, $fn = fn_for(pocket_r, seg)) offset(delta = -pocket_r)
-            polygon(pocket_pts);
+            scale(size_k) polygon(pocket_pts);
 }"""
         model_feature_cuts = "feature_cut(1, seg_3d);"
         features_echo_list = '[["pocket", 1, ["svg", "pocket:1"], pocket_depth, bowl_r]]'

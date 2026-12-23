@@ -1,12 +1,13 @@
 import pytest
 from types import SimpleNamespace
+from boardcam.design.model import Blank, Outline
 from boardcam.preview.topview import topview_svg
 
 
 def test_no_keepouts_output_unchanged():
-    blank = SimpleNamespace(size_x=200.0, size_y=100.0, origin="center")
-    outline = SimpleNamespace(kind="circle", dia=50.0)
-    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    blank = Blank(200.0, 100.0, 20.0, origin="center")
+    outline = Outline("circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, thick=20.0, shape="t", source={})
     paths = [("profile", [(0, 0), (10, 0), (10, 10)])]
     
     svg1 = topview_svg(design, [], paths, lang="en")
@@ -18,9 +19,9 @@ def test_no_keepouts_output_unchanged():
 
 
 def test_zone_status_styles():
-    blank = SimpleNamespace(size_x=200.0, size_y=100.0, origin="center")
-    outline = SimpleNamespace(kind="circle", dia=50.0)
-    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    blank = Blank(200.0, 100.0, 20.0, origin="center")
+    outline = Outline("circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, thick=20.0, shape="t", source={})
     paths = [("profile", [(0, 0), (10, 0), (10, 10)])]
     
     keepouts = [
@@ -43,9 +44,9 @@ def test_zone_status_styles():
 
 
 def test_toolpaths_not_shifted_by_zones():
-    blank = SimpleNamespace(size_x=200.0, size_y=100.0, origin="center")
-    outline = SimpleNamespace(kind="circle", dia=50.0)
-    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    blank = Blank(200.0, 100.0, 20.0, origin="center")
+    outline = Outline("circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, thick=20.0, shape="t", source={})
     paths = [("profile", [(0, 0), (10, 0), (10, 10)])]
     
     svg_with_zones = topview_svg(design, [], paths, lang="en", keepouts=[{"id": "a", "ring": [(-90,-40),(-70,-40),(-70,-20),(-90,-20)], "z": 10, "status": "ok"}])
@@ -62,9 +63,9 @@ def test_toolpaths_not_shifted_by_zones():
 
 
 def test_id_is_escaped():
-    blank = SimpleNamespace(size_x=200.0, size_y=100.0, origin="center")
-    outline = SimpleNamespace(kind="circle", dia=50.0)
-    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    blank = Blank(200.0, 100.0, 20.0, origin="center")
+    outline = Outline("circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, thick=20.0, shape="t", source={})
     paths = [("profile", [(0, 0), (10, 0), (10, 10)])]
     
     keepouts = [{"id": '<x&"y>', "ring": [(-90,-40),(-70,-40),(-70,-20),(-90,-20)], "z": 10, "status": "ok"}]
@@ -76,9 +77,9 @@ def test_id_is_escaped():
 
 
 def test_clearance_band():
-    blank = SimpleNamespace(size_x=200.0, size_y=100.0, origin="center")
-    outline = SimpleNamespace(kind="circle", dia=50.0)
-    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    blank = Blank(200.0, 100.0, 20.0, origin="center")
+    outline = Outline("circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, thick=20.0, shape="t", source={})
     paths = [("profile", [(0, 0), (10, 0), (10, 10)])]
     
     clearance = ([(0,0),(10,0),(10,10)], 4.0)
@@ -90,9 +91,9 @@ def test_clearance_band():
 
 
 def test_legend():
-    blank = SimpleNamespace(size_x=200.0, size_y=100.0, origin="center")
-    outline = SimpleNamespace(kind="circle", dia=50.0)
-    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    blank = Blank(200.0, 100.0, 20.0, origin="center")
+    outline = Outline("circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, thick=20.0, shape="t", source={})
     paths = [("profile", [(0, 0), (10, 0), (10, 10)])]
     
     keepouts = [{"id": "a", "ring": [(-90,-40),(-70,-40),(-70,-20),(-90,-20)], "z": 10, "status": "ok"}]
@@ -106,9 +107,9 @@ def test_svg_maps_machine_coords():
     from boardcam.selection.rules import _keepout_ring
     import re
     
-    blank = SimpleNamespace(size_x=249.0, size_y=208.0, origin="corner")
-    outline = SimpleNamespace(kind="circle", dia=50.0)
-    design = SimpleNamespace(blank=blank, outline=outline, shape="t", source={})
+    blank = Blank(249.0, 208.0, 20.0, origin="corner")
+    outline = Outline("circle", dia=50.0)
+    design = SimpleNamespace(blank=blank, outline=outline, thick=20.0, shape="t", source={})
     
     zone = {'kind':'rect','x0':10,'y0':20,'x1':40,'y1':60}
     ring = _keepout_ring(zone, 124.5, 104)
