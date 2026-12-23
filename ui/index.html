@@ -94,7 +94,7 @@
         <div class="card-head"><h2 id="job-editor-title" data-i18n="jobs.editorTitle"></h2></div>
         <div class="grid2">
           <label><span data-i18n="common.name"></span>
-            <input id="job-name" type="text" autocomplete="off" spellcheck="false" placeholder="board_01" pattern="[A-Za-z0-9_.-]+">
+            <input id="job-name" type="text" autocomplete="off" spellcheck="false" maxlength="64">
             <small class="hint" data-i18n="jobs.nameHint"></small>
           </label>
           <label><span data-i18n="jobs.shape"></span> <span class="with-thumb"><span id="job-shape-thumb"></span><select id="job-shape"></select></span></label>
@@ -247,7 +247,7 @@
           </label>
           <label><span data-i18n="sheetjob.gap"></span> <input id="sheet-gap" type="number" min="0" step="0.5"></label>
           <label><span data-i18n="sheetjob.name"></span>
-            <input id="sheet-name" type="text" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_\-][A-Za-z0-9_.\-]*">
+            <input id="sheet-name" type="text" autocomplete="off" spellcheck="false" maxlength="64">
           </label>
           <label><span data-i18n="jobs.programs"></span>
             <select id="sheet-programs">

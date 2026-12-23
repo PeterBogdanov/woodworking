@@ -136,6 +136,7 @@ def test_names_unsaved_work_and_outdated_results(tmp_path):
     # a name that cannot be saved leads to its field
     assert out["noName"] == [text["jobs.needName"], 0, "job-name", 0]
     assert out["badName"] == [text["jobs.badName"], 0, 0]
+    assert out["anyName"] == ["\u0417\u0432\u0435\u0437\u0434\u0430_2", 2, "", 3]
     # another job is replaced only after an answer, the job itself without a question
     assert out["replace"] == [text["jobs.confirmReplace"].format(name="j1"), 0] and out["cancelled"] == [None, 0]
     assert out["replaced"] == [None, 1] and out["own"] == [None, 2]

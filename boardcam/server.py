@@ -44,6 +44,7 @@ import sys
 import tempfile
 import time
 import traceback
+import unicodedata
 import urllib.parse
 
 def _load_env_fallback():
@@ -68,7 +69,8 @@ from .library import store
 from .jobs import jobfile
 from .jobs import run as runmod
 
-SAFE = re.compile(r"^[A-Za-z0-9_.\-]{1,80}$")
+SAFE = re.compile(r"[A-Za-z0-9_.\-]{1,80}\Z")
+PART = re.compile(r"[\w.\-]{1,80}\Z")      # часть адреса: имя задания может быть на любом языке
 RUN_FILES = re.compile(r"^(nc/[A-Za-z0-9_.\-]+\.nc|report\.txt|job_sheet\.md|preview\.(?:svg|png)|model\.stl|machined\.bin|design\.json|run\.zip)$")
 UI_EXT = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
@@ -198,10 +200,11 @@ def make_handler(root, user_jobs_dir=None):
             parsed = urllib.parse.urlparse(self.path)
             q = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
             path = parsed.path
-            parts = [p for p in path.split("/") if p]
+            # сначала делим, потом раскрываем %XX: «%2F» не станет разделителем
+            parts = [unicodedata.normalize("NFC", urllib.parse.unquote(p)) for p in path.split("/") if p]
             self.lang = i18n.resolve_lang(self.headers.get("Accept-Language"), q)
             try:
-                if any(p in (".", "..") or not SAFE.match(p) for p in parts):
+                if any(p in (".", "..") or not PART.match(p) for p in parts):
                     raise ApiError(404, "errors.http.not_found")
                 self._dispatch(method, path, parts, q)
             except ApiError as e:
@@ -964,7 +967,8 @@ def make_handler(root, user_jobs_dir=None):
                 if os.path.isdir(out_dir):
                     for job in sorted(os.listdir(out_dir)):
                         jd = os.path.join(out_dir, job)
-                        if job.startswith(".") or not os.path.isdir(jd) or not SAFE.match(job):
+                        job = unicodedata.normalize("NFC", job)
+                        if job.startswith(".") or not os.path.isdir(jd) or not PART.match(job):
                             continue
                         for stamp in sorted(os.listdir(jd), reverse=True):
                             meta = os.path.join(jd, stamp, "design.json")
@@ -1005,7 +1009,7 @@ def make_handler(root, user_jobs_dir=None):
             for it in runs:
                 it = it if isinstance(it, dict) else {}
                 job, stamp = str(it.get("job") or ""), str(it.get("stamp") or "")
-                if not SAFE.match(job) or not SAFE.match(stamp) or stamp.endswith(".tmp"):
+                if not PART.match(job) or not SAFE.match(stamp) or stamp.endswith(".tmp"):
                     failed.append({"job": job, "stamp": stamp, "reason": "name"})
                     continue
                 full = os.path.realpath(os.path.join(base, job, stamp))

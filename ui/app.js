@@ -4,7 +4,8 @@
 
 var ROLES = ['rough', 'finish', 'rest', 'clear', 'engrave', 'profile', 'groove', 'roundover', 'surface'];
 var TOOL_TYPES = ['flat', 'bowl', 'ball', 'vee', 'surfacing', 'roundover'];
-var NAME_RE = /^[A-Za-z0-9_.-]+$/;
+var NAME_RE = /^[A-Za-z0-9_.-]+$/;               // a shape: the name of an OpenSCAD file
+var JOB_RE = /^[\p{L}\p{N}_.-]{1,64}$/u;         // a job: letters of any language
 
 var state = {
   shapes: [],
@@ -744,9 +745,11 @@ function jobBusy(on, statusNode) {
   state.busy = on;
   emit('busy');
 }
+/* Spaces are typed without thinking, in the name of a file and a folder they become "_". */
+function jobName(value) { return value.normalize('NFC').trim().replace(/\s+/g, '_'); }
 function readJobFromForm() {
   var j = state.job;
-  j.name = $('#job-name').value.trim();
+  j.name = jobName($('#job-name').value);
   j.notes = $('#job-notes').value;
   j.options.flatten = $('#job-flatten').value;
   j.options.profile_mode = $('#job-profile').value;
@@ -760,7 +763,7 @@ async function saveJob(replace) {
   readJobFromForm();
   var errNode = $('#job-error'); setErr(errNode, '');
   $('#job-ask').hidden = true;
-  if (!NAME_RE.test(j.name)) {
+  if (!JOB_RE.test(j.name)) {
     setErr(errNode, t(j.name ? 'jobs.badName' : 'jobs.needName'));
     emit('name');
     $('#job-name').focus();
@@ -987,7 +990,7 @@ function renderGenerate(res, seconds, target) {
 
 function initJobs() {
   $('#job-new').addEventListener('click', function () { replaceJob(newJob); });
-  $('#job-name').addEventListener('input', function () { state.job.name = this.value.trim(); });
+  $('#job-name').addEventListener('input', function () { state.job.name = jobName(this.value); });
   $('#job-shape').addEventListener('change', function () {
     var j = state.job, s = findShape(this.value);
     j.shape = this.value;

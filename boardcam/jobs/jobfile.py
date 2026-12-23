@@ -5,10 +5,12 @@ import json
 import os
 import re
 import math
+import unicodedata
 
 from .. import i18n
 
-_NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
+_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,64}\Z")         # фигура: имя файла OpenSCAD
+_JOB = re.compile(r"[\w.\-]{1,64}\Z")                  # задание: буквы любого языка
 
 _ART = re.compile(r"^\w[\w.\-]{0,95}\.(svg|dxf)\Z")      # рисунок в папке artwork
 
@@ -20,6 +22,12 @@ class JobError(ValueError):
         self.code = code
         self.params = dict(params) if params else None
         super().__init__(i18n.t(code, i18n.DEFAULT_LANG, **(self.params or {})))
+
+
+def job_name(name):
+    """Имя задания в одной записи: «й» из двух знаков и из одного - то же имя. Негодное имя -> None."""
+    name = unicodedata.normalize("NFC", str(name))
+    return name if _JOB.match(name) else None
 
 
 def _validate_keepouts(kos):
@@ -133,8 +141,10 @@ def validate_job(j, name=None):
             raise JobError("errors.job.mesh_path")
     elif not out["shape"] or not _NAME.match(str(out["shape"])):
         raise JobError("errors.job.no_shape")
-    if not _NAME.match(str(out["name"])):
+    name = job_name(out["name"])
+    if name is None:
         raise JobError("errors.job.bad_name", {"name": out["name"]})
+    out["name"] = name
     if out["preset"] is not None and not isinstance(out["preset"], str):
         raise JobError("errors.job.preset")
     if not isinstance(out["overrides"], dict) or not isinstance(out["tools"], dict) or not isinstance(out["options"], dict):

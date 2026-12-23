@@ -168,7 +168,7 @@ function create(opts) {
     renderKeepouts();
     draw();
   }
-  $('name').addEventListener('input', function () { form.name = this.value.trim(); changed(); });
+  $('name').addEventListener('input', function () { form.name = this.value.normalize('NFC').trim().replace(/\s+/g, '_'); changed(); });
   $('gap').addEventListener('input', function () { form.gap = Math.max(0, parseFloat(this.value) || 0); changed(); });
   ['x', 'y', 'z'].forEach(function (k, i) {
     $('blank-' + k).addEventListener('input', function () {

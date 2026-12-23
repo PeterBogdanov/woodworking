@@ -135,7 +135,7 @@ async function saveScene(out) {
   out.fresh = $('#job-name').value;
   // no name, a bad name: the step with the field opens
   await step(2); await click('#job-save'); out.noName = [$('#job-error').textContent, at(), doc.activeElement.id, saves()];
-  await field('#job-name', 'a b', 'change'); await step(1); await click('#job-save'); out.badName = [$('#job-error').textContent, at(), saves()];
+  await field('#job-name', 'a/b', 'change'); await step(1); await click('#job-save'); out.badName = [$('#job-error').textContent, at(), saves()];
   const asks = () => { const e = new Ev('beforeunload'); (box.on.beforeunload || []).forEach(f => f(e)); return e.defaultPrevented; };
   out.closing = [asks()];
   // the name of another job
@@ -153,6 +153,8 @@ async function saveScene(out) {
   await click('#surf-generate'); const wrong = () => $$('.number-error').map(e => e.closest('label').querySelector('input').id + ': ' + e.textContent).join(); out.empty = [wrong(), doc.activeElement.id, calls.filter(c => c[1] === '/api/surface').length];
   await field('#surf-depth', '0'); await click('#surf-generate'); out.empty.push(wrong());
   await field('#surf-depth', '2'); $('#surf-generate').click(); await field('#surf-depth', '3'); await wait(60); out.surface.push(vis($('#surf-result-card'))); out.empty.push(wrong());
+  // a name in any language, spaces are replaced
+  await field('#job-name', ' \u0417\u0432\u0435\u0437\u0434\u0430  2 '); out.anyName = [box.BoardcamApp.state.job.name, saves()]; await click('#job-save'); out.anyName.push($('#job-error').textContent, saves());
 }
 const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEvent(new Ev('change', { bubbles: true })); await wait(40); };
 (async () => {

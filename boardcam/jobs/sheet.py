@@ -13,6 +13,7 @@ import os
 import re
 import tempfile
 import time
+import unicodedata
 
 import numpy as np
 import shapely
@@ -42,7 +43,7 @@ MAX_PARTS = 99
 KINDS = ("rough", "finish", "rest", "clear", "engrave", "groove", "roundover", "profile")   # order of the files
 OWN_OPTIONS = ("count", "gap", "keepouts", "keepout_profile", "programs")     # the sheet has its own, the job's are not used
 
-_NAME = re.compile(r"[A-Za-z0-9_\-][A-Za-z0-9_.\-]{0,63}")
+_NAME = re.compile(r"[\w\-][\w.\-]{0,63}")
 
 
 class SheetError(ValueError):
@@ -63,7 +64,8 @@ def validate(body):
     if not isinstance(body, dict):
         bad("object")
     name = body.get("name") or "sheet"
-    if not isinstance(name, str) or not _NAME.fullmatch(name):
+    name = unicodedata.normalize("NFC", name) if isinstance(name, str) else ""
+    if not _NAME.fullmatch(name):
         bad("name")
     parts = body.get("parts")
     if not isinstance(parts, list):

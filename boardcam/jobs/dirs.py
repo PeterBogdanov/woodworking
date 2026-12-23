@@ -62,7 +62,8 @@ class JobDirs:
         return [self.user, self.examples]
 
     def find(self, name):
-        if not jobfile._NAME.match(name):
+        name = jobfile.job_name(name)
+        if name is None:
             return None
         user_path = os.path.join(self.user, name + '.json')
         if os.path.isfile(user_path):
@@ -73,7 +74,8 @@ class JobDirs:
         return None
 
     def source(self, name):
-        if not jobfile._NAME.match(name):
+        name = jobfile.job_name(name)
+        if name is None:
             return None
         user_path = os.path.join(self.user, name + '.json')
         if os.path.isfile(user_path):
@@ -107,7 +109,8 @@ class JobDirs:
         return jobfile.save_job(job, self.user)
 
     def delete(self, name):
-        if not jobfile._NAME.match(name):
+        name = jobfile.job_name(name)
+        if name is None:
             return False
         user_path = os.path.join(self.user, name + '.json')
         if os.path.isfile(user_path):
