@@ -65,7 +65,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] After an edit of the job, the library or the shape file the page kept showing the old plan and the old OK verdict
 - [x] Saving the roundover bit in the Library tab erased its role, because the form did not know it
 - [ ] The message about a successful import is shown in the error style
-- [ ] The example job `clamp-test` (shape `board_v3`) does not build: pocket 1 has no area left after filleting
+- [x] The example job `clamp-test` (shape `board_v3`) does not build: pocket 1 has no area left after filleting
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement
