@@ -11,6 +11,7 @@
   <div class="brand">boardcam <span class="ver">{{VERSION}}</span></div>
   <nav class="tabs">
     <button type="button" class="tab active" data-tab="jobs" data-i18n="nav.jobs"></button>
+    <button type="button" class="tab" data-tab="sheet" data-i18n="nav.sheet"></button>
     <button type="button" class="tab" data-tab="sketch" data-i18n="nav.sketch"></button>
     <button type="button" class="tab" data-tab="surface" data-i18n="nav.surface"></button>
     <button type="button" class="tab" data-tab="relief" data-i18n="nav.relief"></button>
@@ -205,6 +206,62 @@
       <div class="card" id="gen-panel" hidden>
         <h2 data-i18n="generate.title"></h2>
         <div id="gen-body"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Лист: разные детали на одной заготовке ===== -->
+<section id="tab-sheet" hidden>
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h2 data-i18n="sheetjob.title"></h2>
+        <p class="hint" data-i18n="sheetjob.hint"></p>
+        <div id="sheet-parts"></div>
+        <button type="button" id="sheet-add" class="btn small" data-i18n="sheetjob.add"></button>
+        <div class="grid2" style="margin-top:12px">
+          <label><span data-i18n="sheetjob.blank"></span>
+            <span class="sheet-blank">
+              <input id="sheet-blank-x" type="number" min="1" step="any" aria-label="X">
+              <input id="sheet-blank-y" type="number" min="1" step="any" aria-label="Y">
+              <input id="sheet-blank-z" type="number" min="1" step="any" aria-label="Z">
+            </span>
+          </label>
+          <label><span data-i18n="sheetjob.gap"></span> <input id="sheet-gap" type="number" min="0" step="0.5"></label>
+          <label><span data-i18n="sheetjob.name"></span>
+            <input id="sheet-name" type="text" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_\-][A-Za-z0-9_.\-]*">
+          </label>
+          <label><span data-i18n="jobs.programs"></span>
+            <select id="sheet-programs">
+              <option value="separate" data-i18n="jobs.programsSeparate"></option>
+              <option value="single" data-i18n="jobs.programsSingle"></option>
+            </select>
+          </label>
+          <label class="chk"><input type="checkbox" id="sheet-rotate"> <span data-i18n="sheetjob.rotate"></span></label>
+        </div>
+        <div class="btns">
+          <button type="button" id="sheet-lay-out" class="btn primary" data-i18n="sheetjob.layout"></button>
+          <button type="button" id="sheet-generate" class="btn" data-i18n="sheetjob.generate"></button>
+          <span id="sheet-status" class="status"></span>
+        </div>
+        <div id="sheet-error" class="errline" hidden></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="keepouts.title"></h3>
+        <small class="hint" data-i18n="keepouts.hint"></small>
+        <div id="sheet-keepouts" class="tbl-wrap"></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h2 data-i18n="jobs.topView"></h2>
+        <div id="sheet-layout"></div>
+        <p id="sheet-summary" class="hint"></p>
+      </div>
+      <div class="card" id="sheet-gen-panel" hidden>
+        <h2 data-i18n="generate.title"></h2>
+        <div id="sheet-gen-body"></div>
       </div>
     </div>
   </div>
@@ -579,6 +636,7 @@
 <script src="/ui/playback_view.js?v={{VERSION}}"></script>
 <script src="/ui/keepouts.js?v={{VERSION}}"></script>
 <script src="/ui/relief_layout.js?v={{VERSION}}"></script>
+<script src="/ui/sheet.js?v={{VERSION}}"></script>
 <script src="/ui/app.js?v={{VERSION}}"></script>
 </body>
 </html>

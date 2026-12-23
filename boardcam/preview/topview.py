@@ -7,8 +7,10 @@ from xml.sax.saxutils import quoteattr, escape
 COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'rest': '#ff9500', 'clear': '#7a5cff', 'engrave': '#d02090', 'surface': '#999'}
 
 
-def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepouts=None, clearance=None):
-    """pockets - карманы CAM (с .rings); paths - [(роль, [(x,y),...]), ...]."""
+def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepouts=None, clearance=None,
+                parts=None):
+    """pockets - карманы CAM (с .rings); paths - [(роль, [(x,y),...]), ...];
+    parts - [(подпись, контур)] листа с разными деталями: рисуются вместо контура дизайна."""
     blank = design.blank
     W = blank.size_x * scale + 120
     H = blank.size_y * scale + 120
@@ -31,7 +33,11 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
              % (cx - bx * scale, cy - by * scale, 2 * bx * scale, 2 * by * scale))
 
 
-    if design.outline.kind == 'circle':
+    if parts:
+        for _, ring in parts:
+            d = "M " + " L ".join("%.2f,%.2f" % T(p) for p in ring) + " Z"
+            o.append('<path d="%s" class="part" fill="#c9a271" stroke="#8a6a42" stroke-width="1.5"/>' % d)
+    elif design.outline.kind == 'circle':
         o.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="#c9a271" stroke="#8a6a42" stroke-width="1.5"/>'
                  % (cx, cy, design.outline.dia / 2 * scale))
     else:
@@ -80,6 +86,11 @@ def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepou
         step = max(1, len(pts) // 3000)
         d = "M " + " L ".join("%.2f,%.2f" % T(p) for p in pts[::step])
         o.append('<path d="%s" fill="none" stroke="%s" stroke-width="0.5" opacity="0.8"/>' % (d, COLORS.get(kind, '#000')))
+
+    for label, ring in parts or ():
+        x, y = T(((min(p[0] for p in ring) + max(p[0] for p in ring)) / 2.0, (min(p[1] for p in ring) + max(p[1] for p in ring)) / 2.0))
+        o.append('<text x="%.1f" y="%.1f" text-anchor="middle" font-family="monospace" font-size="14" font-weight="bold" fill="#222" '
+                 'stroke="#fff" stroke-width="3" paint-order="stroke">%s</text>' % (x, y, escape(label)))
 
     # Machine axis arrows on top: X to the right, Y away from the operator
     if blank.origin == 'corner':

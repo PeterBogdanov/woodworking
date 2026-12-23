@@ -136,6 +136,7 @@ function showTab(name) {
   if (name === 'surface') loadSurfaceTools();
   if (name === 'relief') loadReliefTools();
   if (name === 'sketch') loadSketchModels();
+  if (name === 'sheet') loadJobs().then(function () { state.sheet.refreshJobs(); });
 }
 
 /* ---------- doctor ---------- */
@@ -848,8 +849,8 @@ async function generateJob() {
     jobBusy(false, null);
   }
 }
-function renderGenerate(res, seconds) {
-  var body = clear($('#gen-body'));
+function renderGenerate(res, seconds, target) {
+  var body = clear(target || $('#gen-body'));
   if (res.refused) {
     body.appendChild(h('div', { class: 'banner bad', text: t('generate.refused') }));
     ((res.plan && res.plan.refusals) || []).forEach(function (r) { body.appendChild(msgLine(Object.assign({}, r, { level: 'error' }))); });
@@ -1983,8 +1984,25 @@ function reRenderTranslatables() {
   if (state.openRun && !$('#run-detail').hidden) openRun(state.openRun);
   if (state.lastPlan && !$('#plan-panel').hidden) renderPlan(state.lastPlan);
   if (state.lastGen && !$('#gen-panel').hidden) renderGenerate(state.lastGen.res, state.lastGen.seconds);
+  if (state.sheet) state.sheet.render();
+  if (state.lastSheet) state.lastSheet();
   var sel = $('#lang');
   if (sel) sel.value = BoardcamI18n.getLang();
+}
+
+/* ---------- разные детали на одной заготовке ---------- */
+function initSheet() {
+  var storage = null;
+  try { storage = window.localStorage; } catch (e) { /* storage is switched off in the browser */ }
+  state.sheet = window.BoardcamSheet.create({
+    root: $('#tab-sheet'), h: h, t: t, api: api, setErr: setErr, spinner: spinner, storage: storage,
+    jobs: function () { return state.jobs.filter(function (j) { return !j.error; }).map(function (j) { return j.name; }); },
+    show: function (res, seconds) {
+      $('#sheet-gen-panel').hidden = false;
+      state.lastSheet = function () { renderGenerate(res, seconds, $('#sheet-gen-body')); };
+      state.lastSheet();
+    }
+  });
 }
 
 /* ---------- photo to relief ---------- */
@@ -2202,7 +2220,7 @@ function initRelief() {
 /* ---------- старт ---------- */
 async function init() {
   $all('.tab').forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); }); });
-  initJobs(); initLibrary(); initRuns(); initSurface(); initSketch(); initRelief();
+  initJobs(); initLibrary(); initRuns(); initSurface(); initSketch(); initRelief(); initSheet();
   await Promise.all([loadDoctor(), loadShapes(), loadLibrary()]);
   loadSurfaceTools();
   loadReliefTools();

@@ -251,3 +251,12 @@ ul.files li { margin: 2px 0; }
 .rl-img { opacity: 0.85; }
 .rl-origin { fill: #d00; }
 .rl-label { fill: var(--muted); pointer-events: none; user-select: none; }
+
+/* лист из разных деталей */
+.sheet-part { display: flex; gap: 8px; align-items: flex-end; margin: 6px 0; }
+.sheet-part label { flex: 0 0 90px; }
+.sheet-part .sheet-job { flex: 1 1 auto; min-width: 0; }
+.sheet-blank { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sheet-outline { fill: #c9a271; stroke: #8a6a42; vector-effect: non-scaling-stroke; }
+.sheet-pocket { fill: #a97e4c; fill-rule: evenodd; pointer-events: none; }
+.sheet-label { fill: #222; font-family: monospace; pointer-events: none; user-select: none; }

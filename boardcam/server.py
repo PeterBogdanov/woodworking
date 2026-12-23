@@ -16,6 +16,9 @@
   GET  /api/jobs, /api/jobs/<name>; POST /api/jobs (сохранить); DELETE /api/jobs/<name>
   POST /api/plan                  тело = задание -> {design, plan}
   POST /api/generate              тело = задание -> {ok, verdict, report, files, run}
+  POST /api/sheet/layout          {name, parts: [{job, count}], blank: [x, y, z], gap, rotate, programs, keepouts}
+                                  -> {placed, left, total, used, blank, gap, border}: разные задания на одной заготовке
+  POST /api/sheet/generate        то же тело -> раскладка и ответ как у /api/generate
   GET  /api/runs                  список прогонов (новые первыми)
   GET  /api/runs/<job>/<stamp>    design.json прогона
   GET  /runs/<job>/<stamp>/<file> файлы прогона (nc/*.nc, report.txt, job_sheet.md, preview.svg,
@@ -56,6 +59,7 @@ _load_env_fallback()
 
 from . import VERSION, full_version
 from . import i18n, paths
+from .design.model import Message
 from .library import store
 from .jobs import jobfile
 from .jobs import run as runmod
@@ -230,6 +234,8 @@ def make_handler(root, user_jobs_dir=None):
                 return self._plan()
             if method == "POST" and parts == ["api", "generate"]:
                 return self._generate()
+            if method == "POST" and parts in (["api", "sheet", "layout"], ["api", "sheet", "generate"]):
+                return self._sheet(parts[2] == "generate")
             if method == "POST" and parts == ["api", "surface"]:
                 return self._surface()
             if method == "GET" and parts == ["api", "surface", "download"]:
@@ -573,11 +579,28 @@ def make_handler(root, user_jobs_dir=None):
             if res is None:
                 return self._json({"ok": False, "refused": True, "plan": plan.to_dict(),
                                    "design_messages": [m.to_dict() for m in design.messages]})
-            base = "/runs/%s/%s/" % (job["name"], res.stamp)
+            return self._json(dict(self._run_answer(job["name"], res), plan=plan.to_dict()))
+
+        def _run_answer(self, name, res):
+            base = "/runs/%s/%s/" % (name, res.stamp)
             files = [dict(f, url=base + "nc/" + f["name"]) for f in res.files]
-            return self._json({"ok": res.ok, "verdict": res.verdict, "report": res.report, "files": files,
-                               "run": {"job": job["name"], "stamp": res.stamp, "url": base},
-                               "plan": plan.to_dict()})
+            return {"ok": res.ok, "verdict": res.verdict, "report": res.report, "files": files,
+                    "run": {"job": name, "stamp": res.stamp, "url": base}}
+
+        def _sheet(self, generate):
+            from .jobs import sheet as sheetmod
+            try:
+                request = sheetmod.validate(self._body())
+                if not generate:
+                    sheet = sheetmod.lay_out(sheetmod.prepare(request, jobs, root, self._lib(), self.lang, art_dir=art_dir))
+                    return self._json(sheet.to_dict())
+                sheet, res = sheetmod.run_sheet(request, jobs, root, self._lib(), lang=self.lang, art_dir=art_dir)
+            except (sheetmod.SheetError, jobfile.JobError) as e:
+                raise ApiError(400, e.code, e.params)
+            if res is None:
+                left = Message("error", "errors.sheet.fit", params={"list": sheetmod.listed(sheet.left)})
+                return self._json(dict(sheet.to_dict(), ok=False, refused=True, plan={"refusals": [left.to_dict()], "notes": []}))
+            return self._json(dict(sheet.to_dict(), **self._run_answer(request["name"], res)))
 
         def _surface(self):
             from .surface import generate, _Blank, surface_preview_svg

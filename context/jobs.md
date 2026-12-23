@@ -10,4 +10,8 @@ run.py: run_job -> design_for_job (OpenSCAD or STL/mesh) -> rules.plan -> genera
 - report (Report) + job_sheet.md + preview.svg + model.stl + machined.bin + run.zip;
 - design.json (run metadata).
 
+sheet.py: different saved jobs on one blank. validate -> prepare (loads the jobs, refuses) -> lay_out (cam/sheet_nest.py) -> generate:
+every (job, turn) is planned and checked by the code of run.py with the geometry already turned (design/transform.py), then operations
+are merged by kind and bit; verify/sheet.py reads the written .nc back and measures every cut against the other parts.
+
 jobsheet.py: job sheet (markdown). package.py: zip.

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Чтение STL (двоичного и текстового) в список треугольников."""
+"""Чтение STL (двоичного и текстового) в список треугольников, запись двоичного."""
 
 import struct
+
+import numpy as np
 
 
 def load_stl(path):
@@ -38,6 +40,17 @@ def _ascii(text):
                 tris.append(tuple(cur))
                 cur = []
     return tris
+
+
+def save_stl(path, tris):
+    """Двоичный STL из треугольников (n, 3, 3)."""
+    tris = np.asarray(tris, np.float32).reshape(-1, 3, 3)
+    normal = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+    rows = np.zeros(len(tris), np.dtype([("normal", "<f4", 3), ("tri", "<f4", (3, 3)), ("attr", "<u2")]))
+    rows["normal"], rows["tri"] = normal, tris
+    with open(path, "wb") as f:
+        f.write(b"boardcam".ljust(80) + struct.pack("<I", len(tris)) + rows.tobytes())
 
 
 def bounds(tris):

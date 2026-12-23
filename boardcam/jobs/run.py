@@ -61,26 +61,16 @@ def machine_offset(blank):
     return (0.0, 0.0)
 
 
-def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_heightmap=None, stamp=None, lang=None):
-    """Полный прогон в каталог run_dir (создаётся атомарно: <run_dir>.tmp -> run_dir)."""
-    if not plan.ok:
-        raise ValueError("план содержит отказы: " + "; ".join(m.resolved(lang) for m in plan.refusals))
-    t_start = time.time()
-    cfg = plan.cfg
-    blank = design.blank
-    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
-    off = machine_offset(blank)
-    mat = plan.material
-    ctx = {"openscad_version": design.source.get("openscad_version", "?"), "shape": design.shape,
-           "preset": design.source.get("preset"), "job": job_name, "stamp": stamp, "blank": blank,
-           "material": localized(mat, "notes", lang) or localized(mat, "title", lang), "machine": lib.machine, "z_safe": cfg.z_retract,
-           "zero": redline.zero_note(blank, lang=lang)}
-    rep = Report(lang=lang)
-    res = RunResult()
-    res.stamp = stamp
+class Cut(object):
+    """Операции одного дизайна: G-code и то, что нужно проверкам."""
 
-    lint.selftest(blank, design.thick, cfg.profile_extra, cfg.z_retract)
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
 
+
+def cut_operations(design, plan, off, lang=None):
+    """Траектории всех операций плана -> Cut. off - центр детали на станке."""
+    cfg, blank = plan.cfg, design.blank
     pockets = [pk for pk, dp in plan.cam_pockets]
     depths = {pk.fid: dp.depth for pk, dp in plan.cam_pockets}
     fillets = {pk.fid: dp.floor_fillet_r for pk, dp in plan.cam_pockets}
@@ -95,6 +85,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     offsets = [(0.0, 0.0)]
     if plan.layout and plan.layout.get("offsets"):
         offsets = plan.layout["offsets"]
+    marks = (plan.layout or {}).get("marks")     # лист из разных деталей: строка перед каждой копией
     plugs = {p.side: p for p in plan.inlays}
     plug_moves = {p.side: [] for p in plan.inlays}
     for op in plan.ops:
@@ -120,6 +111,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                     for line in redline.spindle_start(tool["rpm"], lang):
                         g.c(line)
                 g.ox, g.oy = off[0] + dx, off[1] + (dy if side == "top" else -dy)
+                if marks:
+                    g.c(marks[k])
                 if op.kind == "rough":
                     ops.op_rough(g, [(pk, depths[pk.fid], fillets[pk.fid]) for pk in pockets], tool, cfg, lang=lang,
                                  roughing=plan.roughing)
@@ -169,9 +162,15 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         elif op.kind == "finish":
             g_fin = g
         files.append((op.filename, g, tool, op.title, side))
+    return Cut(pockets=pockets, depths=depths, fillets=fillets, files=files, rough=g_rough, finish=g_fin,
+               profiles=prof_paths, rests=rests, rest_moves=rest_moves, clear_moves=clear_moves, engrave_moves=engrave_moves,
+               plug_moves=plug_moves)
 
-    # -------------------------------------------------------------------- отчёт ---
-    rep.section(i18n.t("report.section.product", lang, version=full_version(), osc=ctx["openscad_version"]))
+
+def describe(rep, design, plan, ctx, off=None, lang=None):
+    """Строки отчёта о детали; off - центр детали на станке, без него (лист) нет строк о заготовке и материале."""
+    blank = design.blank
+    job_name = ctx.get("job")
     rep.line(i18n.t("report.product.shape", lang, shape=design.shape,
                     preset=design.source.get("preset") or "-") +
              (i18n.t("report.product.job", lang, job=job_name) if job_name else ""))
@@ -181,22 +180,24 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         x0, y0, x1, y1 = design.outline.bbox()
         rep.line(i18n.t("report.geometry.polygon", lang, w=x1 - x0, h=y1 - y0,
                         n=len(design.outline.region.outer)))
-    zero = i18n.t("report.product.zero_corner" if blank.origin == 'corner' else "report.product.zero_center", lang)
-    rep.line(i18n.t("report.product.blank", lang, x=blank.size_x, y=blank.size_y, z=blank.thick, zero=zero))
-    rep.line(i18n.t("report.product.center", lang, x=off[0], y=off[1]))
-    rep.line(i18n.t("report.product.thick", lang, t=design.thick))
-    if plan.layout and plan.layout.get("count", 1) > 1:
-        rep.line(i18n.t("report.product.count", lang, n=plan.layout["count"],
-                        max=plan.layout["max"], gap=plan.layout["gap"]))
+    if off is not None:
+        zero = i18n.t("report.product.zero_corner" if blank.origin == 'corner' else "report.product.zero_center", lang)
+        rep.line(i18n.t("report.product.blank", lang, x=blank.size_x, y=blank.size_y, z=blank.thick, zero=zero))
+        rep.line(i18n.t("report.product.center", lang, x=off[0], y=off[1]))
+        rep.line(i18n.t("report.product.thick", lang, t=design.thick))
+        if plan.layout and plan.layout.get("count", 1) > 1:
+            rep.line(i18n.t("report.product.count", lang, n=plan.layout["count"],
+                            max=plan.layout["max"], gap=plan.layout["gap"]))
     if design.pockets:
         ds = sorted({p.depth for p in design.pockets})
-        rep.line(i18n.t("report.product.pockets", lang, np=len(design.pockets), n=len(pockets),
+        rep.line(i18n.t("report.product.pockets", lang, np=len(design.pockets), n=len(plan.cam_pockets),
                         depths="/".join("%.1f" % d for d in ds),
                         area=sum(p.area for p in design.pockets) / 100.0))
     if design.grooves:
         rep.line(i18n.t("report.product.grooves", lang, n=len(design.grooves), d=design.grooves[0].depth))
-    rep.line(i18n.t("report.product.material", lang, material=ctx["material"],
-                    scale=float(mat.get("feed_scale", 1.0))))
+    if off is not None:
+        rep.line(i18n.t("report.product.material", lang, material=ctx["material"],
+                        scale=float(plan.material.get("feed_scale", 1.0))))
     prm = design.source.get("params") or {}
     if prm:
         rep.line(i18n.t("report.product.params", lang,
@@ -208,6 +209,12 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         raster_mode = i18n.t("report.raster.adaptive", lang)
     rep.line(i18n.t("report.product.raster", lang, mode=raster_mode))
 
+
+def check_part(rep, design, plan, cut, res, verify_heightmap=None, lang=None):
+    """Разделы отчёта от выбора фрез до карты высот: все проверки одной детали."""
+    cfg, files, prof_paths = plan.cfg, cut.files, cut.profiles
+    pockets, depths, fillets, g_rough, g_fin = cut.pockets, cut.depths, cut.fillets, cut.rough, cut.finish
+    rests, rest_moves, clear_moves, engrave_moves = cut.rests, cut.rest_moves, cut.clear_moves, cut.engrave_moves
     rep.section(i18n.t("report.section.tools", lang))
     for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "plug", "profile", "groove", "roundover"):
         t = plan.tools.get(role)
@@ -339,13 +346,13 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
             if not good:
                 rep.ok = False
 
-    if plugs:
+    if plan.inlays:
         rep.section(i18n.t("report.section.inlay", lang))
     for p in plan.inlays:
         pocket = [(engrave_moves[p.index], plan.tools["engrave"])]
         if p.index in clear_moves:
             pocket.append((clear_moves[p.index], plan.tools["clear"]))
-        over, gap, left = inlay.check(p, plug_moves[p.side], pocket)
+        over, gap, left = inlay.check(p, cut.plug_moves[p.side], pocket)
         good = over <= inlay.FIT_TOL and gap <= inlay.GAP_TOL and left <= 1.0
         rep.line(i18n.t("report.inlay.plug", lang, n=p.n, text=" / ".join(p.text.split("\n")), seat=p.seat, glue=p.glue, saw=p.saw))
         rep.line(i18n.t("report.inlay.blank", lang, x=p.blank.size_x, y=p.blank.size_y, z=p.blank.thick))
@@ -380,11 +387,11 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         if tot_m:
             rep.ok = False
 
-    # -------------------------------------------------------------------- файлы ---
-    tmp_dir = run_dir.rstrip("/\\") + ".tmp"
-    if os.path.isdir(tmp_dir):
-        shutil.rmtree(tmp_dir)
-    os.makedirs(os.path.join(tmp_dir, "nc"))
+
+def write_programs(rep, res, tmp_dir, files, design, plan, lib, ctx, lang=None):
+    """Файлы .nc, оценка времени и линтер; -> операции с минутами для карты работы."""
+    cfg, blank = plan.cfg, design.blank
+    plugs = {p.side: p for p in plan.inlays}
     rep.section(i18n.t("report.section.files", lang))
     total = air = 0.0
     axes = motion.Machine(lib.machine)
@@ -436,37 +443,85 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                         result="OK" if not probs else "!! " + "; ".join(probs[:3])))
         if probs:
             rep.ok = False
+    return sheet_files
 
+
+def run_context(design, plan, lib, job_name, stamp, lang=None):
+    """Данные для шапок .nc и карты работы."""
+    mat = plan.material
+    return {"openscad_version": design.source.get("openscad_version", "?"), "shape": design.shape,
+            "preset": design.source.get("preset"), "job": job_name, "stamp": stamp, "blank": design.blank,
+            "material": localized(mat, "notes", lang) or localized(mat, "title", lang), "machine": lib.machine,
+            "z_safe": plan.cfg.z_retract, "zero": redline.zero_note(design.blank, lang=lang)}
+
+
+def open_run(run_dir):
+    """Пустой <run_dir>.tmp: каталог прогона появляется целиком, когда всё записано."""
+    tmp_dir = run_dir.rstrip("/\\") + ".tmp"
+    if os.path.isdir(tmp_dir):
+        shutil.rmtree(tmp_dir)
+    os.makedirs(os.path.join(tmp_dir, "nc"))
+    return tmp_dir
+
+
+def close_run(rep, res, tmp_dir, run_dir, sheet_md, preview, meta, t_start):
+    """Отчёт, карта работы, превью, design.json, архив; <run_dir>.tmp -> run_dir."""
     report = rep.finish()
     res.ok = rep.ok
     res.verdict = rep.verdict
     res.report = report
-    with open(os.path.join(tmp_dir, "report.txt"), "w", encoding="utf-8") as f:
-        f.write(report)
-    with open(os.path.join(tmp_dir, "job_sheet.md"), "w", encoding="utf-8") as f:
-        f.write(job_sheet(design, plan, sheet_files, rep.verdict, ctx, lang=lang))
-    paths = preview_paths(plan, pockets, design, cfg)
-    for side, path, *_ in prof_paths:
-        paths.append(('profile', path + [path[0]]))
-    paths.extend(("rest", ln) for x in rests for levels in x.groups for ln in levels[-1][1])
-    with open(os.path.join(tmp_dir, "preview.svg"), "w", encoding="utf-8") as f:
-        f.write(topview_svg(design, pockets, paths, lang=lang,
-                            keepouts=plan.keepouts, clearance=plan.keepout_clearance))
-    if stl_path and os.path.isfile(stl_path):
-        shutil.copyfile(stl_path, os.path.join(tmp_dir, "model.stl"))
+    for fn, text in (("report.txt", report), ("job_sheet.md", sheet_md), ("preview.svg", preview)):
+        with open(os.path.join(tmp_dir, fn), "w", encoding="utf-8") as f:
+            f.write(text)
     if res.heightmap is not None:
         res.heightmap.save(os.path.join(tmp_dir, "machined.bin"))
-    meta = {"boardcam": full_version(), "stamp": stamp, "job": job_name, "verdict": rep.verdict, "ok": rep.ok,
-            "files": res.files, "seconds": round(time.time() - t_start, 1),
-            "design": design.to_dict(), "plan": plan.to_dict()}
+    head = {"boardcam": full_version(), "stamp": res.stamp, "job": meta.pop("job"), "verdict": rep.verdict, "ok": rep.ok,
+            "files": res.files, "seconds": round(time.time() - t_start, 1)}
     with open(os.path.join(tmp_dir, "design.json"), "w", encoding="utf-8") as f:
-        json.dump(meta, f, ensure_ascii=False, indent=1)
+        json.dump(dict(head, **meta), f, ensure_ascii=False, indent=1)
     zip_run(tmp_dir)
     if os.path.isdir(run_dir):
         shutil.rmtree(run_dir)
     os.rename(tmp_dir, run_dir)
     res.dir = run_dir
     return res
+
+
+def cut_paths(plan, design, cut):
+    """Линии траекторий для превью, в координатах детали."""
+    paths = preview_paths(plan, cut.pockets, design, plan.cfg)
+    for side, path, *_ in cut.profiles:
+        paths.append(('profile', path + [path[0]]))
+    paths.extend(("rest", ln) for x in cut.rests for levels in x.groups for ln in levels[-1][1])
+    return paths
+
+
+def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_heightmap=None, stamp=None, lang=None):
+    """Полный прогон в каталог run_dir (создаётся атомарно: <run_dir>.tmp -> run_dir)."""
+    if not plan.ok:
+        raise ValueError("план содержит отказы: " + "; ".join(m.resolved(lang) for m in plan.refusals))
+    t_start = time.time()
+    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
+    off = machine_offset(design.blank)
+    ctx = run_context(design, plan, lib, job_name, stamp, lang)
+    rep = Report(lang=lang)
+    res = RunResult()
+    res.stamp = stamp
+    lint.selftest(design.blank, design.thick, plan.cfg.profile_extra, plan.cfg.z_retract)
+    cut = cut_operations(design, plan, off, lang)
+
+    rep.section(i18n.t("report.section.product", lang, version=full_version(), osc=ctx["openscad_version"]))
+    describe(rep, design, plan, ctx, off, lang)
+    check_part(rep, design, plan, cut, res, verify_heightmap, lang)
+    tmp_dir = open_run(run_dir)
+    steps = write_programs(rep, res, tmp_dir, cut.files, design, plan, lib, ctx, lang)
+
+    preview = topview_svg(design, cut.pockets, cut_paths(plan, design, cut), lang=lang,
+                          keepouts=plan.keepouts, clearance=plan.keepout_clearance)
+    if stl_path and os.path.isfile(stl_path):
+        shutil.copyfile(stl_path, os.path.join(tmp_dir, "model.stl"))
+    return close_run(rep, res, tmp_dir, run_dir, job_sheet(design, plan, steps, rep.verdict, ctx, lang=lang), preview,
+                     {"job": job_name, "design": design.to_dict(), "plan": plan.to_dict()}, t_start)
 
 
 # ------------------------------------------------------------------ оркестрация ---

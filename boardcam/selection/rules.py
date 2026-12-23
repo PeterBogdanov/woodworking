@@ -366,7 +366,8 @@ def cam_pockets_for(design):
     return out
 
 
-def plan(design, lib, material=None, overrides=None, options=None, lang=None):
+def plan(design, lib, material=None, overrides=None, options=None, lang=None, offsets=None):
+    """offsets - готовые места копий на общей заготовке (jobs.sheet); без них копии расставляет cam.nest."""
     cfg = CamSettings(lib.machine)
     overrides = dict(overrides or {})
     options = dict(options or {})
@@ -623,7 +624,9 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     pl.roundover_scope = ro_scope
 
     # --- раскладка копий на заготовке ------------------------------------------------
-    if prof is not None:
+    if offsets is not None:
+        pl.layout = {"count": len(offsets), "offsets": list(offsets)}
+    elif prof is not None:
         try:
             count = int(options.get("count") or 1)
         except (TypeError, ValueError):

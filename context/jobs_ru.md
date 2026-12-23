@@ -10,4 +10,8 @@ run.py: run_job → design_for_job (OpenSCAD или STL/mesh) → rules.plan →
 - отчёт (Report) + job_sheet.md + preview.svg + model.stl + machined.bin + run.zip;
 - design.json (метаданные прогона).
 
+sheet.py: разные сохранённые задания на одной заготовке. validate → prepare (загрузка заданий, отказы) → lay_out (cam/sheet_nest.py) → generate:
+каждая пара (задание, поворот) планируется и проверяется кодом run.py с уже повёрнутой геометрией (design/transform.py), затем операции
+сливаются по виду и фрезе; verify/sheet.py читает готовые .nc и измеряет каждый рез относительно остальных деталей.
+
 jobsheet.py: карта работы (markdown). package.py: zip.

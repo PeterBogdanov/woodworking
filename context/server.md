@@ -8,6 +8,7 @@ Endpoints:
 - POST /api/library/{tools|materials|machine}, DELETE /api/library/<kind>/<id>
 - GET/POST/DELETE /api/jobs, /api/jobs/<name>
 - POST /api/plan, /api/generate, /api/surface; GET /api/surface/download
+- POST /api/sheet/layout, /api/sheet/generate — different jobs on one blank
 - GET /api/runs, /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
 - GET /api/preview.svg; GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime

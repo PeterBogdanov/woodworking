@@ -4,7 +4,8 @@
 from .. import VERSION, full_version, i18n
 
 
-def job_sheet(design, plan, files, verdict, ctx, lang=None):
+def job_sheet(design, plan, files, verdict, ctx, lang=None, parts=None):
+    """parts - детали листа (словари для строки sheet.part_line); без них на заготовке одна деталь по центру."""
     verdict_text = i18n.t("report.verdict." + verdict, lang)
     ok_text = i18n.t("report.verdict.ok", lang)
     L = []
@@ -16,14 +17,17 @@ def job_sheet(design, plan, files, verdict, ctx, lang=None):
     b = design.blank
     L.append(i18n.t("sheet.blank_header", lang))
     L.append("")
-    L.append(i18n.t("sheet.blank", lang, x=b.size_x, y=b.size_y, z=b.thick))
+    L.append(i18n.t("sheet.blank_parts" if parts else "sheet.blank", lang, x=b.size_x, y=b.size_y, z=b.thick, n=len(parts or ())))
     L.append("- %s." % ctx["zero"])
-    L.append(i18n.t("sheet.center", lang,
-                    x=b.size_x / 2.0 if b.origin == "corner" else 0.0,
-                    y=b.size_y / 2.0 if b.origin == "corner" else 0.0))
-    if design.outline.kind == "circle":
+    if not parts:
+        L.append(i18n.t("sheet.center", lang,
+                        x=b.size_x / 2.0 if b.origin == "corner" else 0.0,
+                        y=b.size_y / 2.0 if b.origin == "corner" else 0.0))
+    for p in parts or ():
+        L.append(i18n.t("sheet.part_line", lang, **p))
+    if not parts and design.outline.kind == "circle":
         L.append(i18n.t("sheet.part_circle", lang, dia=design.outline.dia, thick=design.thick))
-    else:
+    elif not parts:
         x0, y0, x1, y1 = design.outline.bbox()
         L.append(i18n.t("sheet.part_polygon", lang, w=x1 - x0, h=y1 - y0, thick=design.thick))
     L.append(i18n.t("sheet.material", lang, material=ctx.get("material", "-")))
@@ -32,8 +36,9 @@ def job_sheet(design, plan, files, verdict, ctx, lang=None):
     L.append("")
     L.append(i18n.t("sheet.tool_table_header", lang))
     L.append("|---|---|---|---|---|---|")
-    for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "plug", "profile", "groove", "roundover"):
-        t = plan.tools.get(role)
+    order = ("surface", "rough", "finish", "rest", "clear", "engrave", "plug", "profile", "groove", "roundover")
+    for role in sorted(plan.tools, key=lambda r: (order.index(r.partition("_")[0]), r)):     # rough_2 - вторая черновая листа
+        t = plan.tools[role]
         if t:
             L.append("| %s | %s | %.2f | %d | ~%.1f | %.0f / %.0f / %.0f |" % (
                 role, t["name"], t["dia"], t["rpm"], t.get("dial", 0), t["feed"], t["plunge"], t["ramp"]))

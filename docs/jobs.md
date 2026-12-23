@@ -187,6 +187,29 @@ Set **in machine coordinates** (from the blank corner):
   Bridges need a full-depth profile (no flip), no outer roundover, and a clamp clear of pockets, holes and grooves.
   The bit must stick out of the collet by more than the clamp height plus the cut depth: the plan prints the number.
 
+## Different parts on one blank (Sheet tab)
+
+Pick saved jobs and the number of pieces, give the blank and press **Lay out**; **Generate G-code** makes one set of programs for all parts.
+
+- Every part keeps the bits, engravings, corner cleanup, roughing and rounding of its job. The job's own `count`, `gap`, `keepouts`,
+  `keepout_profile`, `programs` and blank are not used: the sheet has its own clamps and its own choice of separate files or one file with tool changes.
+- All parts must have the same thickness and material, and the blank must be as thick as the parts. Jobs that need a flip and
+  jobs with an inlay are refused: cut them on their own.
+- The gap is at least the diameter of the largest profile bit plus 1 mm, 7.35 mm for the 6.35 mm bit; a smaller number is raised to it.
+  Parts stay one bit diameter away from the edge of the blank. A bit that reaches further over the edge, such as a large roundover bit, widens both.
+- Parts are placed as given or turned by 90°. With one species of wood remember the grain: switch turning off if it matters.
+  The layout is quick, not optimal. If a part does not fit, try a different blank or fewer pieces.
+- Clamps are drawn on the picture or typed in. Parts are placed beside them, a bridge under a clamp is not available on a sheet.
+
+Files are numbered in the order of work: `01_rough_`, `02_finish_`, `03_rest_`, `04_clear_`, `05_engrave_`, `06_groove_`, `07_roundover_`,
+`08_profile_<tool>.nc`. Each holds all parts that need this operation with this bit, and all outlines are cut last. Inside a file the
+bit rises to the safe height between parts, and `( #3 tray, turned 90 deg)` marks where a part begins.
+
+The report lists the place of every part. Each part passes the checks of a normal job in its turned position. Then the finished `.nc` files
+are read back and every cut is measured against the other parts: less than 0.9 mm of wood in between, or an outline that is not
+around its own part, makes the run not OK. The run is in the Runs tab with the 3D view and playback, under the name of the sheet.
+Not checked on the machine yet.
+
 ## Time estimate
 
 The time of every program is computed move by move: acceleration, slowing down at corners, rapids, spindle spin-up. The numbers of
