@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var ROLES = ['rough', 'finish', 'engrave', 'profile', 'groove', 'surface'];
+var ROLES = ['rough', 'finish', 'rest', 'clear', 'engrave', 'profile', 'groove', 'surface'];
 var TOOL_TYPES = ['flat', 'bowl', 'ball', 'vee', 'surfacing'];
 var NAME_RE = /^[A-Za-z0-9_.-]+$/;
 
@@ -345,18 +345,19 @@ function fillEditor() {
 /* --- надписи V-фрезой: options.engrave --- */
 var ENGRAVE_FIELDS = [
   { k: 'text' }, { k: 'font' }, { k: 'size', num: true, min: 3 }, { k: 'angle', num: true },
-  { k: 'x', num: true }, { k: 'y', num: true }
+  { k: 'x', num: true }, { k: 'y', num: true }, { k: 'depth', num: true, optional: true }
 ];
 var ART_FIELDS = ENGRAVE_FIELDS.filter(function (f) { return f.num; });
 function engraveField(item, f) {
-  var value = item[f.k] === undefined ? (f.num ? 0 : '') : item[f.k];
+  var value = item[f.k] === undefined ? (f.num && !f.optional ? 0 : '') : item[f.k];
   var input;
   if (f.k === 'text') { input = h('textarea', { rows: 1 }); input.value = value; }
   else if (f.num) input = h('input', { type: 'number', step: 'any', value: value });
   else input = h('input', { type: 'text', list: 'engrave-fonts', placeholder: 'Liberation Sans:style=Bold', value: value });
   if (f.min) input.min = f.min;
   input.addEventListener('input', function () {
-    if (f.num) item[f.k] = parseFloat(input.value) || 0;
+    if (f.optional && !(parseFloat(input.value) > 0)) delete item[f.k];
+    else if (f.num) item[f.k] = parseFloat(input.value) || 0;
     else if (f.k === 'font' && !input.value.trim()) delete item.font;
     else item[f.k] = input.value;
     schedulePreview();

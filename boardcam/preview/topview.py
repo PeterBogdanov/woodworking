@@ -4,7 +4,7 @@
 from .. import VERSION, full_version, i18n
 from xml.sax.saxutils import quoteattr, escape
 
-COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'engrave': '#d02090', 'surface': '#999'}
+COLORS = {'rough': '#ff3b30', 'finish': '#0a84ff', 'profile': '#22a04a', 'groove': '#b060d0', 'rest': '#ff9500', 'clear': '#7a5cff', 'engrave': '#d02090', 'surface': '#999'}
 
 
 def topview_svg(design, pockets, paths, scale=1.7, title=None, lang=None, keepouts=None, clearance=None):
@@ -125,4 +125,6 @@ def preview_paths(plan, pockets, design, cfg):
     for _, _, letters in plan.engravings:
         for chains in letters:
             paths.extend(('engrave', [(x, y) for x, y, _ in c]) for c in chains)
+    for floors in getattr(plan, "floors", {}).values():
+        paths.extend(('clear', line) for f in floors for line in f.lines)
     return paths

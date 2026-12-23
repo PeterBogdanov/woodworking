@@ -119,7 +119,9 @@
   "doc": 3.8,
   "roles": [
    "rough",
-   "profile"
+   "profile",
+   "clear",
+   "rest"
   ],
   "num": 5,
   "color": "#22a04a",
@@ -171,7 +173,9 @@
   "stepover": 1.2,
   "doc": 2.0,
   "roles": [
-   "finish"
+   "finish",
+   "clear",
+   "rest"
   ],
   "num": 7,
   "color": "#2b9fd0",

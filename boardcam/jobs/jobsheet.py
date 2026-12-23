@@ -32,7 +32,7 @@ def job_sheet(design, plan, files, verdict, ctx, lang=None):
     L.append("")
     L.append(i18n.t("sheet.tool_table_header", lang))
     L.append("|---|---|---|---|---|---|")
-    for role in ("surface", "rough", "finish", "engrave", "profile", "groove", "roundover"):
+    for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "profile", "groove", "roundover"):
         t = plan.tools.get(role)
         if t:
             L.append("| %s | %s | %.2f | %d | ~%.1f | %.0f / %.0f / %.0f |" % (

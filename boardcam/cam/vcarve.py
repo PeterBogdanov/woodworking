@@ -5,6 +5,10 @@
 на средней линии, а радиус равен расстоянию до границы, рез касается границы с обеих
 сторон и не выходит за неё. Средняя линия - рёбра диаграммы Вороного точек границы;
 рёбра, которые отвечают соседним точкам гладкой границы, отброшены.
+
+Плоское дно: там, где штрих шире, чем даёт предел глубины, остриё идёт вдоль края на
+постоянной глубине, середину выбирает концевая фреза, а углы дна, куда она не входит,
+V-фреза проходит частыми линиями.
 """
 
 import math
@@ -13,9 +17,12 @@ import numpy as np
 import shapely
 from shapely.ops import polylabel
 
+from . import clear
+
 STEP = 0.25          # шаг точек на границе, мм
 CORNER_RATIO = 1.1   # путь по границе / хорда: больше - между точками есть угол
 TOL = 0.01           # упрощение траектории, мм
+RIDGE = 0.25         # шаг V-фрезы по плоскому дну, мм: гребешки ниже RIDGE / 2 / tan
 FIT = 0.02           # допустимый выход звена средней линии за границу, мм
 
 
@@ -236,6 +243,64 @@ def _simplify(chain, tol):
     return [tuple(float(v) for v in q) for q in a[keep]]
 
 
+def _clip_radius(chain, limit):
+    """Куски ветви, где радиус не больше limit; место перехода находится на звене."""
+    out, cur = [], []
+    for a, b in zip(chain, chain[1:]):
+        if a[2] <= limit:
+            cur = cur or [a]
+        if (a[2] - limit) * (b[2] - limit) < 0:
+            t = (limit - a[2]) / (b[2] - a[2])
+            cur.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, limit))
+        if b[2] <= limit:
+            cur.append(b)
+        elif cur:
+            out.append(cur)
+            cur = []
+    if cur:
+        out.append(cur)
+    return [c for c in out if len(c) > 1]
+
+
+class Floor(object):
+    """Плоское дно одной области: lines - проходы концевой фрезы, allowed - область её центров."""
+
+    def __init__(self, poly, lines, allowed):
+        self.poly, self.lines, self.allowed = poly, lines, allowed
+
+
+def floor_of(region, limit):
+    """Плоское дно: край, отступивший внутрь на радиус V-фрезы на предельной глубине."""
+    return shapely.buffer(polygon(region), -limit, join_style="mitre", mitre_limit=3.0)
+
+
+def wide(floor):
+    """Дно шире, чем разумно чистить одной V-фрезой."""
+    return bool(clear.polygons(shapely.buffer(floor.poly, -1.5)))
+
+
+def flat_bottom(region, chains, limit, mill):
+    """Ветви для V-фрезы и дно для концевой mill (None - дно проходит одна V-фреза).
+
+    limit - радиус V-фрезы на предельной глубине. -> (ветви, Floor или None)"""
+    floor = floor_of(region, limit)
+    if not clear.polygons(floor):
+        return chains, None
+    out = [k for c in chains for k in _clip_radius(c, limit)]
+    lines, allowed = [], shapely.Polygon()
+    if mill is not None:
+        r = mill["dia"] / 2.0
+        allowed = shapely.buffer(floor, -(r + FIT), quad_segs=16)
+        lines = clear.rings(allowed, min(float(mill["stepover"]), 0.8 * r))
+    rest = shapely.difference(floor, clear.swept(lines, r - 0.02)) if lines else floor
+    walls = clear.lines_of(shapely.boundary(floor))
+    rest = shapely.buffer(shapely.multipolygons(clear.polygons(rest)), RIDGE)
+    inner = shapely.buffer(floor, -RIDGE, quad_segs=8)
+    corners = clear.rings(inner, RIDGE, need=rest) if clear.polygons(inner) else []
+    out += [[(x, y, limit) for x, y in p] for p in walls + corners if len(p) > 1]
+    return out, Floor(floor, lines, allowed)
+
+
 def _runs(chain, tan, lo, hi):
     """Куски ветви, где глубина больше lo; глубина ограничена уровнем hi."""
     z = [r / tan for _, _, r in chain]
@@ -289,8 +354,11 @@ def cut_region(g, chains, base, tool, cfg):
 
 # --------------------------------------------------------------------- проверка ---
 
-def check(regions, base, moves, tool, step=0.1):
+def check(regions, base, moves, tool, step=0.1, flat=None):
     """-> (наибольший выход за контур, мм; доля площади, до которой фреза не дошла).
+
+    flat = (глубина дна от base, концевая фреза, её перемещения): плоское дно считается
+    сделанным там, где прошла концевая фреза или линии V-фрезы лежат чаще двух RIDGE.
 
     Независимо от построения: по готовым перемещениям и контурам букв."""
     tan = half_tan(tool)
@@ -311,6 +379,23 @@ def check(regions, base, moves, tool, step=0.1):
     disc = [shapely.buffer(shapely.points(e[cut, :2]), np.maximum(q[cut], 1e-6), quad_segs=16)
             for e, q in ((a, r0), (b, r1))]
     left = shapely.difference(area, shapely.union_all(shapely.convex_hull(shapely.union(*disc))))
+    if flat is not None:
+        depth, mill, mill_moves = flat
+        r = mill["dia"] / 2.0 if mill else 0.0
+        c = np.array([v[:6] for v in mill_moves if v[6]], dtype=float).reshape(-1, 6)
+        c = c[np.minimum(c[:, 2], c[:, 5]) < -base - 1e-6]
+        done = shapely.Polygon()
+        if len(c):
+            # стенка наклонная, самое узкое место у дна: туда фреза обязана помещаться на любой глубине
+            k = np.concatenate([c[:, :2] + (c[:, 3:5] - c[:, :2]) * t for t in (0.0, 0.25, 0.5, 0.75, 1.0)])
+            over = max(over, float(_Area(area).excess(k, np.full(len(k), r + depth * tan)).max()))
+            deep = c[np.maximum(c[:, 2], c[:, 5]) < -base - depth + 1e-3]
+            done = shapely.union_all(shapely.buffer(shapely.linestrings(deep[:, [0, 1, 3, 4]].reshape(-1, 2, 2)), r, quad_segs=16))
+        low = m[np.maximum(m[:, 2], m[:, 5]) < -base - depth + 1e-3]
+        lines = shapely.linestrings(low[:, [0, 1, 3, 4]].reshape(-1, 2, 2))
+        floor = shapely.union_all([floor_of(reg, depth * tan) for reg in regions])
+        done = shapely.union(done, shapely.union_all(shapely.buffer(lines, RIDGE)))
+        left = shapely.union(shapely.difference(left, floor), shapely.difference(floor, done))
     return max(0.0, over), float(left.area / area.area)
 
 

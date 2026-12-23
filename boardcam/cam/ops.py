@@ -388,7 +388,7 @@ def op_flatten(g, tool, blank_x, blank_y, total, cfg, lang=None):
 def op_engrave(g, engravings, tool, cfg, lang=None):
     """Надписи V-фрезой: engravings = [(design.Engraving, глубина основания, [ветви по буквам])].
 
-    -> [(глубина основания, перемещения надписи)] для проверки."""
+    -> [перемещения надписи] для проверки."""
     from . import vcarve
     done = []
     for e, base, letters in engravings:
@@ -398,7 +398,29 @@ def op_engrave(g, engravings, tool, cfg, lang=None):
         order = sorted(range(len(letters)), key=lambda i: letters[i][0][0][0])     # слева направо
         for i in order:
             vcarve.cut_region(g, letters[i], base, tool, cfg)
-        done.append((base, g.moves[start:]))
+        done.append(g.moves[start:])
+        g.c()
+    g.c("G0 Z" + _f(cfg.z_retract + 8.0))
+    g.c("M05")
+    g.c("M30")
+    return done
+
+
+def op_clear(g, engravings, floors, tool, cfg, lang=None):
+    """Плоское дно гравировок концевой фрезой; floors = {номер надписи: [cam.vcarve.Floor]}.
+
+    -> {номер надписи: перемещения} для проверки."""
+    from . import clear
+    done = {}
+    for i, (e, base, _) in enumerate(engravings):
+        floors_i = [f for f in floors.get(i, ()) if f.lines]
+        if not floors_i:
+            continue
+        g.c("( " + i18n.t("gcode.clear", lang, text=" / ".join(e.text.split("\n")), base=base, depth=e.depth) + " )")
+        start = len(g.moves)
+        for f in floors_i:
+            clear.cut(g, f.lines, [base + z for z in rough_levels(e.depth, tool["doc"])], base, f.allowed, tool, cfg)
+        done[i] = g.moves[start:]
         g.c()
     g.c("G0 Z" + _f(cfg.z_retract + 8.0))
     g.c("M05")

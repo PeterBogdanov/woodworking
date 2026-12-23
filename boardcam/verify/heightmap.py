@@ -292,8 +292,9 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
     tris = load_stl(stl_path)
     dmap = design_map(tris, design.blank, cfg.heightmap_pitch)
     ops_moves = []
+    carved = [t for t in (plan.tools.get("engrave"), plan.tools.get("clear")) if t]
     for fn, g, tool, title, side in files:
-        if tool is plan.tools.get("engrave"):
+        if any(tool is t for t in carved):
             continue        # в STL надписей нет: их проверяет vcarve.check, на карту они ложатся ниже
         if fn.startswith("00") or side == "bottom" or "roundover" in tool.get("roles", ()):
             continue
@@ -304,7 +305,7 @@ def verify_run(rep, design, plan, pockets, files, res, stl_path, lang=None):
     edge_band = float(design.derived.get("edge_band", 0.0) or 0.0)
     cmp = compare(dmap, mmap, design.outline, pockets, finish_r, cfg.gouge_tol, cfg.heightmap_pitch, edge_band)
     for fn, g, tool, title, side in files:
-        if tool is plan.tools.get("engrave"):
+        if any(tool is t for t in carved):
             stamp_moves(mmap, g.moves, tool)
     res.heightmap = mmap
     res.heightmap_cmp = cmp

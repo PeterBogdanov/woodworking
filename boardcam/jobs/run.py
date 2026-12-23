@@ -85,7 +85,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     # ---------------------------------------------------------------- траектории ---
     files = []                       # (fn, GCode, tool, title, side)
     g_rough = g_fin = None
-    engrave_moves = None             # первая копия: [(глубина основания, перемещения)]
+    engrave_moves = None             # первая копия: [перемещения V-фрезы] по надписям
+    clear_moves = {}                 # первая копия: номер надписи -> перемещения концевой фрезы
     prof_paths = []                  # (side, path, r)
     offsets = [(0.0, 0.0)]
     if plan.layout and plan.layout.get("offsets"):
@@ -118,6 +119,9 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                     prof_paths.append((side, path, tool["dia"] / 2.0, d))
                     ops.op_profile(g, path, op.extra["depth"], op.extra["tab_z"], tool, cfg, lang=lang,
                                    keepouts=plan.bridges)
+                elif op.kind == "clear":
+                    moves = ops.op_clear(g, plan.engravings, plan.floors, tool, cfg, lang=lang)
+                    clear_moves = clear_moves or moves
                 elif op.kind == "engrave":
                     moves = ops.op_engrave(g, plan.engravings, tool, cfg, lang=lang)
                     engrave_moves = engrave_moves or moves
@@ -183,7 +187,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     rep.line(i18n.t("report.product.raster", lang, mode=raster_mode))
 
     rep.section(i18n.t("report.section.tools", lang))
-    for role in ("surface", "rough", "finish", "engrave", "profile", "groove", "roundover"):
+    for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "profile", "groove", "roundover"):
         t = plan.tools.get(role)
         if t:
             corner = (" R%.2f" % t["corner_r"]) if t.get("corner_r") else ""
@@ -278,14 +282,17 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
 
     if engrave_moves:
         rep.section(i18n.t("report.section.engrave", lang))
-        for e, base, letters in plan.engravings:
-            rep.line(i18n.t("report.engrave.art" if e.file else "report.engrave.text", lang, text=" / ".join(e.text.split("\n")), base=base,
-                            depth=max(vcarve.max_radius(c) for c in letters) / vcarve.half_tan(plan.tools["engrave"]),
-                            font=e.family or "?"))
-        for base in sorted({b for _, b, _ in plan.engravings}):
-            regions = [r for e, b, _ in plan.engravings if b == base for r in e.regions]
-            moves = [m for b, mv in engrave_moves if b == base for m in mv]
-            over, left = vcarve.check(regions, base, moves, plan.tools["engrave"])
+        vee, mill = plan.tools["engrave"], plan.tools.get("clear")
+        for i, (e, base, letters) in enumerate(plan.engravings):
+            depth = max(vcarve.max_radius(c) for c in letters) / vcarve.half_tan(vee)
+            rep.line(i18n.t("report.engrave.art" if e.file else "report.engrave.text", lang, text=" / ".join(e.text.split("\n")),
+                            base=base, depth=depth, font=e.family or "?"))
+            flat = None
+            if plan.floors.get(i):
+                flat = (e.depth, mill, clear_moves.get(i, []))
+                if i in clear_moves:
+                    rep.line(i18n.t("report.engrave.flat", lang, depth=e.depth, tool=mill["id"]))
+            over, left = vcarve.check(e.regions, base, engrave_moves[i], vee, flat=flat)
             good = over <= ENGRAVE_TOL and left <= ENGRAVE_LEFT
             rep.line(i18n.t("report.engrave.check", lang, base=base, over=over, tol=ENGRAVE_TOL, left=left * 100.0,
                             status=("OK" if good else i18n.t("report.status.violation", lang))))
@@ -433,14 +440,15 @@ def build_engravings(items, root, openscad=None, lang=None, art_dir=None):
         if it.get("file"):
             geom, notes = artwork.load(os.path.join(art_dir or user_art_dir(), it["file"]))
             regions = artwork.place(geom, it["size"], it.get("x", 0.0), it.get("y", 0.0), it.get("angle", 0.0))
-            out.append(Engraving("art%d" % (i + 1), it["file"], regions, file=it["file"], notes=notes))
+            out.append(Engraving("art%d" % (i + 1), it["file"], regions, file=it["file"], notes=notes,
+                                 depth=it.get("depth")))
             continue
         regions, family = text_regions(it["text"], it["size"], os.path.join(root, "out", ".cache"),
                                        it.get("font"), it.get("angle", 0.0), openscad, lang)
         dx, dy = float(it.get("x", 0.0)), float(it.get("y", 0.0))
         moved = [Region([(x + dx, y + dy) for x, y in r.outer],
                         [[(x + dx, y + dy) for x, y in h] for h in r.holes]) for r in regions]
-        out.append(Engraving("text%d" % (i + 1), it["text"], moved, it.get("font"), family))
+        out.append(Engraving("text%d" % (i + 1), it["text"], moved, it.get("font"), family, depth=it.get("depth")))
     return out
 
 

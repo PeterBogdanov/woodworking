@@ -71,7 +71,8 @@ def _validate_keepouts(kos):
 
 
 def _validate_engrave(items):
-    """options.engrave: [{text | file, size, x, y, angle, font}]; x, y - от центра детали."""
+    """options.engrave: [{text | file, size, x, y, angle, font, depth}]; x, y - от центра детали,
+    depth - предел глубины: шире него дно плоское."""
     if not isinstance(items, list) or len(items) > 20:
         raise JobError("errors.job.engrave")
     for i, item in enumerate(items):
@@ -90,6 +91,9 @@ def _validate_engrave(items):
             v = item.get(key, None if key == "size" else 0.0)
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
                 bad(key)
+        depth = item.get("depth")
+        if depth is not None and (isinstance(depth, bool) or not isinstance(depth, (int, float)) or not 0.5 <= depth <= 20.0):
+            bad("depth")
         font = item.get("font")
         if font is not None and (not isinstance(font, str) or len(font) > 120):
             bad("font")

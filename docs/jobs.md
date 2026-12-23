@@ -73,7 +73,10 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
   `angle` in degrees, `font` an OpenSCAD font name (default `Liberation Sans:style=Bold`). `\n` in the text starts a new line.
 - A font that is not installed is replaced by OpenSCAD; the plan names the one actually used.
 - The bit follows the centre line of every stroke, the depth comes from the stroke width: a 60° bit goes 0.87 mm deep per 1 mm of width.
-  Strokes that need more than the bit or the part allow (7.6 mm for `groovee_v60`, about 8.8 mm of width) are refused; there is no flat-bottom mode.
+  Strokes that need more than the bit or the part allow (7.6 mm for `groovee_v60`, about 8.8 mm of width) are refused unless `depth` is set.
+- `depth` (0.5-20 mm) limits the depth and gives wide letters and solid areas a flat bottom. An end mill with the role `clear` takes the
+  middle first (`02u_clear_*.nc`), then the V-bit cuts the slopes and the corners of the floor, where it leaves ridges up to about 0.2 mm.
+  The largest `clear` bit that reaches at least 90 % of what the smallest one reaches is picked; override with `tools.clear`.
 - The text must lie whole on the top or whole on one pocket floor, at least 5.8 mm (bit radius + 1) from the pocket wall,
   and away from edges, holes, grooves, clamps and other texts.
 - The operation runs after the pockets and before the profile; the bit is `tools.engrave` (a `vee` tool with the role `engrave`).
@@ -94,7 +97,7 @@ After editing: **Plan** (check) -> **Generate** (G-code + report).
   Convert text to curves in the editor first.
 - DXF (ASCII): closed contours are filled by the even-odd rule, so a contour inside another one is a hole. LINE, ARC, CIRCLE, ELLIPSE,
   LWPOLYLINE, POLYLINE, SPLINE and blocks are read, pieces are joined by their ends. Open lines and other objects are skipped with a warning.
-- Placement and depth rules are the same as for text: solid areas wider than the bit can cut are refused.
+- Placement and depth rules are the same as for text: solid areas wider than the bit can cut need `depth`.
 
 ## Top edge rounding (`roundover`)
 

@@ -132,6 +132,7 @@ class Plan(object):
         self.keepout_clearance = None  # (profile path in part coords, half width mm) or None
         self.roughing = "raster"  # черновая карманов: "raster" или "adaptive"
         self.engravings = []     # (design.Engraving, глубина основания, [ветви средней линии по буквам])
+        self.floors = {}         # номер в engravings -> [cam.vcarve.Floor]: плоское дно
         self.programs = "separate"  # "separate" - файл на операцию, "single" - один файл с M6
         self.bridges = []        # прижимы на линии контура: (кольцо в машинных коорд., зазор центра фрезы)
         self.roundover_scope = "off"   # off | outer | pockets | holes | all
@@ -167,7 +168,35 @@ class Plan(object):
                              for ko in self.keepouts]}
 
 
-def _plan_engravings(pl, tool, inner_margin):
+def _flat_bottom(pl, e, chains, limit, forced):
+    """Плоское дно надписи: фреза, проходы и ветви для V-фрезы; -> новые ветви.
+
+    Берётся самая крупная фреза роли clear, которой достаётся не меньше 90 % того, что
+    проходит самая мелкая: остаток V-фреза чистит частыми линиями, это долго."""
+    from ..cam import clear, vcarve
+    mills = [forced] if forced else sorted(pl.lib.tools_for("clear", "flat"), key=lambda t: -t["dia"])
+    if pl.tools.get("clear"):
+        mills = [pl.tools["clear"]]              # одна фреза на все надписи
+    results = []
+    for mill in mills or [None]:
+        parts = [vcarve.flat_bottom(r, c, limit, mill) for r, c in zip(e.regions, chains)]
+        area = sum(clear.swept(f.lines, mill["dia"] / 2.0).area for _, f in parts if f and f.lines) if mill else 0.0
+        results.append((mill, parts, area))
+    best = max(a for _, _, a in results)
+    mill, parts, area = next(r for r in results if r[2] >= 0.9 * best - 1e-9)
+    floors = [f for _, f in parts if f]
+    wide = [f for f in floors if vcarve.wide(f)]
+    if mill is None and wide:
+        pl.refuse("CLEAR_NONE", text=e.text)
+    if area > 0.0 and e.depth > float(mill["loc"]):
+        pl.refuse("CLEAR_LOC", text=e.text, depth=e.depth, tool=mill["id"], loc=float(mill["loc"]))
+    if area > 0.0 and not pl.tools.get("clear"):
+        pl.tools["clear"] = pl.lib.scaled_tool(mill, pl.material)
+        pl.reasons["clear"] = i18n.t("selection.reason.clear", pl.lang)
+    return [c for c, _ in parts], floors
+
+
+def _plan_engravings(pl, tool, inner_margin, mill=None):
     """Надписи и рисунки: место (верх детали или дно кармана), глубина под фрезу, прижимы.
 
     Глубину задаёт ширина штриха, поэтому слишком толстые буквы - отказ, а не плоское дно."""
@@ -214,12 +243,18 @@ def _plan_engravings(pl, tool, inner_margin):
                 pl.refuse("ENGRAVE_KEEPOUT", text=e.text, id=ko["id"])
         chains = [vcarve.medial_axis(r) for r in e.regions]
         depth = max(vcarve.max_radius(c) for c in chains) / tan
+        floors = []
+        if e.depth is not None and depth > e.depth + 1e-6:
+            chains, floors = _flat_bottom(pl, e, chains, e.depth * tan, mill)
+            depth = e.depth
         limit = min(float(tool["loc"]), r_tool / tan, thick_left - float(pl.lib.machine.get("min_floor", 3.0)))
         if depth > limit + 1e-6:
             pl.refuse("ENGRAVE_DEPTH", text=e.text, depth=depth, limit=limit, tool=tool["id"])
         asked = (e.font or "").split(":")[0].strip()
         if asked and e.family and asked.lower() != e.family.lower():
             pl.note("selection.note.engrave_font", font=asked, used=e.family)
+        if floors:
+            pl.floors[len(pl.engravings)] = floors
         pl.engravings.append((e, base, chains))
 
 
@@ -535,7 +570,8 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
             pick("engrave", engrave_tool)
             pl.reasons["engrave"] = i18n.t("selection.reason.engrave", pl.lang, angle=float(engrave_tool["angle"]))
             if not pl.refusals:
-                _plan_engravings(pl, engrave_tool, 1.0 + (roundover_tool["dia"] / 2.0 if roundover_tool else 0.0))
+                _plan_engravings(pl, engrave_tool, 1.0 + (roundover_tool["dia"] / 2.0 if roundover_tool else 0.0),
+                                 forced.get("clear"))
 
     if pl.refusals:
         return pl
@@ -549,6 +585,9 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
                              i18n.t("selection.op_title.rough", pl.lang, n=len(pl.cam_pockets), name=rough_tool["name"])))
         pl.ops.append(OpSpec("finish", "02_finish_%s.nc" % finish_tool["id"], "finish",
                              i18n.t("selection.op_title.finish", pl.lang, name=finish_tool["name"])))
+    if "clear" in pl.tools:
+        pl.ops.append(OpSpec("clear", "02u_clear_%s.nc" % pl.tools["clear"]["id"], "clear",
+                             i18n.t("selection.op_title.clear", pl.lang, name=pl.tools["clear"]["name"])))
     if pl.engravings:
         pl.ops.append(OpSpec("engrave", "02v_engrave_%s.nc" % engrave_tool["id"], "engrave",
                              i18n.t("selection.op_title.engrave", pl.lang, name=engrave_tool["name"])))
