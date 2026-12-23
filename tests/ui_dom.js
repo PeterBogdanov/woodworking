@@ -66,16 +66,21 @@ function answer(m, url, body) {
   if (url.startsWith('/api/preview.svg')) return '<svg data-part="1 2 3" data-blank="400 300 22" data-mm-k="1" data-mm-x0="0" data-mm-y0="0">'; if (url.startsWith('/api/')) return {}; return 'G0 X0';
 }
 const drawing = { now: 0, most: 0 };
-const errors = [], box = { document: doc, console, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, setInterval: () => 0, clearInterval() {}, Promise, JSON, Math, Node: Object, Event: Ev, CustomEvent: Ev, FileReader: class {}, navigator: { language: 'ru', languages: ['ru'] }, localStorage: mem(), sessionStorage: mem(), location: { pathname: '/', search: '', assign(u) { calls.push(['assign', u]); } }, getComputedStyle: () => ({ getPropertyValue: () => '' }), requestAnimationFrame() {}, encodeURIComponent, addEventListener(t, f) { (box.on[t] = box.on[t] || []).push(f); }, on: {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
-  fetch: (u, o) => { const m = (o && o.method) || 'GET', a = answer(m, u, o && o.body), status = a.status || 200, thumb = u.startsWith('/api/thumb'); calls.push([m, u]);
-    if (thumb) drawing.most = Math.max(drawing.most, ++drawing.now); return new Promise(r => thumb ? setTimeout(() => { drawing.now--; r(); }, 3) : r(u === '/api/clamps' && world.hold)).then(() => { if (u === '/api/clamps' && a && a.status) throw new Error('no connection'); }).then(() => ({ ok: status === 200, status, statusText: '', text: () => Promise.resolve(typeof a === 'string' ? a : JSON.stringify(a)), json: () => Promise.resolve(a), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) })); } };
+/* Timers and requests of the page that are not finished; a request held by the scenario does not count. */
+const busy = new Set();
+const errors = [], box = { document: doc, console, setTimeout: (f, ms) => { const id = setTimeout(() => { busy.delete(id); f(); }, Math.min(ms, 5)); busy.add(id); return id; }, clearTimeout: id => { busy.delete(id); clearTimeout(id); }, setInterval: () => 0, clearInterval() {}, Promise, JSON, Math, Node: Object, Event: Ev, CustomEvent: Ev, FileReader: class {}, navigator: { language: 'ru', languages: ['ru'] }, localStorage: mem(), sessionStorage: mem(), location: { pathname: '/', search: '', assign(u) { calls.push(['assign', u]); } }, getComputedStyle: () => ({ getPropertyValue: () => '' }), requestAnimationFrame() {}, encodeURIComponent, addEventListener(t, f) { (box.on[t] = box.on[t] || []).push(f); }, on: {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
+  fetch: (u, o) => { const m = (o && o.method) || 'GET', a = answer(m, u, o && o.body), status = a.status || 200, thumb = u.startsWith('/api/thumb'), mine = {}; calls.push([m, u]);
+    if (!(u === '/api/clamps' && world.hold)) busy.add(mine); setTimeout(function done() { if (mine.over) busy.delete(mine); else if (busy.has(mine)) setTimeout(done, 1); }, 1);
+    if (thumb) drawing.most = Math.max(drawing.most, ++drawing.now); return new Promise(r => thumb ? setTimeout(() => { drawing.now--; r(); }, 3) : r(u === '/api/clamps' && world.hold)).then(() => { if (u === '/api/clamps' && a && a.status) throw new Error('no connection'); }).then(() => ({ ok: status === 200, status, statusText: '', text: () => Promise.resolve(typeof a === 'string' ? a : JSON.stringify(a)), json: () => Promise.resolve(a), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) })).finally(() => { mine.over = true; }); } };
 Object.defineProperty(box, 'Node', { value: class { static [Symbol.hasInstance](x) { return x instanceof El || x instanceof Text; } } });
 box.window = box; process.on('unhandledRejection', e => errors.push(String(e && e.stack || e)));
 vm.createContext(box);
 for (const s of doc.querySelectorAll('script')) { const src = (s.getAttribute('src') || '').split('?')[0]; if (!src) continue; doc.currentScript = { src: src + '?v=9' }; vm.runInContext(fs.readFileSync(ROOT + src, 'utf8'), box, { filename: src }); }
 
 /* ---------- the scenario; prints what was seen as JSON ---------- */
-const $ = s => doc.querySelector(s), $$ = s => doc.querySelectorAll(s), wait = ms => new Promise(r => setTimeout(r, ms));
+const $ = s => doc.querySelector(s), $$ = s => doc.querySelectorAll(s), sleep = ms => new Promise(r => setTimeout(r, ms));
+/* A short wait looks at the page in the middle of its work, a long one lets the page finish, however slow the computer is. */
+const wait = async ms => { await sleep(ms); for (let quiet = 0, end = Date.now() + 20000; ms >= 20 && quiet < 3 && Date.now() < end;) { quiet = busy.size ? 0 : quiet + 1; await sleep(2); } };
 const vis = e => { for (; e && e.tag; e = e.parentNode) if (e.hidden) return false; return true; };
 const steps = () => $$('.n-steps button').map(b => b.dataset.state || '');
 const step = async i => { $$('.n-steps button')[i].click(); await wait(80); };
