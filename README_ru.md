@@ -2,7 +2,16 @@
 
 CAM для ЧПУ по дереву. Станок Onefinity Elite 2 Woodworker, контроллер Redline RTS-2 + HMI-600, фрезер Bauer 23121E-B (в списке есть и Makita RT0701C). Стек: Python 3 + ванильный JS, геометрия через OpenSCAD.
 
-## Запуск
+## Установка релиза
+
+Всё внутри: Python, его библиотеки и OpenSCAD. Ещё не опробовано: первый релиз пока не выпущен.
+
+- Linux x86_64: `curl -fsSL https://github.com/PeterBogdanov/woodworking/releases/latest/download/install.sh | sh`
+- Windows 10 / 11: [boardcam-windows-x86_64-setup.exe](https://github.com/PeterBogdanov/woodworking/releases/latest/download/boardcam-windows-x86_64-setup.exe)
+
+Обновление, удаление, где лежат данные и как выпускается релиз: [docs/release_ru.md](docs/release_ru.md).
+
+## Запуск из исходников
 
 ```bash
 python3 -m boardcam serve

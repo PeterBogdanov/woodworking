@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts the installed boardcam. ~/.local/bin/boardcam is a link to this file.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/python/bin/python3" -I -X utf8 "$here/launcher.py" "$@"

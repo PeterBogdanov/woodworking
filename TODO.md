@@ -40,9 +40,9 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] Time estimate with machine acceleration, rapid descent through levels that are already cut
 
 ## Release
-- [ ] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release
-- [ ] Linux package: download and install everything with one URL, all dependencies included (Python and its libraries, OpenSCAD)
-- [ ] The same package for Windows, all dependencies included
+- [ ] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release. Written (docs/release.md), not run on GitHub yet
+- [ ] Linux package: download and install everything with one URL, all dependencies included (Python and its libraries, OpenSCAD). Written, first build and installation pending
+- [ ] The same package for Windows, all dependencies included. Written, first build and installation pending
 
 ## New interface
 - [ ] Design a new look for the UI: beautiful and clear without a manual. Think it over first, show the options, then build

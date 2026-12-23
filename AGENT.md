@@ -119,6 +119,7 @@ python3 dispatcher.py "task" --deepseek
   - `verify/` — analytics, heightmap, lint, reports
   - `post/` — postprocessor (Redline RTS-2)
   - `preview/` — top view
+- `packaging/` — release packages for Linux and Windows, called by `.github/workflows/release.yml` (docs/release.md)
 - `dispatcher.py` — task router between models
 - `tune_pipeline.py` — pipeline tuning
 - `tests/` — tests

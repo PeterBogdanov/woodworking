@@ -1,0 +1,69 @@
+# Builds the Linux and Windows packages; for a version tag also publishes them. See docs/release.md.
+# Started by hand (workflow_dispatch) it builds and tests everything and publishes nothing.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        run: python3 packaging/build.py check-tag "$GITHUB_REF_NAME"
+      - name: Build
+        run: python3 packaging/build.py linux --repository "$GITHUB_REPOSITORY"
+      - name: Install, test and uninstall in a clean Ubuntu 22.04
+        run: docker run --rm --volume "$PWD:/src:ro" ubuntu:22.04 sh /src/packaging/linux/test_install.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Build
+        run: python packaging/build.py windows
+      - name: Install and test
+        run: python packaging/smoke.py --setup dist/boardcam-windows-x86_64-setup.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum * > ../SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "boardcam $GITHUB_REF_NAME" --generate-notes

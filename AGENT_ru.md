@@ -119,6 +119,7 @@ python3 dispatcher.py "задача" --deepseek
   - `verify/` — аналитика, heightmap, lint, отчёты
   - `post/` — постпроцессор (Redline RTS-2)
   - `preview/` — топ-вид
+- `packaging/` — пакеты релиза для Linux и Windows, их вызывает `.github/workflows/release.yml` (docs/release_ru.md)
 - `dispatcher.py` — маршрутизатор задач между моделями
 - `tune_pipeline.py` — тюнинг pipeline
 - `tests/` — тесты

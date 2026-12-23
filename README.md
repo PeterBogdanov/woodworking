@@ -2,7 +2,16 @@
 
 CAM for wood CNC. Machine: Onefinity Elite 2 Woodworker, controller Redline RTS-2 + HMI-600, router Bauer 23121E-B (Makita RT0701C is also in the list). Stack: Python 3 + vanilla JS, geometry via OpenSCAD.
 
-## Running
+## Installing a release
+
+Everything is included: Python, its libraries and OpenSCAD. Not tried yet: the first release is still to be made.
+
+- Linux x86_64: `curl -fsSL https://github.com/PeterBogdanov/woodworking/releases/latest/download/install.sh | sh`
+- Windows 10 / 11: [boardcam-windows-x86_64-setup.exe](https://github.com/PeterBogdanov/woodworking/releases/latest/download/boardcam-windows-x86_64-setup.exe)
+
+Updating, uninstalling, where the data is and how a release is made: [docs/release.md](docs/release.md).
+
+## Running from the source
 
 ```bash
 python3 -m boardcam serve

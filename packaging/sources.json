@@ -1,0 +1,26 @@
+{
+ "linux": {
+  "python": {
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+   "sha256": "482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad",
+   "checksum_from": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/SHA256SUMS"
+  },
+  "openscad": {
+   "url": "https://github.com/openscad/openscad/releases/download/openscad-2026.11-RC1/OpenSCAD-2026.11-RC1-x86_64.AppImage",
+   "sha256": "da0af79fc39b76f6e754c91b9a361d2b91658ea5af4d938e23e060368ec929e3",
+   "checksum_from": "https://files.openscad.org/rc/OpenSCAD-2026.11-RC1-x86_64.AppImage.sha256"
+  }
+ },
+ "windows": {
+  "python": {
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+   "sha256": "51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da",
+   "checksum_from": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/SHA256SUMS"
+  },
+  "openscad": {
+   "url": "https://github.com/openscad/openscad/releases/download/openscad-2026.11-RC1/OpenSCAD-2026.11-RC1-x86-64.zip",
+   "sha256": "539ef876d7f6fc3cda3b831938be33b31c6750defa5cdfd49a22df1dd5f39ac1",
+   "checksum_from": "https://files.openscad.org/rc/OpenSCAD-2026.11-RC1-x86-64.zip.sha256"
+  }
+ }
+}
