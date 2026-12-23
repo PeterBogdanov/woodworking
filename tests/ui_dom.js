@@ -50,15 +50,18 @@ function answer(m, url, body) {
   if (url === '/api/locales') return { languages: [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Russian' }] };
   if (url.startsWith('/locales/')) return read(url.slice(1).split('?')[0]);
   if (url === '/api/shapes') return [{ name: 'tray', presets: {}, params: [{ name: 'blank_x', default: 400 }, { name: 'blank_y', default: 300 }, { name: 'blank_thick', default: 22 }, { name: 'length', default: 360 }] }];
-  if (url === '/api/library') return { tools: read('data/tools.json'), materials: read('data/materials.json'), machine: read('data/machine.json'), dials: {}, clamps: [] };
-  if (url === '/api/jobs' && m === 'GET') return [{ name: 'j1', shape: 'tray', source: 'user' }]; if (url === '/api/jobs') return { ok: true, name: 'j1' };
+  if (url === '/api/library') return { tools: read('data/tools.json'), materials: read('data/materials.json'), machine: read('data/machine.json'), dials: {}, clamps: read('data/clamps.json').clamps };
+  if (url === '/api/jobs' && m === 'GET') return [{ name: 'j1', shape: 'tray', source: 'user' }, { name: 'j2', shape: 'gone', source: 'user' }]; if (url === '/api/jobs') return { ok: true, name: 'j1' };
   if (url === '/api/jobs/j1') return JSON.parse(JSON.stringify(job)); if (url === '/api/doctor') return { openscad: {} };
   if (url === '/api/plan') return { plan: world.plan, design: {} }; if (url === '/api/generate') return world.gen;
-  if (url === '/api/runs') return [Object.assign({ has_stl: false, has_heightmap: false, seconds: 3 }, world.gen, world.gen.run)]; if (url.startsWith('/api/runs/')) return { design: { blank: { origin: 'corner', size_x: 1, size_y: 1, thick: 1 } }, plan: world.plan };
+  if (url.startsWith('/api/thumb.svg')) return /job=j2/.test(url) ? { status: 422, error: { code: 'thumb.notBuilt', params: { why: 'no shape' } } } : '<svg/>';
+  if (url === '/api/runs') return [Object.assign({ preview: '/runs/j1/s/preview.svg', has_stl: false, has_heightmap: false, seconds: 3 }, world.gen, world.gen.run)]; if (url.startsWith('/api/runs/')) return { design: { blank: { origin: 'corner', size_x: 1, size_y: 1, thick: 1 } }, plan: world.plan };
   if (url.startsWith('/api/preview.svg')) return '<svg data-part="1 2 3" data-blank="400 300 22" data-mm-k="1" data-mm-x0="0" data-mm-y0="0">'; if (url.startsWith('/api/')) return {}; return 'G0 X0';
 }
+const drawing = { now: 0, most: 0 };
 const errors = [], box = { document: doc, console, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, setInterval: () => 0, clearInterval() {}, Promise, JSON, Math, Node: Object, Event: Ev, CustomEvent: Ev, FileReader: class {}, navigator: { language: 'ru', languages: ['ru'] }, localStorage: mem(), sessionStorage: mem(), location: { pathname: '/', search: '', assign(u) { calls.push(['assign', u]); } }, getComputedStyle: () => ({ getPropertyValue: () => '' }), requestAnimationFrame() {}, encodeURIComponent, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
-  fetch: (u, o) => { const m = (o && o.method) || 'GET', a = answer(m, u, o && o.body); calls.push([m, u]); return Promise.resolve({ ok: true, status: 200, statusText: '', text: () => Promise.resolve(typeof a === 'string' ? a : JSON.stringify(a)), json: () => Promise.resolve(a), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) }); } };
+  fetch: (u, o) => { const m = (o && o.method) || 'GET', a = answer(m, u, o && o.body), status = a.status || 200, thumb = u.startsWith('/api/thumb'); calls.push([m, u]);
+    if (thumb) drawing.most = Math.max(drawing.most, ++drawing.now); return new Promise(r => thumb ? setTimeout(() => { drawing.now--; r(); }, 3) : r()).then(() => ({ ok: status === 200, status, statusText: '', text: () => Promise.resolve(typeof a === 'string' ? a : JSON.stringify(a)), json: () => Promise.resolve(a), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) })); } };
 Object.defineProperty(box, 'Node', { value: class { static [Symbol.hasInstance](x) { return x instanceof El || x instanceof Text; } } });
 box.window = box; process.on('unhandledRejection', e => errors.push(String(e && e.stack || e)));
 vm.createContext(box);
@@ -74,8 +77,13 @@ const links = () => $$('.n-program a').concat($$('.n-act a')).map(a => a.getAttr
 const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEvent(new Ev('change', { bubbles: true })); await wait(40); };
 (async () => {
   const out = {};
-  doc.dispatchEvent(new Ev('DOMContentLoaded')); await wait(100);
+  doc.dispatchEvent(new Ev('DOMContentLoaded')); await wait(150);
+  const srcs = s => $$(s + ' .thumb img').map(e => e.getAttribute('src'));
+  out.thumbs = { jobs: srcs('#job-list'), failed: $$('#job-list .thumb').map(e => e.getAttribute('aria-label')), most: drawing.most,
+    bits: $$('#tools-body .thumb path').length === read('data/tools.json').length, clamps: $$('#clamps-body .thumb rect').length };
   $$('#job-list .row')[0].click(); await wait(100);
+  out.thumbs.shape = srcs('#job-shape-thumb').length;
+  $$('.tab')[6].click(); await wait(50); out.thumbs.runs = srcs('#runs-body'); $$('.tab')[0].click(); await wait(20);
   out.rail = !!$('.n-rail');
   out.editor = vis($('#job-editor'));
   if (UI === 'new') {

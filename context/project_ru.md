@@ -15,7 +15,7 @@ CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker,
 - boardcam/jobs/ — задания и прогон (jobfile, run, jobsheet, package)
 - boardcam/library/ — загрузка/валидация data (store)
 - boardcam/post/ — постпроцессор Redline RTS-2 (redline)
-- boardcam/preview/ — топ-вид SVG
+- boardcam/preview/ — топ-вид SVG, миниатюры
 - boardcam/scad/ — OpenSCAD (runner, echo, svg, stl)
 - boardcam/selection/ — выбор фрез и отказы (rules, messages)
 - boardcam/verify/ — проверки (lint, heightmap, analytic, report)

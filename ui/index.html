@@ -96,7 +96,7 @@
             <input id="job-name" type="text" autocomplete="off" spellcheck="false" placeholder="board_01" pattern="[A-Za-z0-9_.-]+">
             <small class="hint" data-i18n="jobs.nameHint"></small>
           </label>
-          <label><span data-i18n="jobs.shape"></span> <select id="job-shape"></select></label>
+          <label><span data-i18n="jobs.shape"></span> <span class="with-thumb"><span id="job-shape-thumb"></span><select id="job-shape"></select></span></label>
           <label><span data-i18n="jobs.preset"></span> <select id="job-preset"></select></label>
           <label><span data-i18n="jobs.material"></span>
             <select id="job-material"></select>
@@ -369,7 +369,7 @@
     </div>
     <div class="tbl-wrap">
       <table class="tbl">
-        <thead><tr><th>id</th><th data-i18n="common.title"></th><th data-i18n="common.type"></th><th>Ø</th><th>R</th><th>loc</th><th data-i18n="library.roles"></th><th data-i18n="library.rpm"></th><th data-i18n="library.feed"></th></tr></thead>
+        <thead><tr><th></th><th>id</th><th data-i18n="common.title"></th><th data-i18n="common.type"></th><th>Ø</th><th>R</th><th>loc</th><th data-i18n="library.roles"></th><th data-i18n="library.rpm"></th><th data-i18n="library.feed"></th></tr></thead>
         <tbody id="tools-body"></tbody>
       </table>
     </div>
@@ -398,7 +398,7 @@
     <small class="hint" data-i18n="library.clampsHint"></small>
     <div class="tbl-wrap">
       <table class="tbl">
-        <thead><tr><th>id</th><th data-i18n="common.title"></th><th data-i18n="keepouts.col.kind"></th><th data-i18n="library.clampSize"></th><th data-i18n="keepouts.col.z"></th><th data-i18n="library.field.measured"></th></tr></thead>
+        <thead><tr><th></th><th>id</th><th data-i18n="common.title"></th><th data-i18n="keepouts.col.kind"></th><th data-i18n="library.clampSize"></th><th data-i18n="keepouts.col.z"></th><th data-i18n="library.field.measured"></th></tr></thead>
         <tbody id="clamps-body"></tbody>
       </table>
     </div>
@@ -433,7 +433,7 @@
         <div id="runs-error" class="errline" hidden></div>
         <div class="tbl-wrap">
           <table class="tbl">
-            <thead><tr><th style="width:28px"><input type="checkbox" id="runs-all" data-i18n-title="runs.selectAll"></th><th data-i18n="runs.job"></th><th data-i18n="runs.stamp"></th><th data-i18n="runs.shapePreset"></th><th data-i18n="runs.verdict"></th><th data-i18n="runs.time"></th></tr></thead>
+            <thead><tr><th style="width:28px"><input type="checkbox" id="runs-all" data-i18n-title="runs.selectAll"></th><th></th><th data-i18n="runs.job"></th><th data-i18n="runs.stamp"></th><th data-i18n="runs.shapePreset"></th><th data-i18n="runs.verdict"></th><th data-i18n="runs.time"></th></tr></thead>
             <tbody id="runs-body"></tbody>
           </table>
         </div>
@@ -652,6 +652,7 @@
 <script src="/ui/playback_view.js?v={{VERSION}}"></script>
 <script src="/ui/keepouts.js?v={{VERSION}}"></script>
 <script src="/ui/relief_layout.js?v={{VERSION}}"></script>
+<script src="/ui/thumbs.js?v={{VERSION}}"></script>
 <script src="/ui/sheet.js?v={{VERSION}}"></script>
 <script src="/ui/app.js?v={{VERSION}}"></script>
 <script src="/ui/new.js?v={{VERSION}}"></script>

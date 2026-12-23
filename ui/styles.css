@@ -126,18 +126,19 @@ a[aria-disabled="true"] { opacity: .5; cursor: not-allowed; pointer-events: none
 .confirm { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--bad); border-radius: 6px; color: var(--bad); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* списки и таблицы */
-.list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; }
+.list { display: flex; flex-direction: column; gap: 2px; max-height: 420px; overflow: auto; }
 .row {
-  display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap;
+  display: flex; gap: 10px; align-items: center;
   padding: 6px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent;
 }
+.row-text { display: flex; gap: 0 10px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
 .row:hover { background: var(--hover); }
 .row.sel { border-color: var(--accent); }
 .row.broken { opacity: .55; cursor: default; }
 .tbl-wrap { overflow-x: auto; }
 .engrave-item { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 6px 0; }
 .engrave-item .chk { display: block; margin: 0 0 8px; }
-.engrave-file { font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
+.engrave-file { display: flex; gap: 10px; align-items: center; font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
 .engrave-item .grid2 { margin-bottom: 8px; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl th, .tbl td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; white-space: nowrap; }
@@ -146,7 +147,8 @@ a[aria-disabled="true"] { opacity: .5; cursor: not-allowed; pointer-events: none
 .tbl tbody tr.click:hover { background: var(--hover); }
 .tbl tbody tr.sel { outline: 1px solid var(--accent); }
 .tbl td.preset-val { color: var(--muted); }
-.tbl td input, .tbl td select { min-width: 90px; }
+.tbl td input:not([type=checkbox]), .tbl td select { min-width: 90px; }
+.tbl td.wrap { white-space: normal; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); vertical-align: middle; margin-right: 4px; }
 .color-wrap { display: flex; align-items: center; gap: 6px; }
 .color-wrap .swatch { width: 22px; height: 22px; flex: none; }
@@ -162,6 +164,23 @@ ul.files li { margin: 2px 0; }
 .msg.bad { color: var(--bad); }
 .msg.warn { color: var(--warn); }
 .msg.muted { color: var(--muted); }
+
+/* thumbnails (ui/thumbs.js): a box of a fixed size, its content may come later or not at all */
+.thumb {
+  width: 64px; height: 64px; flex: none; overflow: hidden;
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
+  background: var(--pre-bg); border: 1px solid var(--border); border-radius: 5px; color: var(--muted);
+}
+.thumb > :is(img, svg) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.thumb > img { padding: 4px; }
+.thumb > .ic { width: 28px; height: 28px; opacity: .55; }
+.thumb.paper { background: #f7f2e8; }      /* the preview of a run is drawn on this color */
+.thumb.paper > img { padding: 0; }
+.thumb .th-bit { fill: var(--text); }
+.thumb .th-shank { fill: var(--muted); opacity: .5; }
+.thumb .th-clamp { fill: color-mix(in srgb, #ff9500 25%, transparent); stroke: #ff9500; stroke-width: 1.5; }
+.with-thumb { display: flex; gap: 8px; align-items: flex-start; }
+.with-thumb > select { flex: 1; min-width: 0; }
 
 /* превью */
 .preview { position: relative; min-height: 120px; text-align: center; }

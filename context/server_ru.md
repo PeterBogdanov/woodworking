@@ -11,11 +11,17 @@
 - POST /api/relief, /api/surface — сохраняются как прогоны `out/relief/<stamp>/`, `out/surface/<stamp>/` (jobs/direct.py); в ответе ссылки на их файлы
 - POST /api/sheet/layout, /api/sheet/generate — разные задания на одной заготовке
 - GET /api/runs (`kind` = relief | surface у прогона без задания), /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
+- GET /api/thumb.svg?job= | ?shape=&preset= | ?art= — маленькая картинка для списков; 422 `thumb.notBuilt` {why}, если задание не строится
 - GET /api/preview.svg; GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime
 
 Пути (boardcam/paths.py): файлы приложения читаются из корня проекта. Прогоны (`out/`), новые и изменённые фигуры
 (`shapes/`) и правки библиотеки (`data/`) пишутся в корень данных, `BOARDCAM_DATA_DIR`. Если переменная не задана
 (git-копия), корень данных совпадает с корнем проекта. Файл в корне данных важнее поставляемого файла с тем же именем.
+
+Миниатюры (boardcam/preview/thumbs.py): SVG 1-2 КБ, не больше 12 КБ, лежат в `out/.cache/thumbs/`, хранятся 300 последних показанных. Ключ — хэш
+полей задания, от которых зависит деталь, файла формы и его наборов, рисунков, версии программы и используемого OpenSCAD.
+Новое поле, которое меняет деталь, нужно добавить в `Thumbs.design_key`. Рисуется по одной; первый раз это
+0,2-0,8 с, следующие ответы около 1 мс.
 
 Ошибки: ApiError(status, i18n_code, params) → {"error": {"code", "params"}}.

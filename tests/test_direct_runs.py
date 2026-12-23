@@ -109,7 +109,8 @@ def test_saved_as_a_run(server, api, out, kind, body, programs, pic, magic, extr
     for f in res["files"]:
         ctype, text = server(f["url"])
         assert len(text) == f["size"] and f["minutes"] >= 0 and ("run: " + stamp).encode() in text
-    ctype, data = server(item["url"] + pic)
+    assert item["preview"] == item["url"] + pic
+    ctype, data = server(item["preview"])
     assert ctype == ("image/png" if pic.endswith("png") else "image/svg+xml") and data.startswith(magic)
     report = (run / "report.txt").read_text(encoding="utf-8")
     assert report == res["report"] and report.count("  ** ") == len(res["warnings"]) > 0 and "  !! " not in report
@@ -231,11 +232,11 @@ const $ = s => doc.querySelector(s), $$ = s => doc.querySelectorAll(s), wait = m
 (async () => {
   doc.dispatchEvent(new Ev('DOMContentLoaded')); await wait(100);
   $$('.tab').find(b => b.dataset.tab === 'runs').click(); await wait(60);
-  const out = { rows: $$('#runs-body tr').map(r => r.children[3].textContent), runs: [], errors };
+  const out = { thumbs: $$('#runs-body tr').map(r => r.querySelectorAll('img').map(i => i.getAttribute('src'))), rows: $$('#runs-body tr').map(r => r.children[4].textContent), runs: [], errors };
   for (const row of $$('#runs-body tr')) {
     row.click(); await wait(60);
     out.runs.push({ banner: $('#run-body .banner').className, text: $('#run-body .banner').textContent, error: $('#run-error').textContent,
-      links: $$('#run-body a').map(a => [a.textContent, a.getAttribute('href')]), img: $('#run-body img').getAttribute('src') });
+      links: $$('#run-body a').map(a => [a.textContent, a.getAttribute('href')]), img: $$('#run-body img').map(i => i.getAttribute('src')) });
   }
   console.log(JSON.stringify(out));
 })().catch(e => { console.error(e.stack); process.exit(1); });
@@ -247,9 +248,9 @@ const $ = s => doc.querySelector(s), $$ = s => doc.querySelectorAll(s), wait = m
 def test_runs_tab_opens_them(tmp_path, look):
     def item(job, ok, **kw):
         return dict({"job": job, "stamp": "s", "ok": ok, "verdict": "ok" if ok else "bad", "seconds": 1, "shape": job, "preset": None, "kind": None,
-                     "files": [{"name": "01.nc", "size": 9, "minutes": 1}], "url": "/runs/%s/s/" % job, "has_stl": False, "has_heightmap": False}, **kw)
+                     "files": [{"name": "01.nc", "size": 9, "minutes": 1}], "url": "/runs/%s/s/" % job, "preview": "/runs/%s/s/preview.%s" % (job, "png" if kw.get("kind") == "relief" else "svg"), "has_stl": False, "has_heightmap": False}, **kw)
     runs = [item("relief", True, kind="relief"), item("relief", False, kind="relief"), item("surface", True, kind="surface"),
-            item("relief", True, shape="tray", preset="small"), item("tray", False)]
+            item("relief", True, shape="tray", preset="small"), item("tray", False, preview=None)]
     page, script = tmp_path / "tree.json", tmp_path / "scenario.js"
     page.write_text(json.dumps(_Tree(_read("index.html")).root), encoding="utf-8")
     with open(os.path.join(ROOT, "tests", "ui_dom.js"), encoding="utf-8") as f:
@@ -268,4 +269,5 @@ def test_runs_tab_opens_them(tmp_path, look):
         assert links["01.nc"] == (run["url"] + "nc/01.nc" if run["ok"] else None)
         assert links["run.zip"] == (run["url"] + "run.zip" if run["ok"] else None)
         assert links["report.txt"] and ("job_sheet.md" in links) == (run["kind"] is None)
-        assert got["img"] == run["url"] + ("preview.png" if run["kind"] == "relief" else "preview.svg")
+        assert got["img"] == ([run["preview"]] if run["preview"] else [])
+    assert seen["thumbs"] == [r["img"] for r in seen["runs"]]

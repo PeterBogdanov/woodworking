@@ -54,6 +54,10 @@ def _page(tmp_path, look):
     assert p.returncode == 0, p.stderr
     out = json.loads(p.stdout.splitlines()[-1])
     assert out["errors"] == []
+    # a picture next to every job, shape, bit, clamp and run; a job that does not build says why
+    assert out["thumbs"] == {"jobs": ["data:image/svg+xml,%3Csvg%2F%3E"], "failed": [None, out["thumbs"]["failed"][1]],
+                             "most": 1, "bits": True, "clamps": 2, "shape": 1, "runs": ["/runs/j1/s/preview.svg"]}
+    assert "no shape" in out["thumbs"]["failed"][1]
     return out
 
 

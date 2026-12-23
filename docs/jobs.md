@@ -230,6 +230,13 @@ for the Elite series and have not been compared with the machine: time a program
 When roughing comes back into a pocket, it goes down through the levels that are already cut as a rapid, stops 1 mm above the last
 floor and continues at the plunge feed. The height map check reports every rapid that would enter wood.
 
+## Small pictures
+
+The lists show what they are about: jobs, shapes, engraving drawings and runs - the part from above, bits - their profile, clamps - their
+outline. All bits have one scale; a bit larger than the box is cut off and says so in its tooltip. A warning sign instead of the
+picture means the job does not build, the reason is in the tooltip. The picture of a job follows its file and the shape file; edits
+that are not saved are only in the large top view.
+
 ## Playback
 
 An open run in the Runs tab plays its programs in the 3D view: choose the program, press play or drag the slider, pick a speed of 1x to 200x.

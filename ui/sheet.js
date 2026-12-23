@@ -58,17 +58,22 @@ function create(opts) {
     draw();
   }
 
+  function thumb(job, names) {
+    if (job && names.indexOf(job) < 0) return global.BoardcamThumbs.none(t('errors.job.not_found', { name: job }));
+    return global.BoardcamThumbs.job(job);
+  }
   function renderParts() {
     var box = $('parts'), names = opts.jobs();
     box.textContent = '';
     form.parts.forEach(function (p, i) {
       var known = [''].concat(names);
       if (known.indexOf(p.job) < 0) known.push(p.job);
-      var select = h('select', { onchange: function () { p.job = this.value; changed(); } }, known.map(function (n) {
+      var select = h('select', { onchange: function () { p.job = this.value; row.replaceChild(thumb(p.job, names), row.firstChild); changed(); } }, known.map(function (n) {
         return h('option', { value: n, text: n ? n + (names.indexOf(n) < 0 ? ' (?)' : '') : '—' });
       }));
       select.value = p.job;
-      box.appendChild(h('div', { class: 'sheet-part' }, [
+      var row = h('div', { class: 'sheet-part' }, [
+        thumb(p.job, names),
         h('label', { class: 'sheet-job' }, [h('span', { text: t('sheetjob.job') }), select]),
         h('label', {}, [h('span', { text: t('sheetjob.count') }), h('input', {
           type: 'number', min: 1, max: 99, step: 1, value: p.count,
@@ -80,7 +85,8 @@ function create(opts) {
           renderParts();
           changed();
         } })
-      ]));
+      ]);
+      box.appendChild(row);
     });
   }
   function renderKeepouts() {

@@ -21,11 +21,14 @@
   POST /api/sheet/generate        то же тело -> раскладка и ответ как у /api/generate
   POST /api/surface               торцовка   -> прогон out/surface/<stamp>
   POST /api/relief                рельеф из фото -> прогон out/relief/<stamp>
-  GET  /api/runs                  список прогонов (новые первыми); kind = relief | surface у прогонов без задания
+  GET  /api/runs                  список прогонов (новые первыми); kind = relief | surface у прогонов без задания,
+                                  preview - адрес картинки прогона или null
   GET  /api/runs/<job>/<stamp>    design.json прогона
   GET  /runs/<job>/<stamp>/<file> файлы прогона (nc/*.nc, report.txt, job_sheet.md, preview.svg или preview.png,
                                   model.stl, machined.bin, design.json, run.zip)
   GET  /api/preview.svg?shape=&preset=&<param>=...   быстрый вид сверху без траекторий
+  GET  /api/thumb.svg?job= | ?shape=&preset= | ?art=  миниатюра задания, фигуры или рисунка гравировки (из кэша);
+                                  422 thumb.notBuilt {why} - нарисовать нечего
 """
 
 import http.server
@@ -134,10 +137,12 @@ def make_handler(root, user_jobs_dir=None):
     see paths.py."""
     from .design.artwork import ArtworkError
     from .jobs.dirs import JobDirs, save_artwork, user_art_dir, user_jobs_dir as _default_user_dir
+    from .preview.thumbs import ThumbError, Thumbs
     ui_dir = os.path.join(root, "ui")
     out_dir = paths.out_dir(root)
     jobs = JobDirs(os.path.join(root, "jobs"), user_jobs_dir or _default_user_dir())
     art_dir = user_art_dir(jobs.user)
+    thumbs = Thumbs(root, jobs, art_dir)
     shapes_dir = paths.shapes_dir(root)     # new and edited shapes; read through paths.shape_file()
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -248,6 +253,8 @@ def make_handler(root, user_jobs_dir=None):
                 return self._run_file(parts[1:])
             if method == "GET" and parts == ["api", "preview.svg"]:
                 return self._preview(q)
+            if method == "GET" and parts == ["api", "thumb.svg"]:
+                return self._thumb(q)
             if method == "POST" and parts == ["api", "relief"]:
                 return self._relief()
             raise ApiError(404, "errors.http.not_found")
@@ -941,11 +948,13 @@ def make_handler(root, user_jobs_dir=None):
                                     m = json.load(f)
                             except (OSError, ValueError):
                                 continue
+                            url = "/runs/%s/%s/" % (job, stamp)
+                            pictures = [fn for fn in ("preview.svg", "preview.png") if os.path.isfile(os.path.join(jd, stamp, fn))]
                             out.append({"job": job, "stamp": stamp, "verdict": m.get("verdict"), "ok": m.get("ok"),
                                         "files": m.get("files", []), "seconds": m.get("seconds"),
                                         "kind": m.get("kind"), "shape": (m.get("design") or {}).get("shape"),
                                         "preset": ((m.get("design") or {}).get("source") or {}).get("preset"),
-                                        "url": "/runs/%s/%s/" % (job, stamp),
+                                        "url": url, "preview": url + pictures[0] if pictures else None,
                                         "has_stl": os.path.isfile(os.path.join(jd, stamp, "model.stl")),
                                         "has_heightmap": os.path.isfile(os.path.join(jd, stamp, "machined.bin"))})
                 out.sort(key=lambda r: r["stamp"], reverse=True)
@@ -1030,6 +1039,21 @@ def make_handler(root, user_jobs_dir=None):
             pockets = [pk for pk, dp in cam_pockets_for(design)]
             keepouts = self._preview_keepouts(raw_ko, design.blank)
             self._send(200, "image/svg+xml", topview_svg(design, pockets, [], lang=self.lang, keepouts=keepouts))
+
+        def _thumb(self, q):
+            job, shape, art = q.get("job"), q.get("shape"), q.get("art")
+            try:
+                if job:
+                    svg = thumbs.job(job, self._lib)
+                elif shape:
+                    svg = thumbs.shape(shape, q.get("preset")) if SAFE.match(shape) else None
+                else:
+                    svg = thumbs.art(art) if art and jobfile._ART.match(art) else None
+            except ThumbError as e:
+                raise ApiError(422, "thumb.notBuilt", {"why": e.reason.resolved(self.lang)})
+            if svg is None:
+                raise ApiError(404, "errors.http.not_found")
+            self._send(200, "image/svg+xml", svg)
 
         def _preview_keepouts(self, raw, blank):
             """Query keepouts (JSON, machine coords) -> zones in part coords, status unknown (no plan here)."""

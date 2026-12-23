@@ -241,24 +241,26 @@ async function loadJobs() {
     setErr($('#jobs-error'), t('errors.load.jobs', { msg: e.message }));
   }
   renderJobList();
+  BoardcamThumbs.refresh();
 }
 function renderJobList() {
   var box = clear($('#job-list'));
   if (!state.jobs.length) { box.appendChild(h('div', { class: 'muted', text: t('jobs.empty') })); return; }
   state.jobs.forEach(function (j) {
     if (j.error) {
-      box.appendChild(h('div', { class: 'row broken', title: j.error }, [h('b', { text: j.name || '?' }), h('span', { class: 'muted', text: t('jobs.listError', { msg: j.error }) })]));
+      box.appendChild(h('div', { class: 'row broken', title: j.error }, [BoardcamThumbs.none(j.error),
+        h('div', { class: 'row-text' }, [h('b', { text: j.name || '?' }), h('span', { class: 'muted', text: t('jobs.listError', { msg: j.error }) })])]));
       return;
     }
     box.appendChild(h('div', {
       class: 'row' + (state.job && state.job._saved && state.job.name === j.name ? ' sel' : ''),
       onclick: function () { selectJob(j.name); }
-    }, [
+    }, [BoardcamThumbs.job(j.name), h('div', { class: 'row-text' }, [
       h('b', { text: j.name }),
       j.source === 'example' ? h('span', { class: 'muted', text: t('jobs.exampleTag'), title: t('jobs.exampleHint') }) : null,
       h('span', { class: 'muted', text: [j.shape, j.preset].filter(Boolean).join(' / ') }),
       h('span', { class: 'muted', text: j.material || '' })
-    ]));
+    ])]));
   });
 }
 // Built-in examples (source 'example') are read-only on the server: only user jobs can be deleted.
@@ -408,7 +410,7 @@ function renderEngrave() {
   $('#job-artwork-status').textContent = '';
   items.forEach(function (item, i) {
     box.appendChild(h('div', { class: 'engrave-item' }, [
-      item.file ? h('div', { class: 'engrave-file', text: item.file }) : null,
+      item.file ? h('div', { class: 'engrave-file' }, [BoardcamThumbs.art(item.file), h('span', { text: item.file })]) : null,
       h('div', { class: 'grid2' }, (item.file ? ART_FIELDS : ENGRAVE_FIELDS).map(function (f) { return engraveField(item, f); })),
       inlayCheck(item),
       h('button', { type: 'button', class: 'btn small', text: t('engrave.remove'), onclick: function () {
@@ -530,6 +532,7 @@ function updateMaterialHint() {
 function renderOverrides() {
   var j = state.job, s = findShape(j.shape);
   var tb = clear($('#job-overrides'));
+  append(clear($('#job-shape-thumb')), j.shape ? BoardcamThumbs.shape(j.shape, j.preset) : null);
   if (!s) { tb.appendChild(h('tr', {}, h('td', { colspan: 4, class: 'muted', text: t('jobs.shapeNotFound') }))); return; }
   var preset = (j.preset && s.presets && s.presets[j.preset]) || {};
   (s.params || []).forEach(function (p) {
@@ -1118,12 +1121,13 @@ function renderLibrary() {
   var tb = clear($('#tools-body'));
   state.library.tools.forEach(function (t) {
     tb.appendChild(h('tr', { class: 'click' + (LIB.tools.editing === t.id ? ' sel' : ''), onclick: function () { openLibForm('tools', t); } }, [
+      h('td', {}, BoardcamThumbs.bit(t)),
       h('td', {}, [h('span', { class: 'swatch', style: 'background:' + (t.color || 'transparent') }), t.id]),
       h('td', { text: fmt(t.title) }), h('td', { text: fmt(t.type) }), h('td', { text: num(t.dia) }), h('td', { text: num(t.corner_r) }),
       h('td', { text: num(t.loc) }), h('td', { text: Array.isArray(t.roles) ? t.roles.join(', ') : '' }), h('td', { text: num(t.rpm) }), h('td', { text: num(t.feed) })
     ]));
   });
-  if (!state.library.tools.length) tb.appendChild(h('tr', {}, h('td', { colspan: 9, class: 'muted', text: t('library.noTools') })));
+  if (!state.library.tools.length) tb.appendChild(h('tr', {}, h('td', { colspan: 10, class: 'muted', text: t('library.noTools') })));
   var mb = clear($('#materials-body'));
   state.library.materials.forEach(function (m) {
     mb.appendChild(h('tr', { class: 'click' + (LIB.materials.editing === m.id ? ' sel' : ''), onclick: function () { openLibForm('materials', m); } }, [
@@ -1136,12 +1140,13 @@ function renderLibrary() {
   var cb = clear($('#clamps-body'));
   state.library.clamps.forEach(function (c) {
     cb.appendChild(h('tr', { class: 'click' + (LIB.clamps.editing === c.id ? ' sel' : ''), onclick: function () { openLibForm('clamps', c); } }, [
+      h('td', {}, BoardcamThumbs.clamp(c, state.library.clamps)),
       h('td', { text: c.id }), h('td', { text: fmt(localized(c, 'title')) }), h('td', { text: t('keepouts.kind.' + c.kind) }),
       h('td', { text: c.kind === 'circle' ? 'R' + num(c.r) : num(c.size[0]) + ' × ' + num(c.size[1]) }), h('td', { text: num(c.z) }),
       h('td', {}, h('input', { type: 'checkbox', checked: !!c.measured, disabled: true }))
     ]));
   });
-  if (!state.library.clamps.length) cb.appendChild(h('tr', {}, h('td', { colspan: 6, class: 'muted', text: t('library.noClamps') })));
+  if (!state.library.clamps.length) cb.appendChild(h('tr', {}, h('td', { colspan: 7, class: 'muted', text: t('library.noClamps') })));
   window.BoardcamKeepouts.setPresets(state.library.clamps.map(function (c) { return Object.assign({ label: localized(c, 'title') }, c); }));
   var ta = $('#machine-json');
   if (document.activeElement !== ta) ta.value = JSON.stringify(state.library.machine, null, 2);
@@ -1267,7 +1272,7 @@ function renderRuns() {
   $('#runs-confirm').hidden = true;
   if (!state.runs.length) {
     $('#runs-all').checked = false;
-    tb.appendChild(h('tr', {}, h('td', { colspan: 6, class: 'muted', text: t('runs.empty') })));
+    tb.appendChild(h('tr', {}, h('td', { colspan: 7, class: 'muted', text: t('runs.empty') })));
     updateRunsDeleteBtn();
     return;
   }
@@ -1280,8 +1285,9 @@ function renderRuns() {
     });
     tb.appendChild(h('tr', { class: 'click', onclick: function (e) { if (e.target && e.target.tagName === 'INPUT') return; openRun(r); } }, [
       h('td', { onclick: function (e) { e.stopPropagation(); } }, cb),
-      h('td', { text: r.job }), h('td', { class: 'mono', text: r.stamp }),
-      h('td', { text: runWhat(r) }),
+      h('td', {}, BoardcamThumbs.run(r)),
+      h('td', { class: 'wrap', text: r.job }), h('td', { class: 'mono', text: r.stamp }),
+      h('td', { class: 'wrap', text: runWhat(r) }),
       h('td', { class: r.ok ? 'verdict-ok' : 'verdict-bad', style: 'white-space:normal', text: verdictLabel(r.verdict) || (r.ok ? t('common.ok') : '—') }),
       h('td', { text: typeof r.seconds === 'number' ? t('units.sec', { value: Math.round(r.seconds) }) : '' })
     ]));
@@ -1316,7 +1322,7 @@ async function openRun(r) {
     r.kind ? null : [h('a', { href: url + 'job_sheet.md', target: '_blank', text: 'job_sheet.md' }), ' · '],
     h('a', { href: url + 'report.txt', target: '_blank', text: 'report.txt' })
   ]));
-  body.appendChild(h('div', { class: 'preview' }, h('img', { src: url + (r.kind === 'relief' ? 'preview.png' : 'preview.svg'), alt: t('jobs.topView') })));
+  if (r.preview) body.appendChild(h('div', { class: 'preview' }, h('img', { src: r.preview, alt: t('jobs.topView') })));
   var pre = h('pre', { class: 'report', text: t('runs.loadingReport') });
   body.appendChild(pre);
   fetchText(url + 'report.txt').then(function (t) { pre.textContent = t; }, function (e) { pre.textContent = ''; setErr($('#run-error'), t('errors.load.report', { msg: e.message })); });
@@ -1923,7 +1929,7 @@ function startShapeWatcher() {
       if (hasChanges) {
         await loadShapes();
 
-        if (changedNames.length) dropSheet();
+        if (changedNames.length) { dropSheet(); BoardcamThumbs.refresh(); }
         // Если открыт редактор заданий и изменена текущая форма
         if (state.job && changedNames.indexOf(state.job.shape) >= 0) {
           dropResults();
@@ -2035,6 +2041,7 @@ async function importShape() {
 
 function reRenderTranslatables() {
   BoardcamI18n.translateStatic(document.body);
+  BoardcamThumbs.refresh();
   renderJobList();
   preview.lastUrl = '';
   if (state.job) fillEditor();
