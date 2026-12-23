@@ -12,7 +12,7 @@ import shutil
 import time
 
 from .. import VERSION, full_version, i18n
-from ..cam import adaptive, motion, ops, vcarve
+from ..cam import adaptive, inlay, motion, ops, vcarve
 from ..cam import rest as restcam
 from ..cam.gcode import GCode
 from ..geometry.polyline import circle_points
@@ -95,10 +95,18 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     offsets = [(0.0, 0.0)]
     if plan.layout and plan.layout.get("offsets"):
         offsets = plan.layout["offsets"]
+    plugs = {p.side: p for p in plan.inlays}
+    plug_moves = {p.side: [] for p in plan.inlays}
     for op in plan.ops:
         tool = plan.tools[op.role]
         g = GCode(off)
         side = op.extra.get("side", "top")
+        if side in plugs:                # вставка режется из своей заготовки
+            g = GCode(machine_offset(plugs[side].blank))
+            ops.op_plug(g, plugs[side], op.kind, tool, cfg, lang=lang)
+            plug_moves[side].append((g.moves, tool))
+            files.append((op.filename, g, tool, op.title, side))
+            continue
         if op.kind == "flatten":
             ops.op_flatten(g, tool, blank.size_x, blank.size_y, plan.flatten_total, cfg, lang=lang)
         else:
@@ -201,7 +209,7 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     rep.line(i18n.t("report.product.raster", lang, mode=raster_mode))
 
     rep.section(i18n.t("report.section.tools", lang))
-    for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "profile", "groove", "roundover"):
+    for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "plug", "profile", "groove", "roundover"):
         t = plan.tools.get(role)
         if t:
             corner = (" R%.2f" % t["corner_r"]) if t.get("corner_r") else ""
@@ -324,12 +332,27 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
                 flat = (e.depth, mill, clear_moves.get(i, []))
                 if i in clear_moves:
                     rep.line(i18n.t("report.engrave.flat", lang, depth=e.depth, tool=mill["id"]))
-            over, left = vcarve.check(e.regions, base, engrave_moves[i], vee, flat=flat)
+            over, left = vcarve.check(e.regions, base, engrave_moves[i], vee, flat=flat, cone=e.inlay)
             good = over <= ENGRAVE_TOL and left <= ENGRAVE_LEFT
             rep.line(i18n.t("report.engrave.check", lang, base=base, over=over, tol=ENGRAVE_TOL, left=left * 100.0,
                             status=("OK" if good else i18n.t("report.status.violation", lang))))
             if not good:
                 rep.ok = False
+
+    if plugs:
+        rep.section(i18n.t("report.section.inlay", lang))
+    for p in plan.inlays:
+        pocket = [(engrave_moves[p.index], plan.tools["engrave"])]
+        if p.index in clear_moves:
+            pocket.append((clear_moves[p.index], plan.tools["clear"]))
+        over, gap, left = inlay.check(p, plug_moves[p.side], pocket)
+        good = over <= inlay.FIT_TOL and gap <= inlay.GAP_TOL and left <= 1.0
+        rep.line(i18n.t("report.inlay.plug", lang, n=p.n, text=" / ".join(p.text.split("\n")), seat=p.seat, glue=p.glue, saw=p.saw))
+        rep.line(i18n.t("report.inlay.blank", lang, x=p.blank.size_x, y=p.blank.size_y, z=p.blank.thick))
+        rep.line(i18n.t("report.inlay.fit", lang, over=over, tol=inlay.FIT_TOL, gap=gap, left=left,
+                        status=("OK" if good else i18n.t("report.status.violation", lang))))
+        if not good:
+            rep.ok = False
 
     if verify_heightmap is not None:
         verify_heightmap(rep, design, plan, pockets, files, res, lang=lang)
@@ -372,7 +395,9 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     for fn, items in programs.items():
         side = items[0][4]
         c = dict(ctx)
-        c["zero"] = redline.zero_note(blank, side, lang=lang)
+        if side in plugs:
+            c["blank"] = plugs[side].blank
+        c["zero"] = redline.zero_note(c["blank"], side, lang=lang)
         if fn.startswith("00"):
             c["zero"] += i18n.t("report.files.before_flatten", lang)
         if plan.programs == "single":
@@ -403,8 +428,10 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
     rep.section(i18n.t("report.section.lint", lang))
     for fn, items in programs.items():
         radii = {it[2]["num"]: it[2]["dia"] / 2.0 for it in items} if plan.programs == "single" else None
-        probs = lint.check_nc(os.path.join(tmp_dir, "nc", fn), blank, design.thick, cfg.profile_extra, cfg.z_retract,
-                              lang=lang, keepouts=plan.keepouts, tool_radius=items[0][2]["dia"] / 2.0, tool_radii=radii)
+        plug = plugs.get(items[0][4])
+        probs = lint.check_nc(os.path.join(tmp_dir, "nc", fn), plug.blank if plug else blank, plug.depth if plug else design.thick,
+                              0.0 if plug else cfg.profile_extra, cfg.z_retract,
+                              lang=lang, keepouts=None if plug else plan.keepouts, tool_radius=items[0][2]["dia"] / 2.0, tool_radii=radii)
         rep.line(i18n.t("report.lint.line", lang, fn=fn,
                         result="OK" if not probs else "!! " + "; ".join(probs[:3])))
         if probs:
@@ -482,14 +509,15 @@ def build_engravings(items, root, openscad=None, lang=None, art_dir=None):
             geom, notes = artwork.load(os.path.join(art_dir or user_art_dir(), it["file"]))
             regions = artwork.place(geom, it["size"], it.get("x", 0.0), it.get("y", 0.0), it.get("angle", 0.0))
             out.append(Engraving("art%d" % (i + 1), it["file"], regions, file=it["file"], notes=notes,
-                                 depth=it.get("depth")))
+                                 depth=it.get("depth"), inlay=it.get("inlay", False)))
             continue
         regions, family = text_regions(it["text"], it["size"], os.path.join(root, "out", ".cache"),
                                        it.get("font"), it.get("angle", 0.0), openscad, lang)
         dx, dy = float(it.get("x", 0.0)), float(it.get("y", 0.0))
         moved = [Region([(x + dx, y + dy) for x, y in r.outer],
                         [[(x + dx, y + dy) for x, y in h] for h in r.holes]) for r in regions]
-        out.append(Engraving("text%d" % (i + 1), it["text"], moved, it.get("font"), family, depth=it.get("depth")))
+        out.append(Engraving("text%d" % (i + 1), it["text"], moved, it.get("font"), family, depth=it.get("depth"),
+                             inlay=it.get("inlay", False)))
     return out
 
 

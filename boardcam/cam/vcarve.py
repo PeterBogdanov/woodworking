@@ -269,8 +269,13 @@ class Floor(object):
         self.poly, self.lines, self.allowed = poly, lines, allowed
 
 
-def floor_of(region, limit):
-    """Плоское дно: край, отступивший внутрь на радиус V-фрезы на предельной глубине."""
+def floor_of(region, limit, cone=False):
+    """Плоское дно: край, отступивший внутрь на радиус V-фрезы на предельной глубине.
+
+    Углы дерева, торчащие в рез, остаются острыми до дна. cone - фреза обходит их по дуге,
+    получается конус: под инкрустацию, у вставки в этом месте такое же скругление."""
+    if cone:
+        return shapely.buffer(polygon(region), -limit, quad_segs=32)
     return shapely.buffer(polygon(region), -limit, join_style="mitre", mitre_limit=3.0)
 
 
@@ -279,11 +284,11 @@ def wide(floor):
     return bool(clear.polygons(shapely.buffer(floor.poly, -1.5)))
 
 
-def flat_bottom(region, chains, limit, mill):
+def flat_bottom(region, chains, limit, mill, cone=False):
     """Ветви для V-фрезы и дно для концевой mill (None - дно проходит одна V-фреза).
 
     limit - радиус V-фрезы на предельной глубине. -> (ветви, Floor или None)"""
-    floor = floor_of(region, limit)
+    floor = floor_of(region, limit, cone)
     if not clear.polygons(floor):
         return chains, None
     out = [k for c in chains for k in _clip_radius(c, limit)]
@@ -354,7 +359,7 @@ def cut_region(g, chains, base, tool, cfg):
 
 # --------------------------------------------------------------------- проверка ---
 
-def check(regions, base, moves, tool, step=0.1, flat=None):
+def check(regions, base, moves, tool, step=0.1, flat=None, cone=False):
     """-> (наибольший выход за контур, мм; доля площади, до которой фреза не дошла).
 
     flat = (глубина дна от base, концевая фреза, её перемещения): плоское дно считается
@@ -393,7 +398,7 @@ def check(regions, base, moves, tool, step=0.1, flat=None):
             done = shapely.union_all(shapely.buffer(shapely.linestrings(deep[:, [0, 1, 3, 4]].reshape(-1, 2, 2)), r, quad_segs=16))
         low = m[np.maximum(m[:, 2], m[:, 5]) < -base - depth + 1e-3]
         lines = shapely.linestrings(low[:, [0, 1, 3, 4]].reshape(-1, 2, 2))
-        floor = shapely.union_all([floor_of(reg, depth * tan) for reg in regions])
+        floor = shapely.union_all([floor_of(reg, depth * tan, cone) for reg in regions])
         done = shapely.union(done, shapely.union_all(shapely.buffer(lines, RIDGE)))
         left = shapely.union(shapely.difference(left, floor), shapely.difference(floor, done))
     return max(0.0, over), float(left.area / area.area)

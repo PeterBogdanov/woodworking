@@ -133,6 +133,8 @@ class Plan(object):
         self.roughing = "raster"  # черновая карманов: "raster" или "adaptive"
         self.engravings = []     # (design.Engraving, глубина основания, [ветви средней линии по буквам])
         self.floors = {}         # номер в engravings -> [cam.vcarve.Floor]: плоское дно
+        self.inlays = []         # вставки инкрустации (cam.inlay.Plug)
+        self.inlay_options = None
         self.programs = "separate"  # "separate" - файл на операцию, "single" - один файл с M6
         self.bridges = []        # прижимы на линии контура: (кольцо в машинных коорд., зазор центра фрезы)
         self.roundover_scope = "off"   # off | outer | pockets | holes | all
@@ -161,6 +163,7 @@ class Plan(object):
                 "programs": self.programs,
                 "engravings": [{"id": e.id, "text": e.text, "base": base, "font": e.family}
                                for e, base, _ in self.engravings],
+                "inlays": [p.to_dict() for p in self.inlays],
                 "flatten_total": self.flatten_total,
                 "material": self.material["id"] if self.material else None,
                 "keepouts": [{"id": ko["id"], "z": ko["z"], "status": ko.get("status", "ok"),
@@ -212,7 +215,7 @@ def _flat_bottom(pl, e, chains, limit, forced):
         mills = [pl.tools["clear"]]              # одна фреза на все надписи
     results = []
     for mill in mills or [None]:
-        parts = [vcarve.flat_bottom(r, c, limit, mill) for r, c in zip(e.regions, chains)]
+        parts = [vcarve.flat_bottom(r, c, limit, mill, cone=e.inlay) for r, c in zip(e.regions, chains)]
         area = sum(clear.swept(f.lines, mill["dia"] / 2.0).area for _, f in parts if f and f.lines) if mill else 0.0
         results.append((mill, parts, area))
     best = max(a for _, _, a in results)
@@ -288,7 +291,40 @@ def _plan_engravings(pl, tool, inner_margin, mill=None):
             pl.note("selection.note.engrave_font", font=asked, used=e.family)
         if floors:
             pl.floors[len(pl.engravings)] = floors
+        if e.inlay:
+            _plan_inlay(pl, e, len(pl.engravings), base, tool, mill)
         pl.engravings.append((e, base, chains))
+
+
+def _plan_inlay(pl, e, index, base, vee, forced):
+    """Вставка к надписи: заготовка, фреза для окружения и проходы. Скорости - как для материала детали."""
+    from ..cam import inlay, vcarve
+    o = dict(inlay.DEFAULTS, **(pl.inlay_options or {}))
+    if base > 0.0:
+        return pl.refuse("INLAY_POCKET", text=e.text)
+    if e.depth is None or e.depth - o["glue"] < 1.0:
+        return pl.refuse("INLAY_DEPTH", text=e.text, need=o["glue"] + 1.0)
+    plug = inlay.make(len(pl.inlays) + 1, index, e, o, pl.design.blank.origin)
+    limit = min(float(vee["loc"]), vee["dia"] / 2.0 / vcarve.half_tan(vee))
+    if plug.depth > limit + 1e-6:
+        return pl.refuse("INLAY_LIMIT", text=e.text, depth=plug.depth, limit=limit)
+    if plug.blank.thick < plug.depth + 3.0:
+        return pl.refuse("INLAY_THIN", thick=plug.blank.thick, need=plug.depth + 3.0)
+    if pl.tools.get("plug"):
+        mills = [pl.tools["plug"]]               # одна фреза на все вставки
+    else:
+        mills = [forced] if forced else sorted(pl.lib.tools_for("clear", "flat"), key=lambda t: -t["dia"])
+        mills = [t for t in mills if float(t["loc"]) >= plug.depth]
+    if not mills:
+        return pl.refuse("CLEAR_NONE", text=e.text)
+    area = [inlay.plan(plug, vee, m) for m in mills]
+    k = next(i for i, a in enumerate(area) if a >= 0.9 * max(area))
+    if k != len(mills) - 1:
+        inlay.plan(plug, vee, mills[k])
+    if not pl.tools.get("plug"):
+        pl.tools["plug"] = pl.lib.scaled_tool(mills[k], pl.material)
+        pl.reasons["plug"] = i18n.t("selection.reason.plug", pl.lang)
+    pl.inlays.append(plug)
 
 
 def _join_programs(pl):
@@ -307,11 +343,14 @@ def _join_programs(pl):
             pl.refuse("TOOL_NUM_DUPLICATE", num=num, a=seen[num], b=tool["id"])
     flat = [op for op in pl.ops if op.kind == "flatten"]
     bottom = [op for op in pl.ops if op.extra.get("side") == "bottom"]
-    top = [op for op in pl.ops if op not in flat and op not in bottom]
+    plugs = [op for op in pl.ops if "inlay" in op.extra]         # другая заготовка - свой файл
+    top = [op for op in pl.ops if op not in flat and op not in bottom and op not in plugs]
     if len(top) > 1:
         for op in top:
             op.filename = "01_all_tools.nc"
-    pl.ops = flat + top + bottom
+    for op in plugs:
+        op.filename = "%d0_plug_all_tools.nc" % pl.inlays[op.extra["inlay"]].n
+    pl.ops = flat + top + bottom + plugs
 
 
 def cam_pockets_for(design):
@@ -375,6 +414,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     pl.raster_strategy = strategy
     pl.roughing = options.get("roughing", "raster")
     pl.programs = options.get("programs", "separate")
+    pl.inlay_options = options.get("inlay")
     blank, thick = design.blank, design.thick
     min_floor = float(lib.machine.get("min_floor", 3.0))
 
@@ -629,7 +669,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
     if "rest" in pl.tools:
         pl.ops.append(OpSpec("rest", "02r_rest_%s.nc" % pl.tools["rest"]["id"], "rest",
                              i18n.t("selection.op_title.rest", pl.lang, name=pl.tools["rest"]["name"])))
-    if "clear" in pl.tools:
+    if any(f.lines for floors in pl.floors.values() for f in floors):
         pl.ops.append(OpSpec("clear", "02u_clear_%s.nc" % pl.tools["clear"]["id"], "clear",
                              i18n.t("selection.op_title.clear", pl.lang, name=pl.tools["clear"]["name"])))
     if pl.engravings:
@@ -653,6 +693,13 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
         pl.ops.append(OpSpec("roundover", "04_roundover_%s.nc" % roundover_tool["id"], "roundover",
                              i18n.t("selection.op_title.roundover", pl.lang, name=roundover_tool["name"]),
                              depth=float(roundover_tool.get("doc", 0.0))))
+    for k, plug in enumerate(pl.inlays):
+        mill = pl.tools["plug"]
+        pl.ops.append(OpSpec("inlay_clear", "%d0_plug_clear_%s.nc" % (plug.n, mill["id"]), "plug",
+                             i18n.t("selection.op_title.plug_clear", pl.lang, n=plug.n, name=mill["name"]), side=plug.side, inlay=k))
+        pl.ops.append(OpSpec("inlay_vcarve", "%d1_plug_vcarve_%s.nc" % (plug.n, engrave_tool["id"]), "engrave",
+                             i18n.t("selection.op_title.plug_vcarve", pl.lang, n=plug.n, name=engrave_tool["name"]),
+                             side=plug.side, inlay=k))
     if pl.programs == "single":
         _join_programs(pl)
     return pl

@@ -373,6 +373,7 @@ function renderEngrave() {
     box.appendChild(h('div', { class: 'engrave-item' }, [
       item.file ? h('div', { class: 'engrave-file', text: item.file }) : null,
       h('div', { class: 'grid2' }, (item.file ? ART_FIELDS : ENGRAVE_FIELDS).map(function (f) { return engraveField(item, f); })),
+      inlayCheck(item),
       h('button', { type: 'button', class: 'btn small', text: t('engrave.remove'), onclick: function () {
         items.splice(i, 1);
         if (!items.length) delete j.options.engrave;
@@ -381,6 +382,34 @@ function renderEngrave() {
       } })
     ]));
   });
+  if (items.some(function (e) { return e.inlay; })) box.appendChild(inlayOptions(j.options));
+  else delete j.options.inlay;
+}
+function inlayCheck(item) {
+  var cb = h('input', { type: 'checkbox', checked: !!item.inlay, onchange: function () {
+    if (cb.checked) { item.inlay = true; if (!(item.depth > 0)) item.depth = 4; }
+    else delete item.inlay;
+    renderEngrave();
+    schedulePreview();
+  } });
+  return h('label', { class: 'chk' }, [cb, t('engrave.inlay')]);
+}
+function inlayOptions(options) {
+  var fields = [['glue', t('jobs.inlay.glue'), 0.5, 0, 3], ['saw', t('jobs.inlay.saw'), 2, 0.5, 10], ['thick', t('jobs.inlay.thick'), 10, 5, 60]];
+  var o = options.inlay || {};
+  return h('div', { class: 'engrave-item' }, [
+    h('p', { class: 'hint', text: t('jobs.inlay.hint') }),
+    h('div', { class: 'grid2' }, fields.map(function (f) {
+      var input = h('input', { type: 'number', step: 'any', min: f[3], max: f[4], value: o[f[0]] === undefined ? f[2] : o[f[0]] });
+      input.addEventListener('input', function () {
+        var v = parseFloat(input.value);
+        options.inlay = options.inlay || {};
+        if (isFinite(v)) options.inlay[f[0]] = v; else delete options.inlay[f[0]];
+        if (!Object.keys(options.inlay).length) delete options.inlay;
+      });
+      return h('label', {}, [h('span', { text: f[1] }), input]);
+    }))
+  ]);
 }
 function addEngrave() {
   var o = state.job.options;
@@ -1286,6 +1315,8 @@ function startPlayback(r, d, programs, viewer) {
     if (x.num) tools[x.num] = shown;
   });
   (plan.ops || []).forEach(function (op) { if (!byFile[op.filename]) byFile[op.filename] = op; });
+  // вставки инкрустации режутся из другой заготовки, на этой детали их не показать
+  programs = programs.filter(function (f) { return !/^plug/.test((byFile[f.name] || {}).side || ''); });
   function frameOf(name) {
     var op = byFile[name] || {}, flat = plan.flatten_total || 0;
     if (op.kind === 'flatten') return { flip: false, dz: flat };

@@ -135,6 +135,7 @@ a.btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; pointer-events: 
 .row.broken { opacity: .55; cursor: default; }
 .tbl-wrap { overflow-x: auto; }
 .engrave-item { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 6px 0; }
+.engrave-item .chk { display: block; margin: 0 0 8px; }
 .engrave-file { font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
 .engrave-item .grid2 { margin-bottom: 8px; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }

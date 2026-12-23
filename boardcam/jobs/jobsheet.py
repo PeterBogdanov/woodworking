@@ -32,7 +32,7 @@ def job_sheet(design, plan, files, verdict, ctx, lang=None):
     L.append("")
     L.append(i18n.t("sheet.tool_table_header", lang))
     L.append("|---|---|---|---|---|---|")
-    for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "profile", "groove", "roundover"):
+    for role in ("surface", "rough", "finish", "rest", "clear", "engrave", "plug", "profile", "groove", "roundover"):
         t = plan.tools.get(role)
         if t:
             L.append("| %s | %s | %.2f | %d | ~%.1f | %.0f / %.0f / %.0f |" % (
@@ -52,11 +52,17 @@ def job_sheet(design, plan, files, verdict, ctx, lang=None):
         name = "T%d %s" % (tool["num"], tool["name"]) if single else tool["name"]
         if fn.startswith("00"):
             note = i18n.t("sheet.note_after_flatten", lang)
+        if side.startswith("plug"):
+            note = i18n.t("sheet.note_plug", lang)
         if side == "bottom":
             note = i18n.t("sheet.note_flip", lang, tabs=plan.cfg.tabs, tab_len=plan.cfg.tab_len)
         elif title == full_title and plan.profile.get("mode") == "full":
             note = i18n.t("sheet.note_full", lang, tabs=plan.cfg.tabs, tab_len=plan.cfg.tab_len)
         L.append(i18n.t("sheet.step", lang, n=n, fn=fn, tool=name, minutes=minutes, note=note))
+    for p in plan.inlays:
+        L.append("")
+        L.append(i18n.t("sheet.inlay", lang, n=p.n, x=p.blank.size_x, y=p.blank.size_y, z=p.blank.thick, saw=p.saw,
+                        copies=len((plan.layout or {}).get("offsets") or [0])))
     L.append("")
     L.append(i18n.t("sheet.notes_header", lang))
     L.append("")

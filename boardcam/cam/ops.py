@@ -457,6 +457,19 @@ def op_clear(g, engravings, floors, tool, cfg, lang=None):
     return done
 
 
+def op_plug(g, plug, kind, tool, cfg, lang=None):
+    """Вставка инкрустации: сначала концевая фреза снимает всё вокруг, затем V-фреза режет край."""
+    from . import inlay
+    g.c("( " + i18n.t("gcode.plug", lang, n=plug.n, text=" / ".join(plug.text.split("\n")), seat=plug.seat, depth=plug.depth) + " )")
+    if kind == "inlay_clear":
+        inlay.cut_clear(g, plug, tool, cfg)
+    else:
+        inlay.cut_vee(g, plug, tool, cfg)
+    g.c("G0 Z" + _f(cfg.z_retract + 8.0))
+    g.c("M05")
+    g.c("M30")
+
+
 def op_groove(g, tool, path, depth, cfg, lang=None):
     """Жёлоб по замкнутому пути (окружность на бортике) шаровой фрезой, 3 витка вниз."""
     g.c("( " + i18n.t("gcode.groove_depth", lang, depth=depth) + " )")

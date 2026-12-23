@@ -94,9 +94,21 @@ def _validate_engrave(items):
         depth = item.get("depth")
         if depth is not None and (isinstance(depth, bool) or not isinstance(depth, (int, float)) or not 0.5 <= depth <= 20.0):
             bad("depth")
+        if not isinstance(item.get("inlay", False), bool):
+            bad("inlay")
         font = item.get("font")
         if font is not None and (not isinstance(font, str) or len(font) > 120):
             bad("font")
+
+
+def _validate_inlay(o):
+    """options.inlay: {glue, saw, thick} - зазор под клей, просвет под пилу, толщина заготовки вставки, мм."""
+    limits = {"glue": (0.0, 3.0), "saw": (0.5, 10.0), "thick": (5.0, 60.0)}
+    if not isinstance(o, dict):
+        raise JobError("errors.job.inlay", {"why": "object"})
+    for k, v in o.items():
+        if k not in limits or isinstance(v, bool) or not isinstance(v, (int, float)) or not limits[k][0] <= v <= limits[k][1]:
+            raise JobError("errors.job.inlay", {"why": k})
 
 
 def validate_job(j, name=None):
@@ -156,6 +168,8 @@ def validate_job(j, name=None):
         raise JobError("errors.job.programs")
     if "engrave" in out["options"]:
         _validate_engrave(out["options"]["engrave"])
+    if "inlay" in out["options"]:
+        _validate_inlay(out["options"]["inlay"])
     if "keepouts" in out["options"]:
         _validate_keepouts(out["options"]["keepouts"])
     return out

@@ -49,6 +49,7 @@ The result is `shapes/<name>.scad` with the parameters `size_x`, `size_y` (stret
 | `profile_mode` | `auto` / `full` / `flip` | profile in one setup / with a flip |
 | `count` | 1…99 | number of copies on the blank |
 | `roundover` | `off` / `outer` / `pockets` / `holes` / `all` | top edge rounding |
+| `inlay` | `glue`, `saw`, `thick` in mm (see below) | sizes for the plug of a V-carve inlay |
 | `rest` | `off` / `on` | a small bit cuts the corners after a large one (see below) |
 | `programs` | `separate` / `single` | a file per operation / one file with tool changes (see below) |
 | `engrave` | list of texts and drawings (see below) | V-carved text, SVG and DXF drawings |
@@ -62,6 +63,29 @@ The result is `shapes/<name>.scad` with the parameters `size_x`, `size_y` (stret
   A pocket barely wider than the bit is still cut at full width by the wall pass.
 - Feed and depth per level come from the tool library and are the same for both, so `adaptive` takes about twice as long.
   It pays off in hard wood, or after a cutting test with a larger `doc`.
+
+## V-carve inlay (`inlay`)
+
+An engraving with `"inlay": true` becomes a pocket for a plug of another wood, and the run gets extra programs for the plug.
+
+```json
+"engrave": [{"text": "K", "size": 60, "depth": 4, "inlay": true}],
+"inlay": {"glue": 0.5, "saw": 2.0, "thick": 10}
+```
+
+- `depth` is required: the depth of the pocket. The plug sits `depth - glue` deep, `glue` is left for glue at the bottom.
+- `saw` is the gap between the two boards after gluing, where the plug is sawn off. The V-bit has to cut `depth - glue + saw` deep.
+- `thick` is the thickness of the plug stock, at least 3 mm more than that cut.
+- The plug is cut mirrored from its own stock, `10_plug_clear_<tool>.nc` then `11_plug_vcarve_<tool>.nc` (the second plug `20_`, `21_`).
+  The size of the stock is in the report and in the job sheet; zero is set as for the part. The stock is cleared to its edges, so hold it
+  with double-sided tape, not with clamps.
+- Speeds are those of the material of the job. If the plug is of a harder wood, choose the harder one as the material.
+- With several copies on the blank, run the plug programs once per copy.
+- An inlay must lie on the top of the part, not on a pocket floor.
+
+The report compares the moves of both programs at four depths: overlap of plug and pocket (limit 0.05 mm), gap along the edge
+(limit 0.15 mm) and wood left around the plug. Then: glue the plug in face down, press, let it dry, saw it off, plane flush.
+Try it on scrap first: a bit angle that differs from the 60° in the library changes the fit.
 
 ## Corners after a large bit (`rest`)
 
