@@ -13,19 +13,25 @@ import subprocess
 VERSION = "4.4.0"   # SemVer: MAJOR.MINOR.PATCH — меняется осознанно при релизе
 
 
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUILD_FILE = os.path.join(_ROOT, "BUILD_ID")    # written by packaging/build.py: a package has no git data
+
+
 def _describe():
     """git describe для корня проекта ('' - git недоступен)."""
     try:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         return subprocess.check_output(
             ["git", "describe", "--tags", "--long", "--always", "--dirty"],
-            cwd=root, stderr=subprocess.DEVNULL).decode("utf-8").strip()
+            cwd=_ROOT, stderr=subprocess.DEVNULL).decode("utf-8").strip()
     except Exception:
         return ""
 
 
 def build_id():
     """Id сборки: '' на теге этой версии, иначе хэш коммита; '.dirty' - есть незакоммиченные правки."""
+    if os.path.isfile(BUILD_FILE):
+        with open(BUILD_FILE, encoding="utf-8") as f:
+            return f.read().strip()
     m = re.match(r"^(?:(.+)-(\d+)-g)?([0-9a-f]+)(-dirty)?$", _describe())
     if not m:
         return ""

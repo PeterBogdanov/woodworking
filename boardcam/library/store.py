@@ -227,11 +227,12 @@ def validate_clamp(rec):
 
 
 class Library(object):
-    def __init__(self, tools, materials, machine, data_dir=None, clamps=None):
+    def __init__(self, tools, materials, machine, data_dir=None, clamps=None, shipped_dir=None):
         self.tools = list(tools)
         self.materials = list(materials)
         self.machine = dict(machine)
         self.data_dir = data_dir
+        self.shipped_dir = shipped_dir      # read-only originals when data_dir is a separate user directory
         # весь документ clamps.json: note и schema сохраняются при записи
         self.clamps_doc = dict(clamps or {"schema": 1})
         self.clamps = list(self.clamps_doc.get("clamps") or [])
@@ -306,9 +307,14 @@ def _resolve(errors):
     return [i18n.t(e["code"], None, **e.get("params", {})) for e in errors]
 
 
-def load(data_dir):
+def load(data_dir, user_dir=None):
+    """user_dir: where edited files are saved; a file there replaces the one from data_dir."""
+    def find(name):
+        own = os.path.join(user_dir, name) if user_dir else ""
+        return own if os.path.isfile(own) else os.path.join(data_dir, name)
+
     def rd(name):
-        p = os.path.join(data_dir, name)
+        p = find(name)
         if not os.path.isfile(p):
             raise LibraryError(i18n.t("errors.library.file_missing", None, path=p))
         with open(p, encoding="utf-8") as f:
@@ -316,13 +322,24 @@ def load(data_dir):
                 return json.load(f)
             except ValueError as e:
                 raise LibraryError(i18n.t("errors.library.not_json", None, path=p, err=str(e)))
-    lib = Library(rd("tools.json"), rd("materials.json"), rd("machine.json"), data_dir,
-                  rd("clamps.json") if os.path.isfile(os.path.join(data_dir, "clamps.json")) else None)
+    lib = Library(rd("tools.json"), rd("materials.json"), rd("machine.json"), user_dir or data_dir,
+                  rd("clamps.json") if os.path.isfile(find("clamps.json")) else None,
+                  shipped_dir=data_dir if user_dir else None)
     errors = lib.validate()
     if errors:
-        raise LibraryError(i18n.t("errors.library.heading", None, dir=data_dir)
+        raise LibraryError(i18n.t("errors.library.heading", None, dir=user_dir or data_dir)
                            + "\n  " + "\n  ".join(_resolve(errors)))
     return lib
+
+
+def _same_as_shipped(lib, name, obj):
+    if not lib.shipped_dir:
+        return False
+    try:
+        with open(os.path.join(lib.shipped_dir, name), encoding="utf-8") as f:
+            return json.load(f) == obj
+    except (OSError, ValueError):
+        return False
 
 
 def save(lib, data_dir=None):
@@ -331,10 +348,14 @@ def save(lib, data_dir=None):
     if errors:
         raise LibraryError("\n".join(_resolve(errors)))
     files = [("tools.json", lib.tools), ("materials.json", lib.materials), ("machine.json", lib.machine)]
-    if lib.clamps or os.path.isfile(os.path.join(data_dir, "clamps.json")):
+    if lib.clamps or any(os.path.isfile(os.path.join(d, "clamps.json")) for d in (data_dir, lib.shipped_dir) if d):
         files.append(("clamps.json", dict(lib.clamps_doc, clamps=lib.clamps)))
+    os.makedirs(data_dir, exist_ok=True)
     for name, obj in files:
         p = os.path.join(data_dir, name)
+        # an untouched file is not copied, so it keeps following application updates
+        if not os.path.isfile(p) and _same_as_shipped(lib, name, obj):
+            continue
         tmp = p + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, indent=1)

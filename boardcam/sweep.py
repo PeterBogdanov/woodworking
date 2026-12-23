@@ -13,7 +13,7 @@ import random
 import re
 import time
 
-from . import i18n
+from . import i18n, paths
 
 _PARAM = re.compile(r"^\s*([A-Za-z_]\w*)\s*=\s*([^;]+);\s*//\s*\[([^\]]*)\]")
 
@@ -105,7 +105,7 @@ def sweep(root, shape, lib, samples=40, material=None, budget=2.0, seed=1, lang=
     from .jobs.run import build_design
     from .selection import rules
     from .scad import runner
-    script = os.path.join(root, "shapes", shape + ".scad")
+    script = paths.shape_file(root, shape)
     params = customizer_params(script)
     if not params:
         print(i18n.t("sweep.no_params", lang, script=script))

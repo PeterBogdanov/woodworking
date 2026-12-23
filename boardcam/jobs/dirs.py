@@ -5,6 +5,7 @@ import os
 import re
 import unicodedata
 
+from .. import paths
 from . import jobfile
 
 ENV_VAR = 'BOARDCAM_JOBS_DIR'
@@ -14,7 +15,9 @@ DEFAULT_USER_DIR = os.path.join('~', 'boardcam-data', 'jobs')
 def user_jobs_dir(environ=None):
     if environ is None:
         environ = os.environ
-    return os.path.abspath(os.path.expanduser(environ.get(ENV_VAR) or DEFAULT_USER_DIR))
+    data = environ.get(paths.ENV_VAR)
+    default = os.path.join(data, 'jobs') if data else DEFAULT_USER_DIR
+    return os.path.abspath(os.path.expanduser(environ.get(ENV_VAR) or default))
 
 
 def user_art_dir(jobs_dir=None):

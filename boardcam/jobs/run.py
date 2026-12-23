@@ -11,7 +11,7 @@ import re
 import shutil
 import time
 
-from .. import VERSION, full_version, i18n
+from .. import VERSION, full_version, i18n, paths
 from ..cam import adaptive, inlay, motion, ops, vcarve
 from ..cam import rest as restcam
 from ..cam.gcode import GCode
@@ -478,14 +478,14 @@ def project_root():
 def build_design(root, shape, preset=None, overrides=None, openscad=None, want_stl=True):
     """Фигура shapes/<shape>.scad + набор + переопределения -> (Design, BuildResult)."""
     from ..scad import runner
-    script = os.path.join(root, "shapes", shape + ".scad")
+    script = paths.shape_file(root, shape)
     if not os.path.isfile(script):
         raise runner.OpenScadError("нет файла фигуры %s" % script)
     osc = openscad or runner.OpenScad()
     params = runner.merged_params(script, preset, overrides)
-    res = runner.build(script, params, os.path.join(root, "out", ".cache"), osc, want_stl=want_stl)
+    res = runner.build(script, params, os.path.join(paths.out_dir(root), ".cache"), osc, want_stl=want_stl)
     design = runner.design_from_build(res, script, preset, params, osc)
-    design.source["shape_file"] = os.path.relpath(script, root)
+    design.source["shape_file"] = os.path.join("shapes", shape + ".scad")
     return design, res
 
 
@@ -511,7 +511,7 @@ def build_engravings(items, root, openscad=None, lang=None, art_dir=None):
             out.append(Engraving("art%d" % (i + 1), it["file"], regions, file=it["file"], notes=notes,
                                  depth=it.get("depth"), inlay=it.get("inlay", False)))
             continue
-        regions, family = text_regions(it["text"], it["size"], os.path.join(root, "out", ".cache"),
+        regions, family = text_regions(it["text"], it["size"], os.path.join(paths.out_dir(root), ".cache"),
                                        it.get("font"), it.get("angle", 0.0), openscad, lang)
         dx, dy = float(it.get("x", 0.0)), float(it.get("y", 0.0))
         moved = [Region([(x + dx, y + dy) for x, y in r.outer],
@@ -547,7 +547,7 @@ def run_job(job, root, lib, out_root=None, openscad=None, heightmap=True, stamp=
     plan = rules.plan(design, lib, job.get("material"), job.get("tools"), job.get("options"), lang=lang)
     if not plan.ok:
         return design, plan, None
-    out_root = out_root or os.path.join(root, "out")
+    out_root = out_root or paths.out_dir(root)
     stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
     run_dir = os.path.join(out_root, job["name"], stamp)
     hm = None

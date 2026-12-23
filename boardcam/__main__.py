@@ -18,7 +18,7 @@ import sys
 import time
 
 from . import VERSION, full_version
-from . import i18n
+from . import i18n, paths
 from .jobs import run as runmod
 
 
@@ -28,7 +28,7 @@ def _root(args):
 
 def _lib(root):
     from .library import store
-    return store.load(os.path.join(root, "data"))
+    return store.load(*paths.library_dirs(root))
 
 
 def cmd_doctor(args, lang=None):
@@ -52,10 +52,10 @@ def cmd_doctor(args, lang=None):
     except Exception as e:
         print(i18n.t("cli.library_error", lang, error=e))
         rc = 1
-    shapes = [f[:-5] for f in sorted(os.listdir(os.path.join(root, "shapes"))) if f.endswith(".scad")]
+    shapes = paths.shape_names(root)
     print(i18n.t("cli.shapes", lang, shapes=", ".join(shapes) or i18n.t("common.none", lang)))
     for s in shapes:
-        sets = runner.read_presets(os.path.join(root, "shapes", s + ".json"))
+        sets = runner.read_presets(paths.shape_file(root, s)[:-5] + ".json")
         print(i18n.t("cli.presets", lang, shape=s,
                      sets=", ".join(sorted(sets)) or i18n.t("common.none", lang)))
     return rc

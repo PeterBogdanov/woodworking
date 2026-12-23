@@ -55,7 +55,7 @@ def _load_env_fallback():
 _load_env_fallback()
 
 from . import VERSION, full_version
-from . import i18n
+from . import i18n, paths
 from .library import store
 from .jobs import jobfile
 from .jobs import run as runmod
@@ -124,15 +124,15 @@ class ApiError(Exception):
 
 def make_handler(root, user_jobs_dir=None):
     """user_jobs_dir: where user jobs are saved; default $BOARDCAM_JOBS_DIR or ~/boardcam-data/jobs.
-    <root>/jobs holds the read-only example jobs."""
+    <root>/jobs holds the read-only example jobs. Runs, new shapes and library edits go to the data root,
+    see paths.py."""
     from .design.artwork import ArtworkError
     from .jobs.dirs import JobDirs, save_artwork, user_art_dir, user_jobs_dir as _default_user_dir
     ui_dir = os.path.join(root, "ui")
-    out_dir = os.path.join(root, "out")
+    out_dir = paths.out_dir(root)
     jobs = JobDirs(os.path.join(root, "jobs"), user_jobs_dir or _default_user_dir())
     art_dir = user_art_dir(jobs.user)
-    data_dir = os.path.join(root, "data")
-    shapes_dir = os.path.join(root, "shapes")
+    shapes_dir = paths.shapes_dir(root)     # new and edited shapes; read through paths.shape_file()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "boardcam/" + full_version()
@@ -264,7 +264,7 @@ def make_handler(root, user_jobs_dir=None):
                 self._send(200, types[ext], f.read())
 
         def _lib(self):
-            return store.load(data_dir)
+            return store.load(*paths.library_dirs(root))
 
         def _locales(self):
             return self._json({"languages": [{"code": c, "name": n} for c, n in i18n.available_languages()]})
@@ -300,21 +300,16 @@ def make_handler(root, user_jobs_dir=None):
             from .scad import runner
             from .sweep import shape_params
             out = []
-            if not os.path.isdir(shapes_dir):
-                return out
-            for fn in sorted(os.listdir(shapes_dir)):
-                if not fn.endswith(".scad"):
-                    continue
-                name = fn[:-5]
-                full_p = os.path.join(shapes_dir, fn)
+            for name in paths.shape_names(root):
+                full_p = paths.shape_file(root, name)
                 try:
                     mtime = os.path.getmtime(full_p)
                 except OSError:
                     mtime = 0
                 params = shape_params(full_p)
-                out.append({"name": name, "file": "shapes/" + fn,
+                out.append({"name": name, "file": "shapes/" + name + ".scad",
                             "mtime": mtime,
-                            "presets": runner.read_presets(os.path.join(shapes_dir, name + ".json")),
+                            "presets": runner.read_presets(full_p[:-5] + ".json"),
                             "params": params})
             return out
 
@@ -330,9 +325,9 @@ def make_handler(root, user_jobs_dir=None):
                 name = q["name"].strip()
                 if not SAFE.match(name):
                     raise ApiError(400, "errors.shape.invalid_name")
-                info = sketch.get_shape_info(name, shapes_dir)
+                p = paths.shape_file(root, name)
+                info = sketch.get_shape_info(name, os.path.dirname(p))
                 if q.get("code") == "1" and info.get("exists"):
-                    p = os.path.join(shapes_dir, name + ".scad")
                     try:
                         with io.open(p, encoding="utf-8") as f:
                             info["code"] = f.read()
@@ -340,14 +335,11 @@ def make_handler(root, user_jobs_dir=None):
                         info["code_error"] = str(e)
                 return self._json(info)
             m = {}
-            if os.path.isdir(shapes_dir):
-                for fn in os.listdir(shapes_dir):
-                    if fn.endswith(".scad"):
-                        fp = os.path.join(shapes_dir, fn)
-                        try:
-                            m[fn[:-5]] = os.path.getmtime(fp)
-                        except OSError:
-                            pass
+            for name in paths.shape_names(root):
+                try:
+                    m[name] = os.path.getmtime(paths.shape_file(root, name))
+                except OSError:
+                    pass
             return self._json({"shapes": m})
 
         def _sketch_models(self):
@@ -493,7 +485,7 @@ def make_handler(root, user_jobs_dir=None):
             name = (b.get("name") or "").strip()
             if not SAFE.match(name):
                 raise ApiError(400, "errors.shape.invalid_name")
-            p = os.path.join(shapes_dir, name + ".scad")
+            p = paths.editable_shape(root, name)
             if not os.path.isfile(p):
                 raise ApiError(404, "errors.shape.not_found")
             opened = sketch.open_in_openscad(p)
@@ -633,6 +625,7 @@ def make_handler(root, user_jobs_dir=None):
             if kos:
                 warnings.append({"code": "surface.keepoutUncut", "params": {"n": len(kos)}})
             svg = surface_preview_svg(width, height, gcode.segs, tool, lang=self.lang, keepouts=kos)
+            os.makedirs(out_dir, exist_ok=True)
             svg_file = os.path.join(out_dir, "surface.preview.svg")
             with open(svg_file, "w", encoding="utf-8") as f:
                 f.write(svg)
@@ -653,7 +646,6 @@ def make_handler(root, user_jobs_dir=None):
             title = i18n.t("surface.title", self.lang, w=width, h=height, d=depth)
             nc_text = render(title, tool, ctx, gcode, lang=self.lang)
 
-            os.makedirs(out_dir, exist_ok=True)
             out_file = os.path.join(out_dir, "surface.nc")
             with open(out_file, "w", encoding="utf-8") as f:
                 f.write(nc_text)
