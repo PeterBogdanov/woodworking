@@ -10,7 +10,7 @@ import os
 import re
 import subprocess
 
-VERSION = "4.5.0"   # SemVer: MAJOR.MINOR.PATCH — меняется осознанно при релизе
+VERSION = "4.6.0"   # SemVer: MAJOR.MINOR.PATCH — меняется осознанно при релизе
 
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,6 +42,6 @@ def build_id():
 
 
 def full_version():
-    """Версия для показа: '4.5.0' для релиза, '4.5.0+abc1234' для сборки между релизами."""
+    """Версия для показа: '4.6.0' для релиза, '4.6.0+abc1234' для сборки между релизами."""
     b = build_id()
     return "%s+%s" % (VERSION, b) if b else VERSION
