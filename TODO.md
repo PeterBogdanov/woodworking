@@ -48,6 +48,10 @@ Popular CNC features, in the order of the 2026-12-22 review.
 ## New interface
 - [x] Design a new look for the UI: beautiful and clear without a manual. Chosen on 2026-12-22: "Stanina" (tried after "Sinka", see 1e0a79e), dark by default, light on a button
 - [ ] New look, second part: dimension lines and a section on the drawing, a list of free and occupied places for clamps
+- [ ] Thumbnails, step 1: a small top view in every row of the Runs tab. Every run already keeps its own `preview.svg` (18-150 KB), so only the page changes
+- [ ] Thumbnails, step 2: the same in the list of jobs, in the choice of a shape and of a job for the sheet. The server draws the top view in about 0.35 s, so it needs a cache by job and shape file, and loading only for the visible rows. A job that does not build shows an icon instead
+- [ ] Thumbnails, step 3: a profile of the bit and an outline of the clamp in the Library, drawn by the page from their sizes; the picture itself next to an uploaded SVG / DXF
+- [ ] Relief and surfacing are not listed in Runs: their programs lie directly in `out/`, relief keeps no picture, surfacing overwrites one `surface.preview.svg`. Save them as runs with a picture of their own, then they get thumbnails too
 - [x] Two modes with a switch, the current interface and the new one; the current one stays until the new one replaces it fully
 - [x] Own icon set drawn for this project, nothing taken from the internet
 - [x] Color scheme: choose the base color and its half-tones after a look at research on color perception and psychology (legibility, fatigue, warning colors, color blindness), with sources
