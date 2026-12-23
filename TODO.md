@@ -46,7 +46,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] The same package for Windows, all dependencies included. Written, first build and installation pending
 
 ## New interface
-- [x] Design a new look for the UI: beautiful and clear without a manual. Chosen on 2026-12-22: "Sinka", dark by default, light on a button
+- [x] Design a new look for the UI: beautiful and clear without a manual. Chosen on 2026-12-22: "Stanina" (tried after "Sinka", see 1e0a79e), dark by default, light on a button
 - [ ] New look, second part: dimension lines and a section on the drawing, a list of free and occupied places for clamps
 - [x] Two modes with a switch, the current interface and the new one; the current one stays until the new one replaces it fully
 - [x] Own icon set drawn for this project, nothing taken from the internet

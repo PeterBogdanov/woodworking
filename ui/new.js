@@ -210,6 +210,7 @@ function drawJob() {
   STEPS.forEach(function (s) {
     sections[s.id].hidden = s.id !== step;
     buttons[s.id].classList.toggle('on', s.id === step);
+    buttons[s.id].classList.toggle('dn', r.status === 'ok' && s.id !== 'machine');
     if (s.id === step) buttons[s.id].setAttribute('aria-current', 'step'); else buttons[s.id].removeAttribute('aria-current');
     summaries[s.id].textContent = summary(s.id, r);
   });
