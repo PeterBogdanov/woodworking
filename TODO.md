@@ -43,6 +43,12 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [ ] Linux package: download and install everything with one URL, all dependencies included (Python and its libraries, OpenSCAD)
 - [ ] The same package for Windows, all dependencies included
 
+## New interface
+- [ ] Design a new look for the UI: beautiful and clear without a manual. Think it over first, show the options, then build
+- [ ] Two modes with a switch, the current interface and the new one; the current one stays until the new one replaces it fully
+- [ ] Own icon set drawn for this project, nothing taken from the internet
+- [ ] Color scheme: choose the base color and its half-tones after a look at research on color perception and psychology (legibility, fatigue, warning colors, color blindness), with sources
+
 ## Bugs
 - [ ] Local models are not good enough. Of the sketches made on 2026-12-22 one came out as rotated squares calling an undefined module, another as a self-crossing polygon instead of a star; about half of 75 locale strings translated by `qwen3-coder:30b` had to be rewritten. Take them out of the sketch tab and the routing table, or replace them
 - [x] A shape made from a sketch shows no parameters in the job editor: it needs the part size and the blank size X × Y × Z by default
