@@ -34,7 +34,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] SVG / DXF import for engraving
 - [x] SVG / DXF contours as part outline and pockets
 - [ ] Two-sided machining: pockets and handles on both sides, dowel registration
-- [ ] 3D toolpath playback before the run
+- [x] 3D toolpath playback before the run
 - [ ] Nesting of different parts on one blank
 - [ ] Time estimate with machine acceleration, fewer retracts between levels
 

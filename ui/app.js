@@ -1225,10 +1225,12 @@ async function openRun(r) {
   fetchText(url + 'report.txt').then(function (t) { pre.textContent = t; }, function (e) { pre.textContent = ''; setErr($('#run-error'), t('errors.load.report', { msg: e.message })); });
 
   var vw = $('#run-viewer');
-  vw.hidden = !r.has_stl;
-  if (r.has_stl) await showRunViewer(r);
+  var programs = (r.files || []).filter(function (f) { return /\.nc$/.test(f.name); });
+  if (state.playback) { state.playback.dispose(); state.playback = null; }
+  vw.hidden = !r.has_stl && !programs.length;
+  if (!vw.hidden) await showRunViewer(r, programs);
 }
-async function showRunViewer(r) {
+async function showRunViewer(r, programs) {
   var errNode = $('#viewer-error');
   var layersBox = clear($('#run-layers'));
   var canvas = $('#run-canvas');
@@ -1238,7 +1240,9 @@ async function showRunViewer(r) {
   }
   var v = state.viewer;
   v.clear();
-  var layers = [['stl', t('viewer.layer.stl')], ['blank', t('viewer.layer.blank')], ['origin', t('viewer.layer.origin')]];
+  var layers = [['blank', t('viewer.layer.blank')], ['origin', t('viewer.layer.origin')]];
+  if (programs.length) layers.push(['path', t('viewer.layer.path')]);
+  if (r.has_stl) layers.unshift(['stl', t('viewer.layer.stl')]);
   if (r.has_heightmap) layers.splice(1, 0, ['machined', t('viewer.layer.machined')]);
   layers.forEach(function (l) {
     var cb = h('input', { type: 'checkbox', checked: true, onchange: function () { v.setLayerVisible(l[0], cb.checked); } });
@@ -1247,20 +1251,67 @@ async function showRunViewer(r) {
   });
   var st = spinner(t('viewer.loading'));
   layersBox.appendChild(st);
-  var problems = [];
+  var problems = [], d = null;
   try {
-    var d = await api('GET', '/api/runs/' + enc(r.job) + '/' + enc(r.stamp));
+    d = await api('GET', '/api/runs/' + enc(r.job) + '/' + enc(r.stamp));
     var blank = d && d.design && d.design.blank;
     if (blank && typeof blank.size_x === 'number') v.setBlank(blank.size_x, blank.size_y, blank.thick || (d.design && d.design.thick) || 0);
   } catch (e) { problems.push(t('viewer.fileError', { file: 'design.json', msg: e.message })); }
-  try { v.loadStl(await fetchBuffer(r.url + 'model.stl')); }
+  if (r.has_stl) try { v.loadStl(await fetchBuffer(r.url + 'model.stl')); }
   catch (e) { problems.push(t('viewer.fileError', { file: 'model.stl', msg: e.message })); }
   if (r.has_heightmap) {
     try { v.loadHeightmap(await fetchBuffer(r.url + 'machined.bin')); }
     catch (e) { problems.push(t('viewer.fileError', { file: 'machined.bin', msg: e.message })); }
   }
   st.remove();
+  if (state.openRun === r && d && programs.length) {
+    try { startPlayback(r, d, programs, v); }
+    catch (e) { problems.push(e.message); }
+  }
   setErr(errNode, problems.join('\n'));
+}
+/* Programs of a run -> playback panel. Program coordinates become part coordinates (centre, Z0 = top of the part). */
+function startPlayback(r, d, programs, viewer) {
+  var plan = d.plan || {}, design = d.design || {}, blank = design.blank || {};
+  var corner = blank.origin === 'corner', tools = {}, byFile = {}, frame = { flip: false, dz: 0 };
+  Object.keys(plan.tools || {}).forEach(function (role) {
+    var x = plan.tools[role];
+    var shown = { name: x.name || x.id, dia: x.dia, len: Math.max(x.loc || 0, 20), type: x.type, angle: x.angle, color: x.color };
+    tools['role ' + role] = shown;
+    if (x.num) tools[x.num] = shown;
+  });
+  (plan.ops || []).forEach(function (op) { if (!byFile[op.filename]) byFile[op.filename] = op; });
+  function frameOf(name) {
+    var op = byFile[name] || {}, flat = plan.flatten_total || 0;
+    if (op.kind === 'flatten') return { flip: false, dz: flat };
+    if (op.side === 'bottom') return { flip: true, dz: -(flat ? design.thick : Math.max(blank.thick || 0, design.thick || 0)) };
+    return { flip: false, dz: 0 };
+  }
+  function place(p, k) {
+    if (frame.flip) { p[k + 1] = -p[k + 1]; p[k + 2] = -p[k + 2]; }
+    p[k + 2] += frame.dz;
+  }
+  state.playback = window.BoardcamPlaybackView({
+    root: $('#run-playback'), t: t, tools: tools,
+    files: programs.map(function (f) { return { name: f.name, minutes: f.minutes }; }),
+    offset: corner ? [blank.size_x / 2, blank.size_y / 2] : [0, 0],
+    toolOf: function (name) { return byFile[name] ? 'role ' + byFile[name].role : null; },
+    load: function (name) {
+      return fetchText(r.url + 'nc/' + enc(name)).then(function (text) { frame = frameOf(name); return text; });
+    },
+    viewer: {
+      setPath: function (pos, col, kinds) {
+        for (var k = 0; k < pos.length; k += 3) place(pos, k);
+        viewer.setPath(pos, col, kinds);
+      },
+      setPathProgress: function (move, frac, pos, tool) {
+        if (pos) { pos = pos.slice(); place(pos, 0); }
+        if (tool) tool = Object.assign({ dir: frame.flip ? -1 : 1 }, tool);
+        viewer.setPathProgress(move, frac, pos, tool);
+      },
+      setRapidsVisible: viewer.setRapidsVisible
+    }
+  });
 }
 function initRuns() {
   $('#runs-refresh').addEventListener('click', loadRuns);

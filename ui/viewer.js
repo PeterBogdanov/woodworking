@@ -1,22 +1,23 @@
 /* BoardcamViewer — 3-D просмотрщик на чистом WebGL1, без зависимостей.
  * Единицы — мм, Z вверх, Z=0 — верх детали. Слои: stl, machined, blank, origin.
- * window.BoardcamViewer(canvas) -> { loadStl, loadHeightmap, setBlank, setLayerVisible, fit, clear }
+ * window.BoardcamViewer(canvas) -> { loadStl, loadHeightmap, setBlank, setLayerVisible, fit, clear,
+ *   setPath, setPathProgress, setRapidsVisible }
  */
 (function () {
 'use strict';
 
 var VS = [
   'attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;',
-  'uniform mat4 uProj; uniform mat4 uView;',
+  'uniform mat4 uProj; uniform mat4 uView; uniform vec3 uShift;',
   'varying vec3 vNormal; varying vec3 vColor;',
-  'void main() { gl_Position = uProj * uView * vec4(aPos, 1.0); vNormal = aNormal; vColor = aColor; }'
+  'void main() { gl_Position = uProj * uView * vec4(aPos + uShift, 1.0); vNormal = aNormal; vColor = aColor; }'
 ].join('\n');
 var FS = [
   'precision mediump float;',
-  'uniform float uLit; uniform vec3 uLightDir;',
+  'uniform float uLit; uniform float uDim; uniform vec3 uLightDir;',
   'varying vec3 vNormal; varying vec3 vColor;',
   'void main() {',
-  '  float k = 1.0;',
+  '  float k = uDim;',
   '  if (uLit > 0.5) {',
   '    vec3 n = normalize(vNormal);',
   '    float d = abs(dot(n, normalize(uLightDir)));',   // двустороннее освещение
@@ -186,7 +187,7 @@ function BoardcamViewer(canvas) {
   var loc = {
     aPos: gl.getAttribLocation(prog, 'aPos'), aNormal: gl.getAttribLocation(prog, 'aNormal'), aColor: gl.getAttribLocation(prog, 'aColor'),
     uProj: gl.getUniformLocation(prog, 'uProj'), uView: gl.getUniformLocation(prog, 'uView'),
-    uLit: gl.getUniformLocation(prog, 'uLit'), uLightDir: gl.getUniformLocation(prog, 'uLightDir')
+    uLit: gl.getUniformLocation(prog, 'uLit'), uDim: gl.getUniformLocation(prog, 'uDim'), uShift: gl.getUniformLocation(prog, 'uShift'), uLightDir: gl.getUniformLocation(prog, 'uLightDir')
   };
   gl.enable(gl.DEPTH_TEST);
 
@@ -197,6 +198,9 @@ function BoardcamViewer(canvas) {
     blank: { mesh: null, visible: true, color: [0.55, 0.55, 0.58], lit: false },
     origin: { mesh: null, visible: true, color: [0.9, 0.15, 0.15], lit: false }
   };
+  // toolpath of one program: cutting moves and rapids are separate line lists, before[i] = how many of the
+  // list come before move i, so the played part is a range of the buffer
+  var path = { visible: true, rapids: true, n: 0, lists: [], pos: null, kinds: null, move: 0, tip: null, at: null, tool: null, toolKey: '' };
   var cam = { target: [0, 0, 0], dist: 400, az: -0.8, el: 0.55, fov: Math.PI / 5 };
   var sceneRadius = 100;
 
@@ -238,6 +242,53 @@ function BoardcamViewer(canvas) {
     else gl.drawArrays(m.mode, 0, m.count);
   }
 
+  function drawRange(m, first, count, dim) {
+    if (!m || count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
+    gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.disableVertexAttribArray(loc.aNormal); gl.vertexAttrib3f(loc.aNormal, 0, 0, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.cbo);
+    gl.enableVertexAttribArray(loc.aColor); gl.vertexAttribPointer(loc.aColor, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(loc.uLit, 0); gl.uniform1f(loc.uDim, dim);
+    gl.drawArrays(gl.LINES, first, count);
+    gl.uniform1f(loc.uDim, 1);
+  }
+  function drawPath() {
+    if (!path.visible || !path.n) return;
+    path.lists.forEach(function (L, kind) {
+      if (kind === 0 && !path.rapids) return;
+      var done = L.before[Math.min(path.move, path.n)];
+      drawRange(L.mesh, 0, done * 2, 1);
+      drawRange(L.mesh, done * 2, (L.count - done) * 2, 0.4);
+    });
+    drawRange(path.tip, 0, path.tip ? 2 : 0, 1);
+    if (path.at && path.tool) {
+      gl.uniform3f(loc.uShift, path.at[0], path.at[1], path.at[2]);
+      drawLayer({ mesh: path.tool, visible: true, color: [0.75, 0.78, 0.82], lit: true });
+      gl.uniform3f(loc.uShift, 0, 0, 0);
+    }
+  }
+  /* Side surface of the cutter; the tip is at z = 0, dir = -1 for a tool coming from below. */
+  function toolMesh(tool) {
+    var r = Math.max(0.3, (tool.dia || 3) / 2), len = Math.max(tool.len || 20, 2 * r), dir = tool.dir < 0 ? -1 : 1, N = 28;
+    var cone = tool.type === 'vee' ? r / Math.tan((tool.angle || 60) * Math.PI / 360) : 0;
+    var ring = tool.type === 'ball' ? [[0, 0], [r * 0.5, r * 0.134], [r * 0.866, r * 0.5], [r, r], [r, len]]
+      : cone ? [[0, 0], [r, cone], [r, cone + len]] : [[0, 0], [r, 0], [r, len]];
+    ring.push([0, ring[ring.length - 1][1]]);
+    var v = [];
+    for (var i = 0; i < N; i++) {
+      var a = 2 * Math.PI * i / N, b = 2 * Math.PI * (i + 1) / N;
+      for (var k = 0; k + 1 < ring.length; k++) {
+        var p = ring[k], q = ring[k + 1];
+        var A = [p[0] * Math.cos(a), p[0] * Math.sin(a), dir * p[1]], B = [p[0] * Math.cos(b), p[0] * Math.sin(b), dir * p[1]];
+        var C = [q[0] * Math.cos(a), q[0] * Math.sin(a), dir * q[1]], E = [q[0] * Math.cos(b), q[0] * Math.sin(b), dir * q[1]];
+        v = v.concat(A, B, E, A, E, C);
+      }
+    }
+    var pos = new Float32Array(v);
+    return makeMesh(pos, faceNormals(pos), null, null, gl.TRIANGLES);
+  }
+
   function resize() {
     var dpr = window.devicePixelRatio || 1;
     var w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -260,10 +311,14 @@ function BoardcamViewer(canvas) {
     gl.uniformMatrix4fv(loc.uView, false, lookAt(eye, cam.target, [0, 0, 1]));
     var l = norm([e[0] + 0.3, e[1] - 0.2, e[2] + 0.6]); // свет чуть сбоку и сверху от камеры
     gl.uniform3f(loc.uLightDir, l[0], l[1], l[2]);
+    gl.uniform1f(loc.uDim, 1); gl.uniform3f(loc.uShift, 0, 0, 0);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);      // the path lies on the machined surface
     drawLayer(layers.stl);
     drawLayer(layers.machined);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
     drawLayer(layers.blank);
     drawLayer(layers.origin);
+    drawPath();
   }
   var pending = false;
   function requestRender() {
@@ -365,11 +420,47 @@ function BoardcamViewer(canvas) {
       fit();
     },
     setLayerVisible: function (name, on) {
-      if (layers[name]) { layers[name].visible = !!on; requestRender(); }
+      if (name === 'path') { path.visible = !!on; requestRender(); }
+      else if (layers[name]) { layers[name].visible = !!on; requestRender(); }
     },
+    /* positions, colors: 6 numbers per move; kinds: 1 = cutting, 0 = rapid */
+    setPath: function (positions, colors, kinds) {
+      path.lists.forEach(function (L) { freeMesh(L.mesh); });
+      freeMesh(path.tip);
+      var n = kinds.length;
+      path.lists = [0, 1].map(function (kind) {
+        var before = new Uint32Array(n + 1), k = 0;
+        for (var i = 0; i < n; i++) { before[i] = k; if ((kinds[i] ? 1 : 0) === kind) k++; }
+        before[n] = k;
+        var pos = new Float32Array(k * 6), col = new Float32Array(k * 6), o = 0;
+        for (i = 0; i < n; i++) {
+          if ((kinds[i] ? 1 : 0) !== kind) continue;
+          pos.set(positions.subarray(i * 6, i * 6 + 6), o); col.set(colors.subarray(i * 6, i * 6 + 6), o);
+          o += 6;
+        }
+        return { before: before, count: k, mesh: k ? makeMesh(pos, null, col, null, gl.LINES) : null };
+      });
+      path.n = n; path.pos = positions; path.kinds = kinds; path.move = 0; path.tip = null; path.at = null;
+      requestRender();
+    },
+    setPathProgress: function (move, frac, pos, tool) {
+      path.move = move + (frac >= 1 ? 1 : 0);
+      path.at = pos;
+      freeMesh(path.tip); path.tip = null;
+      if (pos && frac > 0 && frac < 1 && (path.kinds[move] || path.rapids)) {
+        var s = path.pos, o = move * 6;
+        path.tip = makeMesh(new Float32Array([s[o], s[o + 1], s[o + 2], pos[0], pos[1], pos[2]]), null,
+          new Float32Array([1, 1, 1, 1, 1, 1]), null, gl.LINES);
+      }
+      var key = tool ? [tool.dia, tool.len, tool.type, tool.angle, tool.dir].join() : '';
+      if (key !== path.toolKey) { freeMesh(path.tool); path.tool = tool ? toolMesh(tool) : null; path.toolKey = key; }
+      requestRender();
+    },
+    setRapidsVisible: function (on) { path.rapids = !!on; requestRender(); },
     fit: fit,
     clear: function () {
       Object.keys(layers).forEach(function (k) { setLayerMesh(k, null); });
+      api.setPath(new Float32Array(0), new Float32Array(0), new Uint8Array(0));
       requestRender();
     },
     render: requestRender

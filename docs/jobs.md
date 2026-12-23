@@ -150,6 +150,12 @@ Set **in machine coordinates** (from the blank corner):
   Bridges need a full-depth profile (no flip), no outer roundover, and a clamp clear of pockets, holes and grooves.
   The bit must stick out of the collet by more than the clamp height plus the cut depth: the plan prints the number.
 
+## Playback
+
+An open run in the Runs tab plays its programs in the 3D view: choose the program, press play or drag the slider, pick a speed of 1x to 200x.
+The tool, its position, the time and the line of the `.nc` file are shown; playback halts at every `M0`, as the machine does.
+The program text itself is parsed, so the view shows what the controller will get. The total equals the time estimate of the run.
+
 ## Example
 
 `jobs/spiral-3-maple.json` — `roundover: "all"`, `tools.roundover: "roundover_18"`.
