@@ -112,7 +112,7 @@ def _interpolate(template, params):
         return template
 
 
-def t(code, lang=None, **params):
+def t(code, /, lang=None, **params):
     """Резолвит ключ. lang=None → DEFAULT_LANG. Числа — через {x:.Nf} в шаблоне."""
     lang = lang or DEFAULT_LANG
     value, actual = _resolve(lang, code)

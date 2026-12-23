@@ -34,3 +34,7 @@ def test_missing_returns_key():
 def test_available_languages():
     codes = {c for c, _ in i18n.available_languages()}
     assert {"ru", "en"} <= codes
+
+
+def test_parameter_named_code_does_not_break_a_message():
+    assert "TOO_DEEP" in i18n.t("selection.shape_error", lang="en", code="TOO_DEEP", text="x")
