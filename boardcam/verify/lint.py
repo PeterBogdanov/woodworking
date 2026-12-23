@@ -104,10 +104,11 @@ def check_nc(path, blank, thick, profile_extra, z_retract, lang=None, keepouts=N
 
 def selftest(blank, thick, profile_extra, z_retract):
     """Линтер обязан поймать рапид в материале и выход за край на заведомо плохом файле."""
-    p = os.path.join(tempfile.gettempdir(), "_boardcam_lint_selftest.nc")
-    with open(p, "w") as f:
-        f.write("G21 G90\nG0 X10 Y10\nG1 Z-5 F250\nG0 X50 Y50\nG0 Z9\nG0 X99999 Y10\n")
-    probs = check_nc(p, blank, thick, profile_extra, z_retract, lang="ru")
-    os.remove(p)
+    # своя папка на каждый вызов: несколько генераций могут идти одновременно
+    with tempfile.TemporaryDirectory(prefix="boardcam-lint-") as d:
+        p = os.path.join(d, "selftest.nc")
+        with open(p, "w") as f:
+            f.write("G21 G90\nG0 X10 Y10\nG1 Z-5 F250\nG0 X50 Y50\nG0 Z9\nG0 X99999 Y10\n")
+        probs = check_nc(p, blank, thick, profile_extra, z_retract, lang="ru")
     assert any("G0 в материале" in t for t in probs), probs
     assert any("вне заготовки" in t for t in probs), probs
