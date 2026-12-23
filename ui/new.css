@@ -60,14 +60,26 @@
 [data-ui="new"] header.top .brand { display: none; }
 .n-back { white-space: nowrap; flex: none; }
 .n-title { font-size: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.n-menu { position: relative; flex: none; }
+.n-menu > summary { list-style: none; cursor: pointer; }
+.n-menu > summary::-webkit-details-marker { display: none; }
+.n-menu-box {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 300px; padding: 16px 18px; display: grid; gap: 14px;
+  background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: 0 10px 30px rgb(0 0 0 / .35);
+}
+.n-menu-box > div > span:first-child { display: block; margin-bottom: 4px; font-size: 14px; color: var(--muted); }
+[data-ui="new"] .n-menu-box #lang { width: 100%; }
+.n-menu-box > div > :is(.ui-mode, .n-seg) { display: flex; }
+.n-menu-box > div > :is(.ui-mode, .n-seg) button { flex: 1; }
+.n-menu-box .hint { margin: 0; }
 .n-tag { font-size: 13px; color: var(--muted); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px 8px; white-space: nowrap; }
 .n-tag.warn { color: var(--warn); border-color: var(--warn); }
 .n-space { flex: 1; }
 [data-ui="new"] #lang { width: auto; }
 [data-ui="new"] main { grid-area: main; max-width: none; width: 100%; margin: 0; padding: 20px 24px 40px; overflow: auto; }
-[data-ui="new"][data-page="job"] main { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-[data-ui="new"][data-page="job"] #tab-jobs { flex: 1; min-height: 0; }
-[data-ui="new"] #tab-jobs > .cols { display: none; }
+[data-ui="new"]:is([data-page="job"], [data-page="direct"]) main { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+[data-ui="new"][data-page="job"] #tab-jobs, [data-ui="new"][data-page="direct"] :is(#tab-surface, #tab-relief) { flex: 1; min-height: 0; }
+[data-ui="new"] :is(#tab-jobs, #tab-surface, #tab-relief) > .cols { display: none; }
 
 /* switch of the look, also on the classic page */
 .ui-mode { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex: none; }
@@ -114,6 +126,17 @@
 .n-list .row-text { gap: 2px 10px; }
 .n-list .row b { flex-basis: 100%; font-size: 16px; overflow-wrap: anywhere; }
 .n-list .row:hover { border-color: var(--accent); }
+
+[data-ui="new"] .n-jobs > .card-head { display: none; }
+.n-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.n-way {
+  display: flex; gap: 14px; align-items: flex-start; padding: 16px; text-align: left; cursor: pointer; font: inherit; color: var(--text);
+  background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r);
+}
+.n-way:hover { background: var(--accent-tint); }
+.n-way .ic { width: 32px; height: 32px; color: var(--accent); }
+.n-way b { display: block; font-size: 17px; }
+.n-way small { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); }
 
 /* ---------- five steps ---------- */
 .n-editor { height: 100%; display: flex; flex-direction: column; min-height: 0; }
@@ -201,6 +224,27 @@
 .n-state.warn { color: var(--warn); }
 .n-state.bad { color: var(--bad); }
 .n-clamps .msg, .n-why { margin: 8px 0 0; }
+
+/* surfacing and relief (ui/direct.js): the same frame as a job */
+[data-ui="new"] :is(#tab-surface, #tab-relief) .n-work { height: 100%; }
+[data-ui="new"] :is(#surf-layout, #relief-layout) { flex: 1; min-height: 0; }
+[data-ui="new"] :is(#surf-layout, #relief-layout) .rl-svg { height: 100%; max-height: none !important; margin: 0; background: none; border: 0; }
+[data-ui="new"] :is(#surf-layout, #relief-layout) .rl-blank { fill: var(--wood-blank); stroke: var(--wood-line); }
+[data-ui="new"] #rl-hatch line { stroke: var(--text); }
+[data-ui="new"] .n-view-top > img { flex: 1; min-height: 0; width: 100%; margin: 0 !important; border: 0 !important; object-fit: contain; }
+.n-caption { flex: none; max-width: 90ch; margin: 10px 0 0; }
+.n-seg button:disabled { opacity: .45; cursor: default; }
+[data-ui="new"] .n-scroll > .card { padding: 0 0 16px; margin: 0 0 4px; background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+[data-ui="new"] .n-scroll > .card h2 { display: none; }
+[data-ui="new"] .n-scroll > .dropzone { padding: 18px; }
+.n-photo { display: flex; align-items: flex-end; gap: 12px; margin-top: 10px; }
+.n-photo img { max-height: 110px; max-width: 60%; margin: 0; border-radius: var(--r); }
+.n-act > .btn { text-align: center; }
+[data-ui="new"] .dropzone:has(+ .n-photo img:not([hidden])) { display: none; }
+[data-ui="new"] .n-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.n-scroll > .btns { margin-top: 12px; }
+.n-foot > .hint { display: block; margin: 0 0 8px; }
+.n-foot > .hint:empty { display: none; }
 
 /* 3D */
 .n-view-3d .viewer-wrap { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; }
@@ -290,19 +334,21 @@ button.n-name { cursor: pointer; }
   .n-steps .ic { display: none; }
 }
 @media (max-width: 800px) {
+  .n-tools { overflow-x: auto; }
+  .n-ways { grid-template-columns: minmax(0, 1fr); }
   [data-ui="new"] body { grid-template: "top" 60px "main" minmax(0, 1fr) "rail" 64px / minmax(0, 1fr); }
   .n-rail { border-right: 0; border-top: 1px solid var(--border); overflow: auto hidden; }
   .n-logo { display: none; }
   [data-ui="new"] .n-rail .tabs { flex-direction: row; }
   [data-ui="new"] .tab { flex: 1 0 74px; min-height: 63px; font-size: 12px; }
   [data-ui="new"] header.top { padding: 0 12px; overflow-x: auto; }
-  [data-ui="new"][data-page="job"] #lang { display: none; }
   [data-ui="new"] main { padding: 14px 12px 24px; }
-  [data-ui="new"][data-page="job"] main { overflow: auto; }
+  [data-ui="new"]:is([data-page="job"], [data-page="direct"]) main { overflow: auto; }
   .n-editor { height: auto; }
   .n-work { display: block; }
   .n-canvas { height: 56vh; }
   .n-cut, .n-cutline, .n-grip { display: none; }
+  [data-ui="new"] :is(#tab-surface, #tab-relief) .n-work { height: auto; }
   .n-view-top .preview-svg { padding-right: 12px; }
   .n-panel { border-left: 0; }
   .n-foot { position: sticky; bottom: 0; background: var(--panel); }

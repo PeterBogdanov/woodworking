@@ -65,15 +65,31 @@ all('.tab').forEach(function (b) {
   clear(b).appendChild(icon(TAB_ICONS[b.dataset.tab]));
   b.appendChild(text('span', key));
 });
-var toList = h('button', { type: 'button', class: 'btn n-back', onclick: function () { open('list'); } }, text('span', 'new.allJobs'));
+var toList = h('button', { type: 'button', class: 'btn n-back', onclick: function () { if (state.tab === 'sketch') app.showTab('jobs'); open('list'); } }, text('span', 'new.allJobs'));
 var title = h('b', { class: 'n-title' }), tag = h('span', { class: 'n-tag' });
-var theme = h('button', { type: 'button', class: 'btn n-icon', 'data-i18n-title': 'new.theme', 'data-i18n-aria-label': 'new.theme', onclick: function () {
-  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  remember('boardcam.theme', root.dataset.theme);
+/* Settings are needed rarely: language, look and theme are in one menu. */
+function setTheme(name) {
+  root.dataset.theme = name;
+  remember('boardcam.theme', name);
+  all('button', themes).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.theme === name)); });
   if (state.playback && state.openRun && !$('#run-viewer').hidden) app.openRun(state.openRun);    // the path takes its colors from the theme
-} }, icon('i-theme'));
+}
+var themes = h('span', { class: 'n-seg' }, ['dark', 'light'].map(function (name) {
+  return h('button', { type: 'button', 'data-theme': name, 'data-i18n': 'new.theme.' + name, onclick: function () { setTheme(name); } });
+}));
+var menu = h('details', { class: 'n-menu' }, [
+  h('summary', { class: 'btn n-icon', 'data-i18n-title': 'new.settings', 'data-i18n-aria-label': 'new.settings' }, icon('i-settings')),
+  h('div', { class: 'n-menu-box' }, [
+    h('label', {}, [text('span', 'common.language'), $('#lang')]),
+    h('div', {}, [text('span', 'new.look'), $('.ui-mode')]),
+    h('div', {}, [text('span', 'new.theme'), themes]),
+    h('p', { class: 'hint', text: 'boardcam ' + VERSION })])]);
+document.addEventListener('pointerdown', function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+menu.addEventListener('keydown', function (e) { if (e.key === 'Escape' && menu.open) { menu.open = false; $('summary', menu).focus(); } });
+setTheme(root.dataset.theme);
 var save = $('#job-save');
-[toList, title, tag, h('span', { class: 'n-space' }), save, $('#lang'), $('.ui-mode'), theme].forEach(function (n) { top.appendChild(n); });
+var create = h('button', { type: 'button', class: 'btn primary n-create', 'aria-expanded': 'false', onclick: function () { choose(ways.hidden); } }, text('span', 'jobs.new'));
+[toList, title, tag, h('span', { class: 'n-space' }), create, save, menu].forEach(function (n) { top.appendChild(n); });
 main.insertBefore($('#global-error'), main.firstChild);
 main.insertBefore($('#doctor-banner'), main.firstChild);
 
@@ -126,7 +142,21 @@ var views = h('div', { class: 'n-seg' }, ['top', '3d'].map(function (v) {
 }));
 var leave = h('div', { class: 'confirm', hidden: true });
 $('#job-list').parentNode.insertBefore(leave, $('#job-list'));
-var list = h('div', { class: 'n-list' }, [$('#job-list').closest('.card'), $('#shape-import')]);
+/* Three ways to begin a job; the buttons are those of the classic page. A sketch is a page of its own, but not a tab. */
+var ways = h('div', { class: 'n-ways', hidden: true }, [['job-new', 'i-part', 'new.way.shape'], ['job-new-shape', 'i-sheet', 'new.way.drawing'],
+  ['job-from-sketch', 'i-sketch', 'new.way.sketch']].map(function (w) {
+  var b = $('#' + w[0]);
+  b.removeAttribute('data-i18n');
+  b.className = 'n-way';
+  clear(b).appendChild(icon(w[1]));
+  b.appendChild(h('span', {}, [text('b', w[2]), text('small', w[2] + 'Hint')]));
+  b.addEventListener('click', function () { choose(false); });
+  return b;
+}));
+function choose(on) { ways.hidden = !on; create.setAttribute('aria-expanded', String(on)); }
+$('.tab[data-tab="sketch"]').hidden = true;
+$('#job-list').closest('.card').classList.add('n-jobs');
+var list = h('div', { class: 'n-list' }, [ways, $('#shape-import'), $('#job-list').closest('.card')]);
 var editor = h('div', { class: 'n-editor' }, [bar, h('div', { class: 'n-work' }, [
   h('div', { class: 'n-canvas' }, [banner, $('#job-stale'), h('div', { class: 'n-tools' }, [views, $('#job-sizes')]), viewTop, view3d]),
   h('div', { class: 'n-panel' }, [
@@ -135,6 +165,7 @@ var editor = h('div', { class: 'n-editor' }, [bar, h('div', { class: 'n-work' },
 ])]);
 tab.appendChild(list);
 tab.appendChild(editor);
+window.BoardcamDirect({ text: text, more: more });
 
 /* ---------- state of the screen ---------- */
 var page = 'list', step = 'part', view = 'top', lastJob = null, savedKey = null, openedKey = null, autoKey = null, autoTimer = null, run = null;
@@ -197,12 +228,17 @@ function draw() {
   }
   if (!job) page = 'list';
   var editing = jobs && page === 'job';
-  root.dataset.page = editing ? 'job' : 'other';
+  root.dataset.page = editing ? 'job' : state.tab === 'surface' || state.tab === 'relief' ? 'direct' : 'other';
+  var sketch = state.tab === 'sketch';
+  $('.tab[data-tab="jobs"]').classList.toggle('active', jobs || sketch);
   list.hidden = page !== 'list';
   editor.hidden = page !== 'job';
-  toList.hidden = save.hidden = !editing;
+  save.hidden = !editing;
+  toList.hidden = !editing && !sketch;
+  create.hidden = !jobs || editing;
+  if (create.hidden) choose(false);
   var active = $('.tab.active span');
-  title.textContent = editing ? job.name || t('jobs.new') : active ? active.textContent : '';
+  title.textContent = editing ? job.name || t('jobs.new') : sketch ? t('new.way.sketch') : active ? active.textContent : '';
   var listed = editing && state.jobs.filter(function (j) { return j.name === job.name; })[0];
   tag.textContent = !editing ? '' : changed() ? t('new.unsaved') : listed && listed.source === 'example' ? t('jobs.exampleTag') : '';
   tag.className = 'n-tag' + (editing && changed() ? ' warn' : '');

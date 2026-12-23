@@ -9,6 +9,8 @@ new.js — the new look: moves the fields of the classic page into five steps (p
 new.css — its colors (`data-theme="dark|light"`, localStorage `boardcam.theme`, default dark) and layout, scoped to `[data-ui="new"]`; it redefines the variables of styles.css. icons.svg — own icons: `i-*` interface, `o-*` operations.
 Runs tab (openRun in app.js): jobs, sheets, relief and surfacing alike. `gateRun` takes the links to the programs and run.zip away when the verdict is bad.
 A run with a `kind` (relief, surface) has no job sheet, and the picture of a relief is preview.png.
+direct.js — surfacing and relief in the new look: the drawing left, the fields right, one main button that calculates and then hands the programs over. It only moves elements of index.html; app.js says with the event `direct` that a result has appeared or is void. A new field of these tabs must get a place in `body` there (tests/test_ui_new.py checks it).
+A job begins with "New job" in the header: a ready shape, a drawing or picture, a hand-drawn sketch. In the new look the sketch is a page behind this button, its tab is hidden. Language, look and theme are in the settings menu.
 drawing.js — the drawing of the new look, placed by new.js; in the classic look it does nothing. It draws:
 - the dimension lines and the line of the section: an SVG in screen pixels over the top view, positions from its `data-mm-*` and `data-blank`. Only the grip of the line takes the pointer, so the clamps below stay draggable;
 - the section under the top view, at its scale and only on the Part step (GET /api/section, the parameters of the top view plus `section_y`). It shows the design, not the result of the programs. Hidden on screens up to 800 px;

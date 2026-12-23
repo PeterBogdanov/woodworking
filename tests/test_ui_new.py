@@ -68,6 +68,11 @@ def test_new_look(tmp_path):
     # every field of the job has a place in the steps; these two buttons are replaced by the main button
     assert out["leftBehind"] == ["job-plan", "job-generate"]
     assert out["blank"] == ["blank_x", "blank_y", "blank_thick"]
+    # so have the fields of surfacing and relief; a sketch is a way to begin a job, not a tab
+    assert out["leftOut"] == [[], []]
+    assert out["theme"] == ["light", "light", True, 2]
+    assert out["ways"] == [False, True, False]
+    assert out["sketch"] == [True, False, True, "Hand-drawn sketch"] and out["returned"]
     assert (out["bits"], out["plans"]) == (2, 1)             # planned once by itself, not in a loop
     assert out["checked"][3:] == ["ok", "ok"]
     assert len(out["links"]) == 3 and all(out["links"])
@@ -138,8 +143,12 @@ def test_names_unsaved_work_and_outdated_results(tmp_path):
     assert out["closing"] == [True, False, True] and out["moving"] is False
     # surfacing: shown, gone after an edit, not shown when the numbers changed during the calculation
     assert out["surface"] == [True, False, False]
+    # one main button: calculate, then download; a program that failed the check is not offered
+    make = "surf-generate "
+    assert out["main"] == [make, "surf-download /runs/surface/s/nc/01.nc", make, make]
+    assert out["shown"] == [True, False]                     # the drawing changes to the path of the bit
     wrong = "surf-depth: " + text["form.numberFrom"].format(min="0.1")
-    assert out["empty"] == [wrong, "surf-depth", 1, wrong, ""]
+    assert out["empty"] == [wrong, "surf-depth", 2, wrong, ""]      # two good requests, none for a wrong number
 
 
 @node_only

@@ -63,7 +63,8 @@ function badNumber(form) {
   })[0];
   $all('.number-error', form).forEach(function (e) { e.remove(); });
   if (!bad) return false;
-  var label = bad.closest('label');
+  var label = bad.closest('label'), fold = bad.closest('details');
+  if (fold) fold.open = true;
   reveal(bad, 'center');
   bad.focus({ preventScroll: true });
   label.appendChild(h('small', { class: 'errline number-error', text: t(bad.max ? 'form.numberBetween' : 'form.numberFrom', { min: bad.min, max: bad.max }) }));
@@ -1620,6 +1621,7 @@ function initSurface() {
     lastSurf = null;
     $('#surf-result-card').hidden = true;
     $('#surf-status').textContent = t('results.again');
+    emit('direct');
   }
   function drawSurfLayout() {
     window.BoardcamReliefLayout.render($('#surf-layout'), {
@@ -1647,7 +1649,7 @@ function initSurface() {
     });
   }
   ['#surf-width', '#surf-height'].forEach(function (sel) { $(sel).addEventListener('input', drawSurfLayout); });
-  ['input', 'change'].forEach(function (ev) { $('#tab-surface .col').addEventListener(ev, dropSurf); });
+  ['input', 'change'].forEach(function (ev) { $('#tab-surface').addEventListener(ev, dropSurf); });
   renderSurfKeepouts();
   drawSurfLayout();
 
@@ -1676,6 +1678,7 @@ function initSurface() {
     $('#surf-download').setAttribute('href', res.download_url);
     $('#surf-download').dataset.href = res.download_url;
     gateRun($('#surf-banner'), [$('#surf-download')], res.safe !== false);
+    emit('direct');
   }
 
   BoardcamI18n.onLangChange(function () {
@@ -1692,7 +1695,7 @@ function initSurface() {
       setErr(err, t('keepouts.fixFirst'));
       return;
     }
-    if (badNumber($('#tab-surface .col'))) return;
+    if (badNumber($('#tab-surface'))) return;
     status.textContent = t('surface.generating');
     btn.disabled = true;
     try {
@@ -2242,6 +2245,7 @@ function initRelief() {
     lastRelief = null;
     resultCard.hidden = true;
     statusEl.textContent = t('results.again');
+    emit('direct');
   }
   function drawReliefLayout() {
     var g = reliefGeom();
@@ -2272,7 +2276,7 @@ function initRelief() {
    '#relief-offset-x', '#relief-offset-y'].forEach(function (sel) {
     $(sel).addEventListener('input', drawReliefLayout);
   });
-  ['input', 'change'].forEach(function (ev) { $('#tab-relief .col').addEventListener(ev, dropRelief); });
+  ['input', 'change'].forEach(function (ev) { $('#tab-relief').addEventListener(ev, dropRelief); });
   $('#relief-center').addEventListener('click', function () {
     dropRelief();
     var g = reliefGeom();
@@ -2323,6 +2327,7 @@ function initRelief() {
     $('#relief-download-finish-nc').dataset.href = res.download.finish_nc;
     gateRun($('#relief-banner'), [$('#relief-download-rough-nc'), $('#relief-download-finish-nc')], res.safe !== false);
     $('#relief-preview').textContent = res.preview + '\n...';
+    emit('direct');
   }
 
   BoardcamI18n.onLangChange(function () {
@@ -2337,7 +2342,7 @@ function initRelief() {
       setErr(errorEl, t('keepouts.fixFirst'));
       return;
     }
-    if (badNumber($('#tab-relief .col'))) return;
+    if (badNumber($('#tab-relief'))) return;
     var geom = reliefGeom();
     statusEl.textContent = t('relief.generating');
     generateBtn.disabled = true;

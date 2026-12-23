@@ -59,7 +59,7 @@ function answer(m, url, body) {
   if (url === '/api/jobs/j1') return JSON.parse(JSON.stringify(job)); if (url === '/api/doctor') return { openscad: {}, restart: false };
   if (url === '/api/clamps') return world.clamps(JSON.parse(body).options.keepouts);
   if (url.startsWith('/api/section')) return { y: +(url.split('section_y=')[1] || 150), size: [400, 300], thick: 22, top: 0, levels: [12], part: [[[20, 0], [380, 0], [380, -22], [20, -22]]], blank: [[0, 20], [380, 400]] };
-  if (url === '/api/surface') return { tool: 'T', lines: 9, size_bytes: 9, preview: 'G0', download_url: '/runs/surface/s/nc/01.nc', safe: true };
+  if (url === '/api/surface') return { tool: 'T', lines: 9, size_bytes: 9, preview: 'G0', download_url: '/runs/surface/s/nc/01.nc', safe: world.safe !== false };
   if (url === '/api/plan') return { plan: world.plan, design: {} }; if (url === '/api/generate') return world.gen;
   if (url.startsWith('/api/thumb.svg')) return /job=j2/.test(url) ? { status: 422, error: { code: 'thumb.notBuilt', params: { why: 'no shape' } } } : '<svg/>';
   if (url === '/api/runs') return [Object.assign({ preview: '/runs/j1/s/preview.svg', has_stl: false, has_heightmap: false, seconds: 3 }, world.gen, world.gen.run)]; if (url.startsWith('/api/runs/')) return { design: { blank: { origin: 'corner', size_x: 1, size_y: 1, thick: 1 } }, plan: world.plan };
@@ -85,7 +85,7 @@ const vis = e => { for (; e && e.tag; e = e.parentNode) if (e.hidden) return fal
 const steps = () => $$('.n-steps button').map(b => b.dataset.state || '');
 const step = async i => { $$('.n-steps button')[i].click(); await wait(80); };
 const primary = async () => { $$('.n-act .btn')[1].click(); await wait(100); };
-const links = () => $$('.n-program a').concat($$('.n-act a')).map(a => a.getAttribute('href'));
+const links = () => $$('.n-program a').concat($$('.n-editor .n-act a')).map(a => a.getAttribute('href'));
 /* The clamp list and the section. `seen` notes the states on the screen; the server of this scenario calls a clamp
    free when it starts left of x = 100. An answer waits while world.hold is an unresolved promise. */
 const states = () => $$('.n-clamp').map(b => b.dataset.state).join();
@@ -145,7 +145,10 @@ async function saveScene(out) {
   await field('#job-notes', 'y'); await click('#job-save'); out.own = [question('#job-ask'), saves()];
   out.closing.push(asks()); await field('#job-notes', 'z'); out.closing.push(asks());
   // surfacing: a result belongs to its numbers, an empty field is not replaced by a number
-  $$('.tab')[3].click(); await click('#surf-generate'); out.surface = [vis($('#surf-result-card'))];
+  $$('.tab')[3].click(); const main = () => $$('#tab-surface .n-act > *').filter(vis).map(e => e.id + ' ' + (e.getAttribute('href') || '')).join();
+  out.main = [main()]; await click('#surf-generate'); out.main.push(main()); out.surface = [vis($('#surf-result-card'))]; out.shown = [vis($('#surf-preview-img')), vis($('#surf-layout'))];
+  await field('#surf-depth', '3'); out.main.push(main());
+  world.safe = false; await click('#surf-generate'); out.main.push(main()); world.safe = true;      // a program that failed the check
   await field('#surf-depth', ''); out.surface.push(vis($('#surf-result-card')));
   await click('#surf-generate'); const wrong = () => $$('.number-error').map(e => e.closest('label').querySelector('input').id + ': ' + e.textContent).join(); out.empty = [wrong(), doc.activeElement.id, calls.filter(c => c[1] === '/api/surface').length];
   await field('#surf-depth', '0'); await click('#surf-generate'); out.empty.push(wrong());
@@ -168,6 +171,12 @@ const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEven
   else if (UI === 'new') {
     out.leftBehind = $$('#tab-jobs > .cols input, #tab-jobs > .cols select, #tab-jobs > .cols textarea, #tab-jobs > .cols button').map(e => e.id);
     out.blank = $$('.n-blank tr').map(r => r.dataset.param);
+    out.leftOut = ['surface', 'relief'].map(n => $$('#tab-' + n + ' > .cols').map(c => c.querySelectorAll('input').concat(c.querySelectorAll('select'), c.querySelectorAll('button'), c.querySelectorAll('a')).map(e => e.id)).flat());
+    // the menu, the three ways to begin a job, the sketch page without a tab
+    $$('.n-menu .n-seg button')[1].click(); out.theme = [doc.documentElement.dataset.theme, box.localStorage.getItem('boardcam.theme'), !!$('.n-menu #lang'), $$('.n-menu .ui-mode button').length];
+    $('.n-back').click(); await wait(20); const ways = () => vis($('.n-ways')); out.ways = [ways()]; $('.n-create').click(); out.ways.push(ways()); $('#job-from-sketch').click(); await wait(20);
+    out.sketch = [vis($('#sketch-dropzone')), vis($('.tab[data-tab="sketch"]')), $('.tab[data-tab="jobs"]').classList.contains('active'), $('.n-title').textContent];
+    $('.n-back').click(); await wait(20); out.ways.push(ways()); $('#job-list .row.sel').click(); await wait(60); out.returned = vis($('.n-editor'));
     await step(2);
     out.bits = $$('.n-bits .n-op').length;
     out.plans = calls.filter(c => c[1] === '/api/plan').length;
