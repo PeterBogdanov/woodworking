@@ -4,6 +4,7 @@
 
 import os
 import unittest
+from unittest import mock
 from boardcam import sketch
 
 
@@ -48,12 +49,16 @@ class TestSketch(unittest.TestCase):
         self.assertEqual(info_missing["mtime"], 0)
         self.assertEqual(info_missing["size"], 0)
 
-    def test_get_available_models_fallback(self):
-        # С фиктивным портом (проверка устойчивости к недоступному Ollama)
-        models = sketch.get_available_models("http://127.0.0.1:54321", deepseek_api_key="sk-test")
-        self.assertEqual(len(models), 1)
-        self.assertEqual(models[0]["id"], "deepseek-flash")
-        self.assertEqual(models[0]["provider"], "deepseek")
+    def test_models(self):
+        self.assertEqual(sketch.get_available_models(""), [])
+        models = sketch.get_available_models("sk-test")
+        self.assertEqual([(m["id"], m["provider"], m["is_default"]) for m in models], [("deepseek-flash", "deepseek", True)])
+
+    def test_no_key_and_unknown_model_are_refused_before_anything_is_sent(self):
+        for model, key in ((None, ""), ("deepseek-flash", ""), ("qwen2.5vl:7b", "sk-test")):
+            with mock.patch("urllib.request.urlopen", side_effect=AssertionError("sent")):
+                with self.assertRaises(RuntimeError):
+                    sketch.call_vision("aGVsbG8=", "", model, key)
 
 
 if __name__ == "__main__":

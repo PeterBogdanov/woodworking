@@ -90,7 +90,7 @@ main { padding: 12px 16px 40px; max-width: 1500px; margin: 0 auto; }
 .banner.warn { color: var(--warn); border: 1px solid var(--warn); }
 .card .banner { border-radius: 6px; border: 1px solid; margin-bottom: 10px; }
 .errline { color: var(--bad); font-size: 13px; margin-top: 6px; white-space: pre-wrap; }
-.okline { color: var(--ok); font-size: 13px; margin-top: 6px; }
+.okline { color: var(--ok); font-size: 13px; margin-top: 6px; white-space: pre-wrap; }
 .warnline { color: var(--warn); font-size: 13px; }
 .status { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 

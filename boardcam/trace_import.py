@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Импорт формы из фото/скана: обводка контура (OpenCV) + размеры (локальная LLM).
+"""Импорт формы из фото/скана: обводка контура (OpenCV).
 
 Результат — текст .scad по контракту boardcam (как shapes/leaf.scad): контур
-обводится по рисунку, размеры либо задаются явно, либо их читает локальная
-vision-модель Ollama. Форма получается без карманов, если не попросить обратное,
+обводится по рисунку, размеры задаёт пользователь; незаданные берутся по умолчанию,
+и об этом говорится в ответе. Фото никуда не отправляется. Форма получается без карманов, если не попросить обратное,
 то есть годится для простого вырезания по контуру.
 """
 
-from .trace import SketchSpec, call_llm_for_spec, generate_scad, trace_sketch
+from .trace import SketchSpec, generate_scad, trace_sketch
 
 
 def parse_size(text):
@@ -25,10 +25,10 @@ def parse_size(text):
 
 
 def build(image_path, name, size=None, thickness=None, pocket_depth=None,
-          with_pocket=False, use_llm=True, out_dir=None, lang=None):
-    """-> (scad_code, spec, trace_result, assumptions)."""
+          with_pocket=False, out_dir=None, lang=None):
+    """-> (scad_code, spec, trace_result, notes); notes: [(ключ i18n, параметры)]."""
     spec = SketchSpec()
-    assumptions = []
+    notes = []
 
     explicit_size = parse_size(size)
     explicit_thickness = float(thickness) if thickness not in (None, "") else None
@@ -36,24 +36,12 @@ def build(image_path, name, size=None, thickness=None, pocket_depth=None,
 
     if explicit_size:
         spec.size_mm = explicit_size
+    else:
+        notes.append(("import.defaultSize", {"w": spec.size_mm[0], "h": spec.size_mm[1]}))
     if explicit_thickness is not None:
         spec.thickness_mm = explicit_thickness
     if explicit_depth is not None:
         spec.pocket_depth_mm = explicit_depth
-
-    # Без явного габарита размеры читает локальная модель; она же подсказывает поворот.
-    if explicit_size is None and use_llm:
-        try:
-            llm = call_llm_for_spec(image_path, backend="ollama", lang=lang)
-            spec.size_mm = list(llm.size_mm)
-            spec.rotate_deg = int(llm.rotate_deg or 0)
-            if explicit_thickness is None:
-                spec.thickness_mm = float(llm.thickness_mm)
-            if explicit_depth is None:
-                spec.pocket_depth_mm = float(llm.pocket_depth_mm)
-            assumptions = list(llm.assumptions or [])
-        except Exception as e:            # LLM необязательна — работаем на умолчаниях
-            assumptions = ["LLM недоступна: %s" % e]
 
     result = trace_sketch(image_path, spec, out_dir=out_dir, debug=False, lang=lang)
     if not result.outline_pts:
@@ -63,4 +51,4 @@ def build(image_path, name, size=None, thickness=None, pocket_depth=None,
 
     code = generate_scad(result, spec)
     code = code.replace('["shape", "traced_sketch"]', '["shape", "%s"]' % name)
-    return code, spec, result, assumptions
+    return code, spec, result, notes

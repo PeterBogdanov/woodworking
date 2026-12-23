@@ -13,64 +13,31 @@ def _load():
     return mod
 
 
-def test_estimate_is_conservative():
+def _answer(finish):
+    return {"choices": [{"finish_reason": finish, "message": {"content": "ok"}}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6}}
+
+
+def test_every_task_goes_to_deepseek(monkeypatch):
     d = _load()
-    assert d.estimate_tokens("") == 0
-    assert d.estimate_tokens("abc") == 1
-    assert d.estimate_tokens("abcd") == 2
-    # Cyrillic is 2 bytes per char in UTF-8
-    assert d.estimate_tokens("жжж") == 2
+    sent, logged = [], []
+    monkeypatch.setattr(d, "_post", lambda url, payload, headers=None: sent.append((url, payload["model"])) or _answer("stop"))
+    monkeypatch.setattr(d, "log_usage", logged.append)
+    assert d.dispatch("translate") == "ok"
+    assert sent == [("https://api.deepseek.com/v1/chat/completions", "deepseek-flash")]
+    assert [(r["provider"], r["total_tokens"]) for r in logged] == [("deepseek", 6)]
 
 
-def test_budget_passes_and_refuses():
+def test_answer_that_was_cut_off_is_not_written(monkeypatch, tmp_path):
     d = _load()
-    assert d.check_budget("", "x" * 300, reserve=100, num_ctx=1000) == 100
-    with pytest.raises(d.ContextBudgetError):
-        d.check_budget("", "x" * 3000, reserve=100, num_ctx=1000)
-
-
-def test_write_reserve_scales_with_file(tmp_path):
-    d = _load()
-    assert d.write_reserve(None) == d.OUTPUT_RESERVE
-    assert d.write_reserve(str(tmp_path / "missing.md")) == d.OUTPUT_RESERVE
-    big = tmp_path / "big.js"
-    big.write_text("x" * 60000, encoding="utf-8")
-    assert d.write_reserve(str(big)) == 20000 * 5 // 4 + 512
-
-
-def test_result_cut_off_or_window_full_is_an_error():
-    d = _load()
-    d.check_result({"done_reason": "stop", "prompt_eval_count": 10, "eval_count": 10}, num_ctx=100)
-    with pytest.raises(d.ContextBudgetError):
-        d.check_result({"done_reason": "length", "prompt_eval_count": 10, "eval_count": 10}, num_ctx=100)
-    with pytest.raises(d.ContextBudgetError):
-        d.check_result({"done_reason": "stop", "prompt_eval_count": 90, "eval_count": 10}, num_ctx=100)
-
-
-def test_ollama_sends_num_ctx_and_checks_result(monkeypatch):
-    d = _load()
-    sent = {}
-
-    def fake_post(url, payload, headers=None):
-        sent.update(payload)
-        return {"message": {"content": "ok"}, "done_reason": "stop",
-                "prompt_eval_count": 5, "eval_count": 1}
-
-    monkeypatch.setattr(d, "_post", fake_post)
-    text, usage = d.ask_ollama("hi")
-    assert text == "ok"
-    assert sent["options"]["num_ctx"] == d.OLLAMA_NUM_CTX
-
-
-def test_overflow_does_not_fall_back_to_deepseek(monkeypatch):
-    d = _load()
-    calls = []
-    monkeypatch.setattr(d, "_post", lambda *a, **k: calls.append(a) or {})
+    target = tmp_path / "doc.md"
+    target.write_text("whole\n", encoding="utf-8")
+    monkeypatch.setattr(d, "_post", lambda *a, **k: _answer("length"))
     monkeypatch.setattr(d, "log_usage", lambda rec: None)
-    monkeypatch.setattr(d, "OLLAMA_NUM_CTX", 1000)
-    with pytest.raises(d.ContextBudgetError):
-        d.dispatch("x" * 5000, force="ollama")
-    assert calls == []  # nothing sent anywhere
+    monkeypatch.setattr("sys.argv", ["dispatcher.py", "translate", "--write", str(target)])
+    with pytest.raises(SystemExit) as e:
+        d.main()
+    assert e.value.code == 2 and target.read_text(encoding="utf-8") == "whole\n"
 
 
 def test_strip_fence():

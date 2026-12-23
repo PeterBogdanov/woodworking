@@ -49,9 +49,6 @@ def _load_env_fallback():
                         if line.startswith("export DEEPSEEK_API_KEY=") and not os.getenv("DEEPSEEK_API_KEY"):
                             v = line.split("=", 1)[1].strip("'\" ")
                             os.environ["DEEPSEEK_API_KEY"] = v
-                        if line.startswith("export OLLAMA_HOST=") and not os.getenv("OLLAMA_HOST"):
-                            v = line.split("=", 1)[1].strip("'\" ")
-                            os.environ["OLLAMA_HOST"] = v
             except Exception:
                 pass
 
@@ -319,9 +316,6 @@ def make_handler(root, user_jobs_dir=None):
                             "params": params})
             return out
 
-        def _get_ollama_host(self):
-            return os.getenv("OLLAMA_HOST", "http://localhost:11434")
-
         def _get_deepseek_key(self):
             return os.getenv("DEEPSEEK_API_KEY", "")
 
@@ -350,9 +344,7 @@ def make_handler(root, user_jobs_dir=None):
 
         def _sketch_models(self):
             from . import sketch
-            host = self._get_ollama_host()
-            key = self._get_deepseek_key()
-            return self._json(sketch.get_available_models(host, key))
+            return self._json(sketch.get_available_models(self._get_deepseek_key(), self.lang))
 
         def _sketch_process(self):
             from . import sketch
@@ -363,14 +355,10 @@ def make_handler(root, user_jobs_dir=None):
             name = (b.get("name") or ("sketch_" + time.strftime("%Y%m%d_%H%M%S"))).strip()
             if not SAFE.match(name):
                 raise ApiError(400, "errors.shape.invalid_chars")
-            model = b.get("model") or "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF:Q4_K_M"
             open_scad = bool(b.get("open_scad", True))
             prompt = b.get("prompt")
-            host = self._get_ollama_host()
-            key = self._get_deepseek_key()
-
             try:
-                raw_code = sketch.call_vision(img, prompt, model, host, key)
+                raw_code = sketch.call_vision(img, prompt, b.get("model"), self._get_deepseek_key(), self.lang)
             except Exception as e:
                 raise ApiError(500, "errors.sketch.recognition", {"err": str(e)})
 
@@ -400,7 +388,7 @@ def make_handler(root, user_jobs_dir=None):
             })
 
         def _shape_import(self):
-            """Фото/скан рисунка -> shapes/<имя>.scad (обводка OpenCV + размеры от LLM)."""
+            """Фото/скан рисунка -> shapes/<имя>.scad (обводка OpenCV)."""
             from . import trace_import
             b = self._body()
             img = b.get("image")
@@ -422,10 +410,10 @@ def make_handler(root, user_jobs_dir=None):
             try:
                 os.write(fd, data)
                 os.close(fd)
-                code, spec, res, assumptions = trace_import.build(
+                code, spec, res, notes = trace_import.build(
                     tmp, name, size=b.get("size"), thickness=b.get("thickness"),
                     pocket_depth=b.get("pocket_depth"), with_pocket=bool(b.get("pocket")),
-                    use_llm=b.get("llm", True), out_dir=os.path.join(out_dir, "trace"),
+                    out_dir=os.path.join(out_dir, "trace"),
                     lang=self.lang)
             except Exception as e:          # noqa: BLE001 - причину показываем клиенту
                 raise ApiError(400, "errors.shape.trace_failed", {"err": str(e)})
@@ -437,7 +425,8 @@ def make_handler(root, user_jobs_dir=None):
             self._write_shape(name, code)
             return self._json({"ok": True, "name": name, "file": "shapes/" + name + ".scad",
                                "size": res.size_mm, "points": len(res.outline_pts),
-                               "pocket": bool(res.pocket_pts), "assumptions": assumptions})
+                               "pocket": bool(res.pocket_pts), "assumptions": [],
+                               "notes": [{"code": c, "params": dict(p)} for c, p in notes]})
 
         def _write_shape(self, name, code):
             os.makedirs(shapes_dir, exist_ok=True)

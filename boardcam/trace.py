@@ -803,11 +803,6 @@ Rules:
 """
 
 
-# Локальная vision-модель (Ollama). Значения по умолчанию совпадают с AGENT.md / dispatcher.py.
-OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-OLLAMA_VISION_MODEL = os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b")
-
-
 def _read_image_b64(image_path: str) -> Tuple[str, str]:
     mime = mimetypes.guess_type(image_path)[0] or "image/jpeg"
     with open(image_path, "rb") as f:
@@ -894,62 +889,6 @@ def call_deepseek_for_spec(image_path: str, api_key: Optional[str] = None, lang:
                 return SketchSpec(assumptions=[i18n.t("trace.assume.llm_validation_error", lang, err=err)])
 
     return SketchSpec(assumptions=[i18n.t("trace.assume.llm_invalid_json", lang)])
-
-
-def call_ollama_for_spec(image_path: str, lang: str = None) -> SketchSpec:
-    """Локальная vision-модель (Ollama) читает размеры эскиза. Бросает исключение при сбое."""
-    import urllib.request
-
-    mime, b64 = _read_image_b64(image_path)
-    payload = {
-        "model": OLLAMA_VISION_MODEL,
-        "messages": [
-            {"role": "system", "content": LLM_SYSTEM_PROMPT},
-            {"role": "user", "content": "Extract sketch dimensions and orientation as JSON.",
-             "images": [b64]},
-        ],
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": 0.0},
-    }
-    req = urllib.request.Request(
-        f"{OLLAMA_HOST}/api/chat",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=180) as resp:
-        result = json.loads(resp.read())
-    pc, ec = result.get("prompt_eval_count"), result.get("eval_count")
-    print(f"   [Ollama {OLLAMA_VISION_MODEL}] токены: prompt={pc}, completion={ec}, всего={(pc or 0) + (ec or 0)}")
-    content = result["message"]["content"].strip()
-    return _spec_from_content(content, lang)
-
-
-def call_llm_for_spec(image_path: str, api_key: Optional[str] = None,
-                      backend: str = "auto", lang: str = None) -> SketchSpec:
-    """Чтение размеров эскиза: локальная vision-модель и/или DeepSeek.
-
-    backend: "auto" (Ollama, при неудаче — DeepSeek), "ollama", "deepseek".
-    """
-    if backend == "deepseek":
-        return call_deepseek_for_spec(image_path, api_key, lang)
-
-    if backend == "ollama":
-        try:
-            return call_ollama_for_spec(image_path, lang)
-        except Exception as e:
-            return SketchSpec(assumptions=[i18n.t("trace.assume.ollama_unavailable", lang, err=e)])
-
-    # auto: сначала локальная модель, fallback на DeepSeek
-    try:
-        return call_ollama_for_spec(image_path, lang)
-    except Exception as e:
-        key = os.environ.get("DEEPSEEK_API_KEY") or os.environ.get("MOONSHOT_API_KEY")
-        if key:
-            print(i18n.t("trace.cli.ollama_fallback", lang, err=e))
-            return call_deepseek_for_spec(image_path, api_key, lang)
-        return SketchSpec(assumptions=[i18n.t("trace.assume.ollama_and_no_key", lang, err=e)])
 
 
 # =============================================================================
@@ -1095,8 +1034,8 @@ def parse_args(argv=None):
     parser.add_argument("--threshold", choices=["otsu", "adaptive"], default="otsu", help="Метод бинаризации")
     parser.add_argument("--out", default="out", help="Каталог для выходных файлов (trace.json, debug.png, board.scad)")
     parser.add_argument("--debug", action="store_true", help="Печать подробностей и запись промежуточных масок")
-    parser.add_argument("--llm", choices=["auto", "ollama", "deepseek"], default="auto",
-                        help="Источник чтения размеров: auto (локальная Ollama → DeepSeek), ollama, deepseek")
+    parser.add_argument("--llm", choices=["none", "deepseek"], default="none",
+                        help="Размеры, которых нет в параметрах: none - значения по умолчанию, deepseek - прочитать с фото (оно уходит на api.deepseek.com)")
     return parser.parse_args(argv)
 
 
@@ -1109,10 +1048,10 @@ def main(argv=None):
     flags_complete = (args.size is not None and args.thickness is not None and
                       args.pocket_depth is not None and args.rotate is not None)
 
-    if not flags_complete:
+    if not flags_complete and args.llm != "none":
         print(i18n.t("trace.cli.reading", lang, backend=args.llm, image=args.image))
         try:
-            spec = call_llm_for_spec(args.image, backend=args.llm, lang=lang)
+            spec = call_deepseek_for_spec(args.image, lang=lang)
             print(i18n.t("trace.cli.llm_reply", lang, rotate=spec.rotate_deg,
                          size=spec.size_mm, units=spec.units_detected))
         except Exception as e:

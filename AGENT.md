@@ -11,13 +11,14 @@ lead reads it before every task, decides who gets it, and controls the result.
 
 | Task | Route | How |
 |---|---|---|
-| Bulky and easy to check: `_ru.md` translations, locale keys, doc drafts, repetitive edits; anything that must stay on the local network | **local Ollama** | `python3 dispatcher.py "<task>" --ollama [--context <topic>] [--file <path>]` |
-| Code from a finished design, larger than about 20 lines | **DeepSeek flash** | `python3 dispatcher.py "<task>" --deepseek --file <path>` |
-| Edit up to about 20 lines, question, tests with non-trivial logic, architecture, breaking change, unclear error, anything that drives the cutter (toolpaths, post, feeds, safety checks) | **lead** (do it yourself) | — |
+| Code from a finished design, larger than about 20 lines; bulky and easy to check work: doc drafts, repetitive edits | **DeepSeek flash** | `python3 dispatcher.py "<task>" [--context <topic>] [--file <path>]` |
+| Edit up to about 20 lines, question, tests with non-trivial logic, architecture, breaking change, unclear error, anything that drives the cutter (toolpaths, post, feeds, safety checks), anything with private data | **lead** (do it yourself) | — |
 
 - Delegate only when writing the task and reviewing the answer costs less than doing the work.
+- Everything given to the dispatcher leaves for api.deepseek.com: no secrets, keys or private data in tasks and files.
+- Local models are not used: tried until 2026-12-22, the results had to be redone.
 - lead reviews every delegated result before applying it.
-- Every reply starts with a route line: `Route: ollama`, `Route: deepseek` or `Route: lead — <reason>`.
+- Every reply starts with a route line: `Route: deepseek` or `Route: lead — <reason>`.
 - Every commit message carries a `Model:` trailer naming the model that did the work (`lead` or `claude-*` for lead).
 - `scripts/check_routing.py` (git `commit-msg` hook) blocks a commit without the trailer, and a docs-only commit not signed by lead alone when `out/usage.jsonl` has no dispatcher record since the previous commit.
 
@@ -27,15 +28,13 @@ lead reads it before every task, decides who gets it, and controls the result.
 
 | Role | Model | Where | Cost |
 |------|--------|-----|-----------|
-| **Local** | `qwen3-coder:30b` | `$OLLAMA_HOST` | Free |
-| **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Cheap — code and verification |
+| **DeepSeek cheap** | `deepseek-flash` | `https://api.deepseek.com` | Cheap — code and drafts |
 | **DeepSeek strong (API)** | `deepseek-v4-pro` | `https://api.deepseek.com` | More expensive — backup |
 | **Orchestrator** | lead | — | Control and architecture |
 
 **Keys** are stored in `~/.zshrc` (not in code):
 ```
 DEEPSEEK_API_KEY=sk-...  # DeepSeek API
-OLLAMA_HOST=http://<ollama-host>:11434
 ```
 
 **Dispatcher:** `python3 dispatcher.py` — see below.
@@ -46,40 +45,25 @@ OLLAMA_HOST=http://<ollama-host>:11434
 
 > **Main rule: pick the cheapest route in total**, counting the lead's tokens for the task text and the review.
 
-### → Local (Ollama, free)
-- Translations, locale keys, documentation drafts
-- Repetitive edits from an exact example
-- Content that must not leave the local network
-- Not for G-code, toolpaths or tests with non-trivial logic
-
 ### → DeepSeek flash (cheap)
 - Implementing a design prepared by lead
-- Verifying a local result (`--verify`)
-- A task Ollama failed
+- Documentation drafts, repetitive edits from an exact example
+- Not for G-code, toolpaths or tests with non-trivial logic
 
 ### → lead (orchestrator)
 - Small edits and questions
 - Architecture, data formats, breaking changes
 - Unclear errors, tests with non-trivial logic
 - Everything that drives the cutter
+- Content that must not leave the local network
 
 ---
 
 ## Using dispatcher.py
 
 ```bash
-# Auto route (routine → Ollama, complex → DeepSeek)
-python3 dispatcher.py "task"
-
-# Ollama implements, DeepSeek verifies
-python3 dispatcher.py "task" --verify
-
-# Force to Ollama
-python3 dispatcher.py "task" --ollama
-
-# Force to DeepSeek
-python3 dispatcher.py "task" --deepseek
-
+python3 dispatcher.py "task" --file a.md --write a.md
+python3 dispatcher.py --report
 ```
 
 ---
@@ -99,8 +83,7 @@ python3 dispatcher.py "task" --deepseek
 
 ## Escalation
 
-- Ollama failed once → pass to DeepSeek flash
-- DeepSeek strong failed or the task is architectural → return to lead
+- DeepSeek failed once or the task is architectural → return to lead
 - Don't know who → up, not down
 
 ---

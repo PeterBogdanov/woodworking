@@ -315,7 +315,7 @@ async function selectJob(name) {
 function hideResults() {
   $('#plan-panel').hidden = true;
   $('#gen-panel').hidden = true;
-  $('#job-stale').hidden = true;
+  $('#job-stale').hidden = $('#job-note').hidden = true;
   state.resultsFor = state.lastPlan = state.lastGen = state.failed = null;
   emit('results');
 }
@@ -1660,12 +1660,7 @@ async function loadSketchModels() {
       return;
     }
     sketchState.models.forEach(function (m) {
-      var isRemote = m.remote === true || m.provider === 'deepseek';
-      var isVision = m.vision !== false;
-      var tag = isRemote ? t('sketch.remoteSuffix') : t('sketch.localSuffix');
-      if (!isVision) tag += t('sketch.notVision');
-      var opt = h('option', { value: m.id, text: m.name + tag });
-      if (!isVision) opt.disabled = true;
+      var opt = h('option', { value: m.id, text: m.name });
       if (m.is_default) opt.selected = true;
       sel.appendChild(opt);
     });
@@ -1998,6 +1993,7 @@ async function importShape() {
   var file = $('#import-file').files && $('#import-file').files[0];
   var status = $('#import-status');
   if (!file) { status.textContent = t('import.noFile'); return; }
+  setErr($('#jobs-error'), '');
   var name = ($('#import-name').value || '').trim() || ('shape_' + Date.now());
   status.textContent = t('import.working');
   var dataUrl;
@@ -2013,8 +2009,7 @@ async function importShape() {
       size: $('#import-size').value.trim(),
       thickness: $('#import-thickness').value,
       pocket_depth: $('#import-pocket').value,
-      pocket: $('#import-with-pocket').checked,
-      llm: true
+      pocket: $('#import-with-pocket').checked
     });
     await loadShapes();
     state.job = normalizeJob({ name: res.name, shape: res.name, preset: '', _saved: false });
@@ -2026,7 +2021,7 @@ async function importShape() {
       : [t('import.done', { name: res.name, points: res.points })];
     if (res.skipped) said.push(t('import.skipped', { n: res.skipped }));
     (res.notes || []).forEach(function (n) { said.push(t(n.code, n.params)); });
-    setErr($('#jobs-error'), said.join('\n'));
+    setErr($('#job-note'), said.join('\n'));
   } catch (e) {
     status.textContent = '';
     setErr($('#jobs-error'), e.message);

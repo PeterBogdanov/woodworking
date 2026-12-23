@@ -1,12 +1,10 @@
 # dispatcher.py + контекст проекта
 
-`dispatcher.py` маршрутизирует задачи между моделями (Ollama локально / DeepSeek) и пишет
-учёт токенов в `out/usage.jsonl` + `out/usage_summary.json`.
+`dispatcher.py` отправляет задачи в DeepSeek и пишет учёт токенов в `out/usage.jsonl` + `out/usage_summary.json`.
 
 ## Цель
 
-Локальную модель (qwen3-coder:30b) использовать для объёмного и легко проверяемого (переводы, черновики, однотипные правки),
-DeepSeek flash — для кода по готовому проекту; мелкие правки, архитектура и G-code остаются за lead (см. AGENT.md).
+DeepSeek flash — для кода по готовому проекту, черновиков и однотипных правок; мелкие правки, архитектура и G-code остаются за lead (см. AGENT.md).
 
 ## Доступные контексты (context/*.md)
 
@@ -30,29 +28,30 @@ python3 dispatcher.py --contexts                                    # списо
 python3 dispatcher.py "вопрос" --context tray                       # один контекст
 python3 dispatcher.py "вопрос" --context selection --context data   # несколько
 python3 dispatcher.py "вопрос" --context all                        # сразу все context/*.md
-python3 dispatcher.py "вопрос" --context cam --verify               # + проверка DeepSeek
 ```
 
 ## Как пользоваться (агент / DeepSeek)
 
-- Простая/доменная задача или вопрос → Ollama, подставь нужный контекст (`--context ...`).
-- Точные расчёты / разбор отчёта / ошибки / архитектура → делай сам (DeepSeek) или `--verify`.
+- Простая/доменная задача или вопрос → диспетчер с нужным контекстом (`--context ...`).
+- Точные расчёты / разбор отчёта / ошибки / архитектура → делай сам.
+- Задача, контекст и приложенные файлы уходят на api.deepseek.com: никаких секретов, ключей и личных данных.
+- Оборванный ответ не принимается и в файл не пишется.
 - Новая тема → файл `context/<тема>.md` (markdown); появится в `--contexts`.
 - Следи за учётом токенов: `python3 dispatcher.py --report`.
 
 ## Замечание
 
 Контекст помогает модели давать верные формулы/структуру, но в арифметике она может ошибаться —
-критичные числа сверяй сам или через `--verify`.
+критичные числа сверяй сам.
 
 ## Файлы и routing gate
 
 Приложить файлы к задаче и записать ответ обратно:
 
 ```bash
-python3 dispatcher.py "переведи на английский, верни только перевод" --ollama \
+python3 dispatcher.py "переведи на английский, верни только перевод" \
   --file docs/jobs.md --write docs/jobs.md
-python3 dispatcher.py "проверь эти файлы" --ollama --file a.md --file b.md
+python3 dispatcher.py "проверь эти файлы" --file a.md --file b.md
 ```
 
 `--file` можно повторять; `--write` пишет ответ модели в указанный путь.

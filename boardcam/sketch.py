@@ -38,7 +38,7 @@ STRICT OUTPUT RULES:
    // echo(boardcam_design = [...]) so boardcam CAM engine can parse it!
 
 3. OpenSCAD code must define:
-   - blank_x, blank_y, blank_thick (overall stock)
+   - blank_x, blank_y, blank_thick (overall stock; blank_x and blank_y at least 40 mm larger than the part, the bit goes around it)
    - size_x, size_y (finished part extents; the outline and the pockets must scale with them)
    - thick (part height)
    - pocket_depth (if pocket exists)
@@ -67,119 +67,44 @@ def _clean_b64(b64_str: str) -> str:
     return b64_str.strip()
 
 
-def get_available_models(ollama_host: str, deepseek_api_key: str = "", lang: str = None) -> list:
-    """Возвращает список доступных моделей (Ollama + DeepSeek API), с флагом vision."""
-    models = []
-    
-    # 1. Опрос Ollama
-    try:
-        url = f"{ollama_host}/api/tags"
-        req = urllib.request.Request(url, headers={"User-Agent": "boardcam"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            for m in data.get("models", []):
-                name = m.get("name", "")
-                caps = m.get("capabilities", []) or m.get("details", {}).get("capabilities", [])
-                low = name.lower()
-                is_vision = "vision" in caps or any(k in low for k in ("vl", "vision", "minicpm", "qwen3.5"))
-                # красивое отображение имени
-                display = name
-                if "qwen2.5vl" in low or "qwen2.5-vl" in low:
-                    display = f"Qwen 2.5 VL ({name})"
-                elif "deepseek-v4-pro" in low:
-                    display = i18n.t("models.deepseek_local", lang)
-                models.append({
-                    "id": name,
-                    "name": display,
-                    "provider": "ollama",
-                    "remote": False,
-                    "vision": is_vision,
-                    "is_default": False
-                })
-    except Exception as e:
-        print(f"[boardcam.sketch] ошибка опроса Ollama: {e}", file=sys.stderr)
-
-    # 2. DeepSeek API (удалённый)
-    if deepseek_api_key:
-        models.append({
-            "id": "deepseek-flash",
-            "name": i18n.t("models.deepseek_remote", lang),
-            "provider": "deepseek",
-            "remote": True,
-            "is_default": False
-        })
-
-    # Сортировка: vision-модели первыми (qwen2.5vl → deepseek-v4-pro → ollama → remote), не-vision в конец
-    if models:
-        def _score(m):
-            low = m["id"].lower()
-            if m.get("vision") is False:
-                return 100
-            if "qwen2.5vl" in low or "qwen2.5-vl" in low:
-                return 0
-            if "deepseek-v4-pro" in low:
-                return 1
-            if m["provider"] == "ollama":
-                return 2
-            return 3
-        models.sort(key=_score)
-        models[0]["is_default"] = True
-
-    return models
+MODEL = "deepseek-flash"
 
 
-def call_vision(image_base64: str, prompt: str, model_name: str, ollama_host: str, deepseek_api_key: str = "", lang: str = None) -> str:
-    """Отправляет фото скетча в выбранную vision-модель и возвращает OpenSCAD код."""
-    b64 = _clean_b64(image_base64)
-    
-    if model_name.startswith("deepseek-flash") or (model_name.startswith("deepseek") and not ollama_host):
-        if not deepseek_api_key:
-            raise RuntimeError(i18n.t("errors.sketch.no_api_key", lang))
-        url = "https://api.deepseek.com/v1/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {deepseek_api_key}",
-            "Content-Type": "application/json"
-        }
-        payload = {
-            "model": "deepseek-flash",
-            "temperature": 0.2,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-                        {"type": "text", "text": prompt or PROMPT}
-                    ]
-                }
-            ]
-        }
-        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=180) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            u = data.get("usage") or {}
-            print(f"[DeepSeek] токены: prompt={u.get('prompt_tokens')}, completion={u.get('completion_tokens')}, всего={u.get('total_tokens')}", flush=True)
-            return data["choices"][0]["message"]["content"]
-    else:
-        # Локальная Ollama через /api/chat
-        url = f"{ollama_host}/api/chat"
-        headers = {"Content-Type": "application/json"}
-        payload = {
-            "model": model_name,
-            "stream": False,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": prompt or PROMPT,
-                    "images": [b64]
-                }
-            ]
-        }
-        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=300) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            pc, ec = data.get("prompt_eval_count"), data.get("eval_count")
-            print(f"[Ollama] токены: prompt={pc}, completion={ec}, всего={(pc or 0) + (ec or 0)}", flush=True)
-            return data.get("message", {}).get("content", "")
+def get_available_models(deepseek_api_key: str = "", lang: str = None) -> list:
+    """Модели, которые читают скетч. Без ключа список пуст."""
+    if not deepseek_api_key:
+        return []
+    return [{"id": MODEL, "name": i18n.t("models.deepseek_remote", lang), "provider": "deepseek", "is_default": True}]
+
+
+def call_vision(image_base64: str, prompt: str, model_name: str = None, deepseek_api_key: str = "", lang: str = None) -> str:
+    """Отправляет фото скетча в DeepSeek и возвращает OpenSCAD код."""
+    model_name = model_name or MODEL
+    if model_name != MODEL:
+        raise RuntimeError(i18n.t("errors.sketch.unknown_model", lang, model=model_name))
+    if not deepseek_api_key:
+        raise RuntimeError(i18n.t("errors.sketch.no_api_key", lang))
+    payload = {
+        "model": model_name,
+        "temperature": 0.2,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{_clean_b64(image_base64)}"}},
+                    {"type": "text", "text": prompt or PROMPT}
+                ]
+            }
+        ]
+    }
+    req = urllib.request.Request("https://api.deepseek.com/v1/chat/completions", data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Authorization": f"Bearer {deepseek_api_key}", "Content-Type": "application/json"},
+                                 method="POST")
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    u = data.get("usage") or {}
+    print(f"[DeepSeek] токены: prompt={u.get('prompt_tokens')}, completion={u.get('completion_tokens')}, всего={u.get('total_tokens')}", flush=True)
+    return data["choices"][0]["message"]["content"]
 
 
 def clean_scad_code(raw_code: str) -> str:

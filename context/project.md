@@ -4,8 +4,7 @@ Wood CNC CAM. Machine: Onefinity Elite 2 Woodworker, Redline RTS-2 + HMI-600, ro
 Stack: Python 3 (stdlib + babel), vanilla JS frontend (no bundler), geometry via OpenSCAD.
 
 ## Model routing (AGENT.md)
-- Ollama (qwen3-coder:30b) — bulky, easy to check work: translations, locale keys, doc drafts, repetitive edits.
-- DeepSeek flash — code from a finished design; verification of Ollama's result.
+- DeepSeek flash — code from a finished design, doc drafts, repetitive edits. Local models are not used.
 - lead — edits up to about 20 lines, questions, tests with non-trivial logic, architecture, everything that drives the cutter.
 - Rule: delegate only when the task text and the review cost less than doing the work.
 

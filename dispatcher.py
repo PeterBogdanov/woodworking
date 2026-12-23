@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 """
 AI Task Dispatcher — woodworking project
-Роли по AGENT.md (Ollama ПО МАКСИМУМУ, DeepSeek — контроль):
-  - Ollama (qwen3-coder:30b): по умолчанию для всего, бесплатно
-  - DeepSeek-V4-Pro 9B GGUF (локальная Ollama, --strong): сложное — бесплатно
-  - DeepSeek API (deepseek-flash / deepseek-v4-pro): платный резерв
-  - lead (оркестратор): контроль и архитектура
+Роли по AGENT.md:
+  - DeepSeek API (deepseek-flash / deepseek-v4-pro): код по готовому проекту, черновики
+  - lead (оркестратор): контроль, архитектура, всё, что управляет фрезой
+
+Текст задачи, контекст и приложенные файлы уходят на api.deepseek.com:
+не прикладывать секреты, ключи и личные данные.
 
 Использование:
-  python dispatcher.py "задача"              # Ollama; при сбое → DeepSeek
-  python dispatcher.py "задача" --ollama     # принудительно в Ollama
-  python dispatcher.py "задача" --deepseek   # принудительно в DeepSeek
-  python dispatcher.py "задача" --strong     # локальная Ollama DeepSeek-V4-Pro 9B GGUF (think:false)
-  python dispatcher.py "задача" --verify     # Ollama → проверка DeepSeek
+  python dispatcher.py "задача"
   python dispatcher.py "задача" --file docs/jobs.md --write docs/jobs.md   # файл в задачу, ответ в файл
   python dispatcher.py "задача" --file a.md --file b.md                    # несколько файлов
   python dispatcher.py "задача" --context tray        # подставить контекст context/tray.md
@@ -46,32 +43,17 @@ def _load_env_fallback():
                         if line.startswith("export DEEPSEEK_API_KEY=") and not os.getenv("DEEPSEEK_API_KEY"):
                             v = line.split("=", 1)[1].strip("'\" ")
                             os.environ["DEEPSEEK_API_KEY"] = v
-                        if line.startswith("export OLLAMA_HOST=") and not os.getenv("OLLAMA_HOST"):
-                            v = line.split("=", 1)[1].strip("'\" ")
-                            os.environ["OLLAMA_HOST"] = v
             except Exception:
                 pass
 
 _load_env_fallback()
 
-OLLAMA_HOST  = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-OLLAMA_MODEL = "qwen3-coder:30b"
-OLLAMA_STRONG_MODEL = "hf.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF:Q4_K_M"
-
-# Context window requested from Ollama (must not exceed the server's OLLAMA_CONTEXT_LENGTH).
-OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "65536"))
-# Tokens kept free for the answer when nothing larger is known.
-OUTPUT_RESERVE = 4096
-# Conservative estimate: code/English is ~3.5-4 bytes per token, Cyrillic more,
-# so bytes/3 over-estimates and errs on the side of refusing.
-BYTES_PER_TOKEN = 3
-
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_HOST    = "https://api.deepseek.com"
-DEEPSEEK_CHEAP   = "deepseek-flash"    # для проверки
+DEEPSEEK_CHEAP   = "deepseek-flash"
 DEEPSEEK_STRONG  = "deepseek-v4-pro"  # для сложных задач
 
-# Слова-маркеры сложной задачи → сильная модель DeepSeek (когда DeepSeek уже выбран)
+# Слова-маркеры сложной задачи → сильная модель DeepSeek
 COMPLEX_KEYWORDS = [
     "архитектур", "рефактор", "новый модуль", "совместимост",
     "интерфейс", "дизайн", "ошибка непонятна", "не работает",
@@ -92,9 +74,9 @@ def _usage_record(task, model, provider, route, kind, usage):
         "task": task,
         "task_id": hashlib.sha256(task.encode("utf-8")).hexdigest()[:8],
         "model": model,
-        "provider": provider,   # "ollama" | "deepseek"
-        "route": route,         # "default" | "forced-ollama" | "forced-deepseek" | "fallback" | "verify"
-        "kind": kind,           # "answer" | "verify"
+        "provider": provider,   # "deepseek" | "harness"
+        "route": route,         # "default" | "manual"
+        "kind": kind,           # "answer"
         "prompt_tokens": int(usage.get("prompt_tokens", 0) or 0),
         "completion_tokens": int(usage.get("completion_tokens", 0) or 0),
         "total_tokens": int(usage.get("total_tokens", 0) or 0),
@@ -211,49 +193,9 @@ def attach_files(task, files):
         parts.append("=== FILE: %s ===\n%s\n=== END FILE: %s ===" % (path, content, path))
     return task + "\n\n" + "\n\n".join(parts)
 
-# ── Context budget ───────────────────────────────────────────────────────────
-class ContextBudgetError(RuntimeError):
-    """Prompt would not fit, or the answer was cut off. Never fall back or write."""
+class CutOffError(RuntimeError):
+    """The answer is not complete: never write it to a file."""
 
-
-def estimate_tokens(text: str) -> int:
-    return -(-len(text.encode("utf-8")) // BYTES_PER_TOKEN)
-
-
-def write_reserve(path):
-    """Answer reserve for --write: the model returns the whole file, plus 25% and slack."""
-    if not path or not os.path.exists(path):
-        return OUTPUT_RESERVE
-    with open(path, encoding="utf-8") as f:
-        est = estimate_tokens(f.read())
-    return max(OUTPUT_RESERVE, est * 5 // 4 + 512)
-
-
-def check_budget(system: str, prompt: str, reserve: int = OUTPUT_RESERVE,
-                 num_ctx: int = None) -> int:
-    """Raise ContextBudgetError if prompt + reserve exceeds the window; return the estimate."""
-    num_ctx = num_ctx or OLLAMA_NUM_CTX
-    est = estimate_tokens(system) + estimate_tokens(prompt)
-    if est + reserve > num_ctx:
-        raise ContextBudgetError(
-            "prompt ~%d tokens + answer reserve %d > num_ctx %d; "
-            "send fewer/smaller files or a fragment instead of the whole file"
-            % (est, reserve, num_ctx))
-    return est
-
-
-def check_result(result: dict, num_ctx: int = None) -> None:
-    """Raise ContextBudgetError if Ollama stopped on length or filled the window."""
-    num_ctx = num_ctx or OLLAMA_NUM_CTX
-    pc = result.get("prompt_eval_count") or 0
-    ec = result.get("eval_count") or 0
-    if result.get("done_reason") == "length":
-        raise ContextBudgetError(
-            "answer cut off (done_reason=length, prompt=%d, completion=%d)" % (pc, ec))
-    if pc + ec >= num_ctx:
-        raise ContextBudgetError(
-            "context window filled (prompt=%d + completion=%d >= num_ctx %d); "
-            "the prompt was probably truncated" % (pc, ec, num_ctx))
 
 def strip_fence(text: str) -> str:
     """Remove one markdown code fence wrapping the whole answer (```lang ... ```)."""
@@ -271,31 +213,6 @@ def _post(url: str, payload: dict, headers=None) -> dict:
                                    method="POST")
     with urllib.request.urlopen(req, timeout=300) as resp:
         return json.loads(resp.read())
-
-# ── Ollama ───────────────────────────────────────────────────────────────────
-def ask_ollama(prompt: str, system: str = "", model: str = None, think=None,
-               reserve: int = OUTPUT_RESERVE):
-    """Возвращает кортеж (текст, usage-словарь с токенами)."""
-    model = model or OLLAMA_MODEL
-    est = check_budget(system, prompt, reserve)
-    messages = []
-    if system:
-        messages.append({"role": "system", "content": system})
-    messages.append({"role": "user", "content": prompt})
-
-    payload = {"model": model, "messages": messages, "stream": False,
-               "options": {"num_ctx": OLLAMA_NUM_CTX}}
-    if think is not None:
-        payload["think"] = think
-
-    print(f"[Ollama → {model}] отправляю... (~{est} + {reserve} / {OLLAMA_NUM_CTX} токенов)", flush=True)
-    result = _post(f"{OLLAMA_HOST}/api/chat", payload)
-    check_result(result)
-    pc = result.get("prompt_eval_count") or 0
-    ec = result.get("eval_count") or 0
-    usage = {"prompt_tokens": pc, "completion_tokens": ec, "total_tokens": pc + ec}
-    print(f"[Ollama] токены: prompt={pc}, completion={ec}, всего={pc + ec}", flush=True)
-    return (result["message"].get("content") or ""), usage
 
 # ── DeepSeek ─────────────────────────────────────────────────────────────────
 def ask_deepseek(prompt: str, system: str = "", model: str = DEEPSEEK_CHEAP):
@@ -317,74 +234,32 @@ def ask_deepseek(prompt: str, system: str = "", model: str = DEEPSEEK_CHEAP):
     }
     print(f"[DeepSeek {model}] токены: prompt={usage['prompt_tokens']}, "
           f"completion={usage['completion_tokens']}, всего={usage['total_tokens']}", flush=True)
-    return result["choices"][0]["message"]["content"], usage
+    choice = result["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise CutOffError("answer cut off (finish_reason=length, prompt=%d, completion=%d); "
+                          "send fewer/smaller files or a fragment instead of the whole file"
+                          % (usage["prompt_tokens"], usage["completion_tokens"]))
+    return choice["message"]["content"], usage
 
 # ── Маршрутизатор ────────────────────────────────────────────────────────────
 def is_complex(task: str) -> bool:
     low = task.lower()
     return any(kw in low for kw in COMPLEX_KEYWORDS)
 
-def dispatch(task: str, force=None, verify: bool = False, contexts=None,
-             reserve: int = OUTPUT_RESERVE) -> None:
+def dispatch(task: str, contexts=None) -> str:
     print(f"\n{'='*60}")
     print(f"ЗАДАЧА: {textwrap.shorten(task, 120)}")
     print(f"{'='*60}\n")
-
-    # Ollama по умолчанию; DeepSeek — только явно (--deepseek) или при неудаче Ollama.
-    route = "strong" if force == "strong" else ("deepseek" if force == "deepseek" else "ollama")
-    fell_back = False
-    contexts = contexts or []
-    prompt = build_prompt(task, contexts)
 
     system = (
         "Ты — помощник в проекте деревообработки (boardcam). "
         "Отвечай конкретно, пиши только код или объяснение — без лишних слов."
     )
-
-    if route == "ollama":
-        try:
-            answer, usage = ask_ollama(prompt, system, reserve=reserve)
-            log_usage(_usage_record(
-                task, OLLAMA_MODEL, "ollama",
-                "forced-ollama" if force == "ollama" else "default",
-                "answer", usage))
-        except ContextBudgetError:
-            raise  # not an outage: falling back would send the same oversized prompt elsewhere
-        except Exception as e:
-            print(f"[Ollama недоступна: {e}] → переключаюсь на DeepSeek")
-            route = "deepseek"
-            fell_back = True
-
-    if route == "strong":
-        answer, usage = ask_ollama(prompt, system, model=OLLAMA_STRONG_MODEL, think=False,
-                                   reserve=reserve)
-        log_usage(_usage_record(task, OLLAMA_STRONG_MODEL, "ollama", "forced-strong", "answer", usage))
-
-    if route in ("ollama", "strong"):
-        print(f"\n── Ответ Ollama ──────────────────────────────────────────")
-        print(answer)
-
-        if verify:
-            print(f"\n── Проверка DeepSeek ({DEEPSEEK_CHEAP}) ─────────────────────")
-            verify_prompt = (
-                f"Вот задача:\n{task}\n\n"
-                f"Вот ответ локальной модели:\n{answer}\n\n"
-                "Проверь ответ: есть ли ошибки, неточности, что улучшить? "
-                "Если ответ верный — скажи 'OK'. Иначе — укажи что исправить."
-            )
-            verdict, usage = ask_deepseek(verify_prompt, model=DEEPSEEK_CHEAP)
-            log_usage(_usage_record(task, DEEPSEEK_CHEAP, "deepseek", "verify", "verify", usage))
-            print(verdict)
-
-    else:  # deepseek (явный выбор или fallback после неудачи Ollama)
-        model = DEEPSEEK_STRONG if is_complex(task) else DEEPSEEK_CHEAP
-        answer, usage = ask_deepseek(prompt, system, model=model)
-        log_usage(_usage_record(
-            task, model, "deepseek",
-            "fallback" if fell_back else "forced-deepseek",
-            "answer", usage))
-        print(f"\n── Ответ DeepSeek ({model}) ──────────────────────────────")
-        print(answer)
+    model = DEEPSEEK_STRONG if is_complex(task) else DEEPSEEK_CHEAP
+    answer, usage = ask_deepseek(build_prompt(task, contexts or []), system, model=model)
+    log_usage(_usage_record(task, model, "deepseek", "default", "answer", usage))
+    print(f"\n── Ответ DeepSeek ({model}) ──────────────────────────────")
+    print(answer)
 
     print(f"\n{'='*60}\n")
     print_usage_report()
@@ -394,12 +269,8 @@ def dispatch(task: str, force=None, verify: bool = False, contexts=None,
 def main():
     parser = argparse.ArgumentParser(description="AI Task Dispatcher")
     parser.add_argument("task", nargs="?", help="Задача (или читается из stdin)")
-    parser.add_argument("--ollama",   action="store_true", help="Принудительно → Ollama")
-    parser.add_argument("--deepseek", action="store_true", help="Принудительно → DeepSeek")
-    parser.add_argument("--verify",   action="store_true",
-                        help="Ollama выполняет, DeepSeek проверяет")
-    parser.add_argument("--strong",   action="store_true",
-                        help="Локальная Ollama DeepSeek-V4-Pro 9B GGUF (think:false)")
+    parser.add_argument("--deepseek", action="store_true",
+                        help="Ничего не меняет: DeepSeek — единственный маршрут")
     parser.add_argument("--report",   action="store_true",
                         help="Показать сводку по токенам/моделям и выйти")
     parser.add_argument("--log",      action="store_true",
@@ -449,18 +320,11 @@ def main():
         parser.print_help()
         sys.exit(1)
 
-    force = None
-    if args.ollama:   force = "ollama"
-    if args.deepseek: force = "deepseek"
-    if args.strong:
-        force = "strong"
-
     task = attach_files(task, args.file)
     try:
-        answer = dispatch(task, force=force, verify=args.verify, contexts=args.context,
-                          reserve=write_reserve(args.write) if args.write else OUTPUT_RESERVE)
-    except ContextBudgetError as e:
-        print(f"[context] {e}" + (f"; {args.write} not written" if args.write else ""),
+        answer = dispatch(task, contexts=args.context)
+    except CutOffError as e:
+        print(f"[cut off] {e}" + (f"; {args.write} not written" if args.write else ""),
               file=sys.stderr)
         sys.exit(2)
     if args.write and answer is not None:

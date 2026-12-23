@@ -124,7 +124,7 @@ var editor = h('div', { class: 'n-editor' }, [bar, h('div', { class: 'n-work' },
   h('div', { class: 'n-canvas' }, [banner, $('#job-stale'), h('div', { class: 'n-tools' }, [views, $('#job-sizes')]), viewTop, view3d]),
   h('div', { class: 'n-panel' }, [
     h('div', { class: 'n-scroll' }, STEPS.map(function (s) { return sections[s.id]; })),
-    h('div', { class: 'n-foot' }, [$('#job-error'), $('#job-status'), h('div', { class: 'n-act' }, [back, next, all3d])])])
+    h('div', { class: 'n-foot' }, [$('#job-note'), $('#job-error'), $('#job-status'), h('div', { class: 'n-act' }, [back, next, all3d])])])
 ])]);
 tab.appendChild(list);
 tab.appendChild(editor);

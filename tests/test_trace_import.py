@@ -30,8 +30,8 @@ def test_parse_size():
 def test_build_shape_from_sketch(tmp_path):
     img = str(tmp_path / "leaf.png")
     _sketch(img)
-    code, spec, res, assumptions = trace_import.build(
-        img, "oak_leaf", size="200x260", thickness=18, use_llm=False,
+    code, spec, res, notes = trace_import.build(
+        img, "oak_leaf", size="200x260", thickness=18,
         out_dir=str(tmp_path / "trace"))
 
     assert len(res.outline_pts) > 10
@@ -40,21 +40,17 @@ def test_build_shape_from_sketch(tmp_path):
     assert '["schema", 1]' in code
     assert '["features", []]' in code
     assert "boardcam_design" in code
-    assert assumptions == []
+    assert notes == []
     assert spec.thickness_mm == 18.0
 
 
-def test_build_keeps_explicit_numbers_with_llm(tmp_path, monkeypatch):
-    """Если габарит задан, LLM не вызывается вообще."""
+def test_size_that_is_not_given_is_reported_and_the_photo_stays_here(tmp_path, monkeypatch):
     img = str(tmp_path / "leaf.png")
     _sketch(img)
-    called = {"n": 0}
 
-    def boom(*a, **kw):
-        called["n"] += 1
-        raise AssertionError("LLM must not be called when size is given")
+    def no_network(*a, **kw):
+        raise AssertionError("the import must not send the photo anywhere")
 
-    monkeypatch.setattr(trace_import, "call_llm_for_spec", boom)
-    trace_import.build(img, "s", size="120x120", thickness=20, use_llm=True,
-                       out_dir=str(tmp_path / "trace"))
-    assert called["n"] == 0
+    monkeypatch.setattr("socket.socket.connect", no_network)
+    _, spec, _, notes = trace_import.build(img, "s", thickness=20, out_dir=str(tmp_path / "trace"))
+    assert notes == [("import.defaultSize", {"w": spec.size_mm[0], "h": spec.size_mm[1]})]
