@@ -44,6 +44,31 @@ function append(e, children) {
 }
 function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); return node; }
 function setErr(node, msg) { node.textContent = msg || ''; node.hidden = !msg; }
+/* Brings a card that has just appeared onto the screen. */
+function reveal(node, block) { if (node.scrollIntoView) node.scrollIntoView({ behavior: 'smooth', block: block || 'nearest' }); }
+/* A question with its answer next to the button that caused it. */
+function ask(box, text, yes, action) {
+  clear(box).hidden = false;
+  box.appendChild(document.createTextNode(text));
+  box.appendChild(h('button', { type: 'button', class: 'btn small danger', text: yes, onclick: function () { box.hidden = true; action(); } }));
+  box.appendChild(h('button', { type: 'button', class: 'btn small', text: t('common.cancel'), onclick: function () { box.hidden = true; } }));
+  reveal(box);
+}
+/* The first number of the form that is empty or outside its limits gets the focus and a line that says what is wrong.
+   Clamps have their own check. */
+function badNumber(form) {
+  var bad = $all('input[type="number"]', form).filter(function (i) {
+    var v = parseFloat(i.value), min = parseFloat(i.min), max = parseFloat(i.max);
+    return !i.classList.contains('ko-num') && !i.disabled && (isNaN(v) || v < min || v > max);
+  })[0];
+  $all('.number-error', form).forEach(function (e) { e.remove(); });
+  if (!bad) return false;
+  var label = bad.closest('label');
+  reveal(bad, 'center');
+  bad.focus({ preventScroll: true });
+  label.appendChild(h('small', { class: 'errline number-error', text: t(bad.max ? 'form.numberBetween' : 'form.numberFrom', { min: bad.min, max: bad.max }) }));
+  return true;
+}
 function enc(s) { return encodeURIComponent(String(s)); }
 function fmt(n) { return (n === null || n === undefined || n === '') ? '—' : String(n); }
 function num(n, d) { return (typeof n === 'number' && isFinite(n)) ? (d !== undefined ? n.toFixed(d) : String(n)) : fmt(n); }
@@ -150,6 +175,7 @@ async function loadDoctor() {
   try {
     var d = await api('GET', '/api/doctor');
     var msgs = [];
+    if (d.restart !== false) msgs.push(t('doctor.restart'));     // a server older than this answer says nothing
     if (!d.openscad) msgs.push(d.openscad_missing || t('scad.missing'));
     if (d.library_error) msgs.push(t('doctor.library', { msg: d.library_error }));
     banner.textContent = msgs.join('\n');
@@ -253,8 +279,8 @@ function renderJobList() {
       return;
     }
     box.appendChild(h('div', {
-      class: 'row' + (state.job && state.job._saved && state.job.name === j.name ? ' sel' : ''),
-      onclick: function () { selectJob(j.name); }
+      class: 'row' + (state.job && state.job._saved && state.job._name === j.name ? ' sel' : ''),
+      onclick: function () { replaceJob(function () { selectJob(j.name); }); }
     }, [BoardcamThumbs.job(j.name), h('div', { class: 'row-text' }, [
       h('b', { text: j.name }),
       j.source === 'example' ? h('span', { class: 'muted', text: t('jobs.exampleTag'), title: t('jobs.exampleHint') }) : null,
@@ -293,6 +319,8 @@ function jobPayload(job) {
   return { schema: 1, name: j.name, shape: j.shape, preset: j.preset || '', overrides: j.overrides, material: j.material,
     tools: j.tools, options: options, notes: j.notes };
 }
+/* Every action that puts another job in place of the open one goes through here; the new look asks about unsaved changes. */
+var replaceJob = function (action) { action(); };
 function newJob() {
   var s = state.shapes[0] || null;
   var presets = s && s.presets ? Object.keys(s.presets) : [];
@@ -306,6 +334,7 @@ async function selectJob(name) {
   try {
     var j = await api('GET', '/api/jobs/' + enc(name));
     j._saved = true;
+    j._name = j.name;
     state.job = normalizeJob(j);
     hideResults();
     fillEditor();
@@ -380,6 +409,7 @@ function fillEditor() {
   renderKeepouts();
   $('#job-delete').disabled = !jobDeletable(j);
   $('#job-confirm').hidden = true;
+  $('#job-ask').hidden = true;
   schedulePreview();
 }
 /* --- надписи V-фрезой: options.engrave --- */
@@ -723,11 +753,23 @@ function readJobFromForm() {
   var count = parseInt($('#job-count').value, 10);
   j.options.count = (count > 0 ? Math.min(count, 99) : 1);
 }
-async function saveJob() {
+/* replace === true - the user has agreed to replace the other job of this name. */
+async function saveJob(replace) {
   var j = state.job; if (!j) return;
   readJobFromForm();
   var errNode = $('#job-error'); setErr(errNode, '');
-  if (!NAME_RE.test(j.name)) { setErr(errNode, t('jobs.badName')); return; }
+  $('#job-ask').hidden = true;
+  if (!NAME_RE.test(j.name)) {
+    setErr(errNode, t(j.name ? 'jobs.badName' : 'jobs.needName'));
+    emit('name');
+    $('#job-name').focus();
+    return;
+  }
+  var other = j.name !== j._name && state.jobs.filter(function (x) { return x.name === j.name; })[0];
+  if (other && replace !== true) {
+    ask($('#job-ask'), t(other.source === 'example' ? 'jobs.confirmHide' : 'jobs.confirmReplace', { name: j.name }), t('common.save'), function () { saveJob(true); });
+    return;
+  }
   if (!j.shape) { setErr(errNode, t('jobs.noShape')); return; }
   if (keepoutsInvalid()) return;
   jobBusy(true, spinner(t('common.saving')));
@@ -737,6 +779,7 @@ async function saveJob() {
     if (r && r.ok === false) throw new Error((r.errors || []).join('; ') || t('common.serverRefused'));
     j.name = (r && r.name) || j.name;
     j._saved = true;
+    j._name = j.name;
     saved = true;
     emit('saved');
     dropSheet();
@@ -942,7 +985,7 @@ function renderGenerate(res, seconds, target) {
 }
 
 function initJobs() {
-  $('#job-new').addEventListener('click', newJob);
+  $('#job-new').addEventListener('click', function () { replaceJob(newJob); });
   $('#job-name').addEventListener('input', function () { state.job.name = this.value.trim(); });
   $('#job-shape').addEventListener('change', function () {
     var j = state.job, s = findShape(this.value);
@@ -1225,6 +1268,9 @@ function openLibForm(kind, rec) {
   });
   btnClose.addEventListener('click', function () { L.editing = null; box.hidden = true; renderLibrary(); });
   renderLibrary();
+  reveal(box);
+  var first = $('input, select', box);
+  if (first) first.focus({ preventScroll: true });
 }
 async function saveMachine() {
   var errNode = $('#machine-error'), status = clear($('#machine-status'));
@@ -1267,6 +1313,14 @@ async function loadRuns() {
 }
 /* What was made: relief and surfacing are runs without a job, they have a kind, named as their tab. */
 function runWhat(r) { return r.kind ? t('nav.' + r.kind) : [r.shape, r.preset].filter(Boolean).join(' / '); }
+function runWhen(stamp) {
+  var m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/.exec(stamp);
+  return m ? new Intl.DateTimeFormat(BoardcamI18n.getLang(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : stamp;
+}
+/* Machine time of all the programs, not the time it took to calculate them. */
+function runMinutes(r) {
+  return Array.isArray(r.files) && r.files.length ? minutes(Math.round(r.files.reduce(function (sum, f) { return sum + (f.minutes || 0); }, 0))) : '';
+}
 function renderRuns() {
   var tb = clear($('#runs-body'));
   $('#runs-confirm').hidden = true;
@@ -1286,10 +1340,10 @@ function renderRuns() {
     tb.appendChild(h('tr', { class: 'click', onclick: function (e) { if (e.target && e.target.tagName === 'INPUT') return; openRun(r); } }, [
       h('td', { onclick: function (e) { e.stopPropagation(); } }, cb),
       h('td', {}, BoardcamThumbs.run(r)),
-      h('td', { class: 'wrap', text: r.job }), h('td', { class: 'mono', text: r.stamp }),
+      h('td', { class: 'wrap', text: r.job }), h('td', { text: runWhen(r.stamp), title: r.stamp }),
       h('td', { class: 'wrap', text: runWhat(r) }),
-      h('td', { class: r.ok ? 'verdict-ok' : 'verdict-bad', style: 'white-space:normal', text: verdictLabel(r.verdict) || (r.ok ? t('common.ok') : '—') }),
-      h('td', { text: typeof r.seconds === 'number' ? t('units.sec', { value: Math.round(r.seconds) }) : '' })
+      h('td', { class: r.ok ? 'verdict-ok' : 'verdict-bad', style: 'white-space:normal', text: t(r.ok ? 'new.status.ok' : 'new.status.bad') }),
+      h('td', { text: runMinutes(r) })
     ]));
   });
   $('#runs-all').checked = state.runs.length > 0 && runsSelected().length === state.runs.length;
@@ -1301,12 +1355,13 @@ async function openRun(r) {
   card.hidden = false;
   setErr($('#run-error'), '');
   setErr($('#viewer-error'), '');
-  $('#run-title').textContent = r.job + ' · ' + r.stamp;
+  $('#run-title').textContent = r.job + ' · ' + runWhen(r.stamp);
+  $('#run-title').title = r.stamp;
   var url = r.url;
   var banner = h('div', { class: 'banner' }), zip = h('a', { href: url + 'run.zip', text: 'run.zip' }), links = [zip];
   body.appendChild(banner);
   var meta = [runWhat(r)];
-  if (typeof r.seconds === 'number') meta.push(t('units.sec', { value: Math.round(r.seconds) }));
+  meta.push(runMinutes(r));
   body.appendChild(h('div', { class: 'muted', text: meta.filter(Boolean).join(' · ') }));
   if (Array.isArray(r.files) && r.files.length) {
     body.appendChild(h('h3', { text: t('generate.files') }));
@@ -1558,6 +1613,14 @@ function initSurface() {
     var v = parseFloat($(sel).value);
     return isFinite(v) && v > 0 ? v : dflt;
   }
+  var lastSurf = null, surfEdits = 0;
+  function dropSurf() {
+    surfEdits++;
+    if (!lastSurf) return;
+    lastSurf = null;
+    $('#surf-result-card').hidden = true;
+    $('#surf-status').textContent = t('results.again');
+  }
   function drawSurfLayout() {
     window.BoardcamReliefLayout.render($('#surf-layout'), {
       bw: surfNum('#surf-width', 200), bh: surfNum('#surf-height', 300), w: 0, h: 0,
@@ -1566,10 +1629,12 @@ function initSurface() {
     }, null, function (i, z) {
       surfKeepouts = surfKeepouts.slice();
       surfKeepouts[i] = z;
+      dropSurf();
       renderSurfKeepouts();
       drawSurfLayout();
     }, function (box) {
       surfKeepouts = window.BoardcamKeepouts.addDrawn(surfKeepouts, box);
+      dropSurf();
       renderSurfKeepouts();
       drawSurfLayout();
     });
@@ -1577,10 +1642,12 @@ function initSurface() {
   function renderSurfKeepouts() {
     window.BoardcamKeepouts.renderEditor($('#surf-keepouts'), surfKeepouts, function (list) {
       surfKeepouts = list;
+      dropSurf();
       drawSurfLayout();
     });
   }
   ['#surf-width', '#surf-height'].forEach(function (sel) { $(sel).addEventListener('input', drawSurfLayout); });
+  ['input', 'change'].forEach(function (ev) { $('#tab-surface .col').addEventListener(ev, dropSurf); });
   renderSurfKeepouts();
   drawSurfLayout();
 
@@ -1591,7 +1658,6 @@ function initSurface() {
     items.forEach(function (m) { box.appendChild(h('p', { text: t(m.code, m.params) })); });
   }
 
-  var lastSurf = null;
   function showSurfResult(res) {
     lastSurf = res;
     $('#surf-status').textContent = t('common.done');
@@ -1626,20 +1692,23 @@ function initSurface() {
       setErr(err, t('keepouts.fixFirst'));
       return;
     }
+    if (badNumber($('#tab-surface .col'))) return;
     status.textContent = t('surface.generating');
     btn.disabled = true;
     try {
       var payload = {
-        width: parseFloat($('#surf-width').value) || 200,
-        height: parseFloat($('#surf-height').value) || 300,
-        depth: parseFloat($('#surf-depth').value) || 1.5,
-        step: parseFloat($('#surf-step').value) || 0.5,
-        overlap: parseFloat($('#surf-overlap').value) || 0.4,
+        width: parseFloat($('#surf-width').value),
+        height: parseFloat($('#surf-height').value),
+        depth: parseFloat($('#surf-depth').value),
+        step: parseFloat($('#surf-step').value),
+        overlap: parseFloat($('#surf-overlap').value),
         tool: $('#surf-tool').value,
         keepouts: surfKeepouts
       };
-      var res = await api('POST', '/api/surface', payload);
+      var asked = surfEdits, res = await api('POST', '/api/surface', payload);
+      if (asked !== surfEdits) { status.textContent = t('results.again'); return; }
       showSurfResult(res);
+      reveal($('#surf-result-card'), 'start');
     } catch (e) {
       setErr(err, t('surface.error', { msg: e.message }));
       status.textContent = '';
@@ -1676,6 +1745,8 @@ async function loadSketchModels() {
       sel.appendChild(opt);
     });
     restoreSelect(sel, prev);
+    // one model is no choice
+    sel.closest('label').hidden = $('#sketch-refresh-models').hidden = sketchState.models.length === 1;
   } catch (e) {
     console.error('Ошибка загрузки моделей скетча:', e);
   }
@@ -1879,7 +1950,7 @@ function initSketch() {
   if (jobBtn) {
     jobBtn.addEventListener('click', function () {
       if (!sketchState.currentShape) return;
-      createJobFromShape(sketchState.currentShape);
+      replaceJob(function () { createJobFromShape(sketchState.currentShape); });
     });
   }
 
@@ -2025,8 +2096,6 @@ async function importShape() {
       pocket: $('#import-with-pocket').checked
     });
     await loadShapes();
-    state.job = normalizeJob({ name: res.name, shape: res.name, preset: '', _saved: false });
-    hideResults(); fillEditor(); renderJobList();
     $('#shape-import').hidden = true;
     status.textContent = '';
     var said = isDrawing(file)
@@ -2034,7 +2103,11 @@ async function importShape() {
       : [t('import.done', { name: res.name, points: res.points })];
     if (res.skipped) said.push(t('import.skipped', { n: res.skipped }));
     (res.notes || []).forEach(function (n) { said.push(t(n.code, n.params)); });
-    setErr($('#job-note'), said.join('\n'));
+    replaceJob(function () {
+      state.job = normalizeJob({ name: res.name, shape: res.name, preset: '', _saved: false });
+      hideResults(); fillEditor(); renderJobList();
+      setErr($('#job-note'), said.join('\n'));
+    });
   } catch (e) {
     status.textContent = '';
     setErr($('#jobs-error'), e.message);
@@ -2097,6 +2170,7 @@ function initRelief() {
   var dataUrl = null;
 
   function resetImage() {
+    dropRelief();
     dataUrl = null;
     fileInput.value = '';
     imgPreview.hidden = true;
@@ -2125,6 +2199,7 @@ function initRelief() {
       canvas.width = w;
       canvas.height = h;
       canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      dropRelief();
       dataUrl = canvas.toDataURL('image/jpeg', 0.9);
       imgPreview.src = dataUrl;
       imgPreview.hidden = false;
@@ -2160,17 +2235,27 @@ function initRelief() {
     $('#relief-offset-x').value = x;
     $('#relief-offset-y').value = y;
   }
+  var lastRelief = null, reliefEdits = 0;
+  function dropRelief() {
+    reliefEdits++;
+    if (!lastRelief) return;
+    lastRelief = null;
+    resultCard.hidden = true;
+    statusEl.textContent = t('results.again');
+  }
   function drawReliefLayout() {
     var g = reliefGeom();
     g.zones = reliefKeepouts;
     g.img = dataUrl;
     g.labels = { origin: t('preview.origin_label'), operator: t('preview.operator') };
-    window.BoardcamReliefLayout.render($('#relief-layout'), g, setOffset, function (i, z) {
+    window.BoardcamReliefLayout.render($('#relief-layout'), g, function (x, y) { dropRelief(); setOffset(x, y); }, function (i, z) {
+      dropRelief();
       reliefKeepouts = reliefKeepouts.slice();
       reliefKeepouts[i] = z;
       renderReliefKeepouts();
       drawReliefLayout();
     }, function (box) {
+      dropRelief();
       reliefKeepouts = window.BoardcamKeepouts.addDrawn(reliefKeepouts, box);
       renderReliefKeepouts();
       drawReliefLayout();
@@ -2178,6 +2263,7 @@ function initRelief() {
   }
   function renderReliefKeepouts() {
     window.BoardcamKeepouts.renderEditor($('#relief-keepouts'), reliefKeepouts, function (list) {
+      dropRelief();
       reliefKeepouts = list;
       drawReliefLayout();
     });
@@ -2186,7 +2272,9 @@ function initRelief() {
    '#relief-offset-x', '#relief-offset-y'].forEach(function (sel) {
     $(sel).addEventListener('input', drawReliefLayout);
   });
+  ['input', 'change'].forEach(function (ev) { $('#tab-relief .col').addEventListener(ev, dropRelief); });
   $('#relief-center').addEventListener('click', function () {
+    dropRelief();
     var g = reliefGeom();
     var c = window.BoardcamReliefLayout.clampOffset((g.bw - g.w) / 2, (g.bh - g.h) / 2, g.w, g.h, g.bw, g.bh);
     setOffset(Math.round(c.x * 2) / 2, Math.round(c.y * 2) / 2);
@@ -2195,7 +2283,6 @@ function initRelief() {
   renderReliefKeepouts();
   drawReliefLayout();
 
-  var lastRelief = null;
   function showReliefResult(res) {
     lastRelief = res;
     statusEl.textContent = t('relief.done');
@@ -2250,20 +2337,21 @@ function initRelief() {
       setErr(errorEl, t('keepouts.fixFirst'));
       return;
     }
+    if (badNumber($('#tab-relief .col'))) return;
     var geom = reliefGeom();
     statusEl.textContent = t('relief.generating');
     generateBtn.disabled = true;
     try {
       var payload = {
         image: dataUrl,
-        width: parseFloat($('#relief-width').value) || 200,
-        height: parseFloat($('#relief-height').value) || 200,
-        max_depth: parseFloat($('#relief-max-depth').value) || 5,
-        stock_thickness: parseFloat($('#relief-stock-thickness').value) || 20,
-        contrast: parseFloat($('#relief-contrast').value) || 1,
+        width: geom.w,
+        height: geom.h,
+        max_depth: parseFloat($('#relief-max-depth').value),
+        stock_thickness: parseFloat($('#relief-stock-thickness').value),
+        contrast: parseFloat($('#relief-contrast').value),
         invert: $('#relief-invert').checked,
-        blur: parseFloat($('#relief-blur').value) || 0,
-        edge_crop: parseInt($('#relief-edge-crop').value) || 0,
+        blur: parseFloat($('#relief-blur').value),
+        edge_crop: parseInt($('#relief-edge-crop').value, 10),
         blank_width: geom.bw,
         blank_height: geom.bh,
         offset_x: geom.ox,
@@ -2271,15 +2359,17 @@ function initRelief() {
         keepouts: reliefKeepouts,
         rough: {
           tool: $('#relief-rough-tool').value,
-          allowance: parseFloat($('#relief-rough-allowance').value) || 0.5
+          allowance: parseFloat($('#relief-rough-allowance').value)
         },
         finish: {
           tool: $('#relief-finish-tool').value
         },
         raster_angle: parseInt($('#relief-raster-angle').value, 10) || 0
       };
-      var res = await api('POST', '/api/relief', payload);
+      var asked = reliefEdits, res = await api('POST', '/api/relief', payload);
+      if (asked !== reliefEdits) { statusEl.textContent = t('results.again'); return; }
       showReliefResult(res);
+      reveal(resultCard, 'start');
     } catch (e) {
       setErr(errorEl, t('relief.error', { msg: e.message }));
       statusEl.textContent = '';
@@ -2307,7 +2397,8 @@ async function init() {
 window.BoardcamApp = {
   state: state, h: h, plan: planJob, generate: generateJob, save: saveJob, payload: jobPayload, gateRun: gateRun,
   showTab: showTab, openRun: openRun, loadRuns: loadRuns, msgLine: msgLine, verdictLabel: verdictLabel, roleLabel: roleLabel,
-  minutes: minutes, normalize: normalizeJob, api: api, previewUrl: previewUrl,
+  minutes: minutes, normalize: normalizeJob, api: api, previewUrl: previewUrl, ask: ask,
+  guard: function (f) { replaceJob = f; },
   restore: function (job) { state.job = normalizeJob(job); hideResults(); fillEditor(); renderJobList(); }
 };
 document.addEventListener('DOMContentLoaded', function () {

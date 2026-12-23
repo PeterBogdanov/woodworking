@@ -18,14 +18,16 @@ function clear(node) { node.textContent = ''; return node; }
 function switchTo(ui) {
   if (root.dataset.ui === ui) return;
   remember('boardcam.ui', ui);
+  moving = true;
   try { sessionStorage.setItem(DRAFT, JSON.stringify({ job: state.job, tab: state.tab || 'jobs' })); } catch (e) { /* opens empty */ }
   window.location.assign(window.location.pathname);
 }
+var moving = false, carried = false;      // the page is left only to change its look; the job came along
 function restoreDraft() {
   var draft = null;
   try { draft = JSON.parse(sessionStorage.getItem(DRAFT)); sessionStorage.removeItem(DRAFT); } catch (e) { return; }
   if (!draft) return;
-  if (draft.job && draft.job.shape) app.restore(draft.job);
+  if (draft.job && draft.job.shape) { carried = true; app.restore(draft.job); }
   if (draft.tab && draft.tab !== 'jobs' && $('#tab-' + draft.tab)) app.showTab(draft.tab);
 }
 all('.ui-mode button').forEach(function (b) {
@@ -122,18 +124,20 @@ view3d.appendChild(no3d);
 var views = h('div', { class: 'n-seg' }, ['top', '3d'].map(function (v) {
   return h('button', { type: 'button', 'data-view': v, 'data-i18n': v === 'top' ? 'new.viewTop' : 'new.view3d', onclick: function () { show(v); } });
 }));
+var leave = h('div', { class: 'confirm', hidden: true });
+$('#job-list').parentNode.insertBefore(leave, $('#job-list'));
 var list = h('div', { class: 'n-list' }, [$('#job-list').closest('.card'), $('#shape-import')]);
 var editor = h('div', { class: 'n-editor' }, [bar, h('div', { class: 'n-work' }, [
   h('div', { class: 'n-canvas' }, [banner, $('#job-stale'), h('div', { class: 'n-tools' }, [views, $('#job-sizes')]), viewTop, view3d]),
   h('div', { class: 'n-panel' }, [
     h('div', { class: 'n-scroll' }, STEPS.map(function (s) { return sections[s.id]; })),
-    h('div', { class: 'n-foot' }, [$('#job-note'), $('#job-error'), $('#job-status'), h('div', { class: 'n-act' }, [back, next, all3d])])])
+    h('div', { class: 'n-foot' }, [$('#job-ask'), $('#job-note'), $('#job-error'), $('#job-status'), h('div', { class: 'n-act' }, [back, next, all3d])])])
 ])]);
 tab.appendChild(list);
 tab.appendChild(editor);
 
 /* ---------- state of the screen ---------- */
-var page = 'list', step = 'part', view = 'top', lastJob = null, savedKey = null, autoKey = null, autoTimer = null, run = null;
+var page = 'list', step = 'part', view = 'top', lastJob = null, savedKey = null, openedKey = null, autoKey = null, autoTimer = null, run = null;
 
 function open(name) { page = name; refresh(); }
 function go(id) {
@@ -169,7 +173,7 @@ function changed() { return !!state.job && (!state.job._saved || (savedKey !== n
 /* Which step a refusal is fixed on. */
 function stepOf(code) {
   if (/keepout|blank|count|flatten|material/.test(code)) return 'blank';
-  if (/shape|design|inlay|wall_min|floor_min|engrave_(depth|empty|overlap|place)/.test(code)) return 'part';
+  if (/shape|design|inlay|wall_min|floor_min|_fits$|engrave_(depth|empty|overlap|place)/.test(code)) return 'part';
   return 'bits';
 }
 
@@ -185,6 +189,9 @@ function draw() {
   if (job !== lastJob) {
     lastJob = job; savedKey = null; autoKey = null; run = null;
     page = job ? 'job' : 'list';
+    openedKey = job && (carried ? '' : keyOf(job));       // whether a carried job was edited is not known
+    carried = false;
+    leave.hidden = true;
     step = 'part'; view = 'top';
     if (job && job._saved) rememberSaved(job);
   }
@@ -337,7 +344,7 @@ function drawMachine(r) {
     h('a', { class: 'btn', href: r.gen.run.url + 'job_sheet.md', target: '_blank', text: t('new.jobSheet') }),
     h('a', { class: 'btn', href: r.gen.run.url + 'report.txt', target: '_blank', text: t('new.report') })]));
   app.gateRun(banner, links, r.gen.ok === true);
-  banner.hidden = step !== 'check' && step !== 'machine';
+  banner.hidden = step !== 'machine';      // the Check step has its own verdict
 }
 function drawFoot(r, i) {
   var last = step === 'machine';
@@ -415,7 +422,8 @@ function moveParams() {
 /* ---------- events ---------- */
 document.addEventListener('boardcam', function (e) {
   if (e.detail === 'params') moveParams();
-  if (e.detail === 'saved') { savedKey = keyOf(state.job); }
+  if (e.detail === 'saved') { savedKey = openedKey = keyOf(state.job); }
+  if (e.detail === 'name') { go('part'); draw(); }      // the field has to be on the screen to get the focus
   if (e.detail === 'tab') {
     if (state.tab === 'jobs') { if (view === '3d' && page === 'job') load3d(); } else giveBack();
   }
@@ -430,6 +438,18 @@ document.addEventListener('boardcam', function (e) {
 // a second click on Jobs in the rail leads to the list
 $('.tab[data-tab="jobs"]').addEventListener('click', function () { if (root.dataset.page === 'job') open('list'); else if (state.job) open('job'); }, true);
 $('#job-list').addEventListener('click', function (e) { if (state.job && e.target.closest('.row.sel')) open('job'); });
+/* Another job takes the place of the open one: its changes are not dropped without a question. */
+function touched() { return !!state.job && (savedKey || openedKey) !== keyOf(state.job); }
+app.guard(function (action) {
+  leave.hidden = true;
+  if (!touched()) { action(); return; }
+  app.showTab('jobs');
+  open('list');
+  app.ask(leave, t('jobs.confirmLeave', { name: state.job.name || t('jobs.new') }), t('jobs.leave'), action);
+});
+// the open job itself: back to it as it is, it is not read again over the changes
+list.addEventListener('click', function (e) { if (e.target.closest('.row.sel') && touched()) { e.stopPropagation(); open('job'); } }, true);
+window.addEventListener('beforeunload', function (e) { if (!moving && touched()) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('keydown', function (e) {
   if (root.dataset.page !== 'job') return;
   var command = e.ctrlKey || e.metaKey;

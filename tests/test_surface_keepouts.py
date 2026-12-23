@@ -1,4 +1,6 @@
 # Surfacing with clamp keep-out zones. Draft: qwen3-coder:30b; fixed by lead.
+import re
+
 from boardcam.surface import generate, free_spans, surface_preview_svg
 from boardcam.relief import keepout
 
@@ -44,3 +46,15 @@ def test_surface_preview_svg_without_keepouts():
     g, _ = generate(249, 208, 1.0, 0.5, 0.4, TOOL, MACHINE)
     svg = surface_preview_svg(249, 208, g.segs, TOOL, lang='en')
     assert 'keepouts' not in svg
+
+
+def test_the_text_of_the_picture_fits_a_narrow_blank():
+    g, _ = generate(60, 400, 1.0, 0.5, 0.4, TOOL, MACHINE)
+    for lang in ("en", "ru"):
+        svg = surface_preview_svg(60, 400, g.segs, TOOL, lang=lang)
+        width = float(re.search(r'viewBox="0 0 (\d+)', svg).group(1))
+        top = float(re.search(r'<rect x="[\d.]+" y="([\d.]+)"', svg).group(1))
+        lines = re.findall(r'<text x="12" y="(\d+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]+)<', svg)
+        assert len(lines) == 2
+        assert all(12 + 0.6 * float(size) * len(text) <= width for _, size, text in lines)
+        assert all(float(y) < top for y, _, _ in lines)

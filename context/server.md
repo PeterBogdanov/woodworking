@@ -4,7 +4,7 @@ Single-threaded http.server, listens on 127.0.0.1. Request language: Accept-Lang
 
 Endpoints:
 - GET /, /ui/<file> — page and static files
-- GET /api/doctor, /api/shapes, /api/library
+- GET /api/doctor (`restart`: the .py files changed after the server started), /api/shapes, /api/library
 - POST /api/library/{tools|materials|machine}, DELETE /api/library/<kind>/<id>
 - GET/POST/DELETE /api/jobs, /api/jobs/<name>
 - POST /api/clamps — state of every clamp of the job (selection/clamps.py), without choosing bits for pockets

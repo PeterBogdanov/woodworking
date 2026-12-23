@@ -185,18 +185,18 @@ def surface_preview_svg(width, height, segs, tool, lang=None, keepouts=None):
     h = float(height)
     scale = min(760.0 / max(w, 1.0), 520.0 / max(h, 1.0))
     scale = max(scale, 0.02)
-    pad = 30.0
+    pad, head = 30.0, 50.0                  # two lines of text above the drawing
     W = w * scale + 2 * pad
-    H = h * scale + 2 * pad
+    H = h * scale + head + pad
 
     def T(x, y):
-        return (pad + x * scale, pad + (h - y) * scale)
+        return (pad + x * scale, head + (h - y) * scale)
 
     o = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f">' % (W, H, W, H),
         '<rect width="100%" height="100%" fill="#f7f2e8"/>',
         '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" stroke="#999" stroke-dasharray="6,4"/>'
-        % (pad, pad, w * scale, h * scale),
+        % (pad, head, w * scale, h * scale),
     ]
     d = []
     for (x0, y0), (x1, y1) in segs:
@@ -225,12 +225,11 @@ def surface_preview_svg(width, height, segs, tool, lang=None, keepouts=None):
                      'text-anchor="middle">%s z=%.0f</text>'
                      % (tx, ty, escape(str(zone.get("id", ""))), float(zone.get("z", 0.0))))
         o.append('</g>')
-    o.append('<text x="12" y="20" font-family="monospace" font-size="13" fill="#222">'
-             + i18n.t("preview.surface.title", lang, name=tool.get("name", ""),
-                      dia=float(tool.get("dia", 0.0)), count=len(d), n=len(d))
-             + '</text>')
-    o.append('<text x="12" y="38" font-family="monospace" font-size="11" fill="#666">'
-             + i18n.t("preview.surface.origin", lang) + '</text>')
+    for y, size, color, text in (
+            (20, 13, "#222", i18n.t("preview.surface.title", lang, dia=float(tool.get("dia", 0.0)), count=len(d), n=len(d))),
+            (38, 11, "#666", i18n.t("preview.surface.origin", lang))):
+        size = min(size, (W - 24) / (0.62 * len(text)))      # the picture is as wide as the blank, the text has to fit
+        o.append('<text x="12" y="%d" font-family="monospace" font-size="%.1f" fill="%s">%s</text>' % (y, size, color, text))
     o.append('</svg>')
     return "\n".join(o)
 

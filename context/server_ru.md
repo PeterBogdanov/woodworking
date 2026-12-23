@@ -4,7 +4,7 @@
 
 Эндпоинты:
 - GET /, /ui/<file> — страница и статика
-- GET /api/doctor, /api/shapes, /api/library
+- GET /api/doctor (`restart`: файлы .py изменились после запуска сервера), /api/shapes, /api/library
 - POST /api/library/{tools|materials|machine}, DELETE /api/library/<kind>/<id>
 - GET/POST/DELETE /api/jobs, /api/jobs/<name>
 - POST /api/clamps — состояние каждого прижима задания (selection/clamps.py), без подбора фрез для карманов

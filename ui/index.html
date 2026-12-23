@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="/ui/favicon.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>boardcam</title>
 <script>
@@ -197,6 +198,7 @@
           <span id="job-status" class="status"></span>
         </div>
         <div id="job-confirm" class="confirm" hidden></div>
+        <div id="job-ask" class="confirm" hidden></div>
         <div id="job-note" class="okline" hidden></div>
         <div id="job-error" class="errline" hidden></div>
       </div>
@@ -296,7 +298,7 @@
         <div id="sketch-dropzone" class="dropzone" tabindex="0">
           <input type="file" id="sketch-file-input" accept="image/*" hidden>
           <div id="sketch-drop-prompt">
-            <div class="drop-icon">📷</div>
+            <div class="drop-icon"><svg aria-hidden="true"><use href="/ui/icons.svg?v={{VERSION}}#i-sketch"></use></svg></div>
             <div class="drop-title" data-i18n="sketch.dropTitle"></div>
             <div class="drop-sub" data-i18n="sketch.dropSub"></div>
           </div>
@@ -315,7 +317,6 @@
           </label>
           <label><span data-i18n="sketch.visionModel"></span>
             <select id="sketch-model"></select>
-            <small id="sketch-model-hint" class="hint" data-i18n="sketch.modelHint"></small>
           </label>
         </div>
 
@@ -334,6 +335,7 @@
           <button type="button" id="sketch-submit" class="btn primary" disabled data-i18n="sketch.submit"></button>
           <span id="sketch-status" class="status"></span>
         </div>
+        <small id="sketch-model-hint" class="hint" data-i18n="sketch.modelHint"></small>
         <div id="sketch-error" class="errline" hidden></div>
       </div>
     </div>
@@ -513,9 +515,9 @@
         <div id="surf-warnings"></div>
         <div id="surf-errors"></div>
         <img id="surf-preview-img" data-i18n-alt="surface.previewAlt" style="max-width:100%; border:1px solid #ccc; border-radius:4px; margin-bottom:8px;" hidden>
-        <div class="tbl-wrap">
+        <details class="fold"><summary data-i18n="results.gcode"></summary>
           <pre id="surf-preview" style="background:var(--bg-code, #181818); color:#ddd; padding:12px; border-radius:4px; max-height:400px; overflow:auto; font-size:12px; font-family:monospace; line-height:1.4"></pre>
-        </div>
+        </details>
       </div>
     </div>
   </div>
@@ -619,26 +621,26 @@
       <div class="card" id="relief-result-card" hidden>
         <div class="card-head"><h2 data-i18n="relief.resultTitle"></h2></div>
         <div id="relief-banner" class="banner" hidden></div>
-        <h3 data-i18n="relief.depthPreview"></h3>
-        <img id="relief-depth-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
-        <h3 data-i18n="relief.reliefPreview"></h3>
-        <img id="relief-relief-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
-        <h3 data-i18n="relief.machinedPreview"></h3>
-        <img id="relief-machined-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
-        <p class="hint" data-i18n="relief.machinedHint"></p>
-        <h3 data-i18n="relief.summary"></h3>
-        <div id="relief-summary"></div>
-        <div id="relief-warnings"></div>
         <div id="relief-errors"></div>
+        <div id="relief-warnings"></div>
         <p class="hint" data-i18n="relief.unverified"></p>
         <div class="btns">
           <a id="relief-download-stl" class="btn" download data-i18n="relief.downloadStl"></a>
           <a id="relief-download-rough-nc" class="btn primary" download data-i18n="relief.downloadRoughNc"></a>
           <a id="relief-download-finish-nc" class="btn primary" download data-i18n="relief.downloadFinishNc"></a>
         </div>
-        <div class="tbl-wrap">
+        <h3 data-i18n="relief.summary"></h3>
+        <div id="relief-summary"></div>
+        <h3 data-i18n="relief.machinedPreview"></h3>
+        <img id="relief-machined-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
+        <p class="hint" data-i18n="relief.machinedHint"></p>
+        <h3 data-i18n="relief.depthPreview"></h3>
+        <img id="relief-depth-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
+        <h3 data-i18n="relief.reliefPreview"></h3>
+        <img id="relief-relief-img" style="max-width:100%; border:1px solid #ccc; border-radius:4px">
+        <details class="fold"><summary data-i18n="results.gcode"></summary>
           <pre id="relief-preview" style="background:var(--bg-code, #181818); color:#ddd; padding:12px; border-radius:4px; max-height:360px; overflow:auto; font-size:12px; font-family:monospace; line-height:1.4"></pre>
-        </div>
+        </details>
       </div>
     </div>
   </div>

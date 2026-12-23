@@ -118,6 +118,31 @@ def test_a_clamp_is_free_only_after_the_answer_for_these_parameters(tmp_path):
 
 
 @node_only
+def test_names_unsaved_work_and_outdated_results(tmp_path):
+    out = _page(tmp_path, "new", "save")
+    with open(os.path.join(ROOT, "locales", "en.json"), encoding="utf-8") as f:
+        text = json.load(f)["strings"]
+    # a click on the open job goes back to it, it is not read again over the changes
+    assert out["back"] == ["x", 0, True]
+    # the changes of the open job are dropped only after an answer
+    assert out["leave"] == text["jobs.confirmLeave"].format(name="j1") and out["kept"] == "j1"
+    assert out["stayed"] == [None, "j1"]
+    assert out["fresh"] == ""
+    # a name that cannot be saved leads to its field
+    assert out["noName"] == [text["jobs.needName"], 0, "job-name", 0]
+    assert out["badName"] == [text["jobs.badName"], 0, 0]
+    # another job is replaced only after an answer, the job itself without a question
+    assert out["replace"] == [text["jobs.confirmReplace"].format(name="j1"), 0] and out["cancelled"] == [None, 0]
+    assert out["replaced"] == [None, 1] and out["own"] == [None, 2]
+    # closing the page asks only about changes, a change of the look takes the job along and does not ask
+    assert out["closing"] == [True, False, True] and out["moving"] is False
+    # surfacing: shown, gone after an edit, not shown when the numbers changed during the calculation
+    assert out["surface"] == [True, False, False]
+    wrong = "surf-depth: " + text["form.numberFrom"].format(min="0.1")
+    assert out["empty"] == [wrong, "surf-depth", 1, wrong, ""]
+
+
+@node_only
 def test_dimensions_and_section(tmp_path):
     out = _page(tmp_path, "new", "clamps")
     assert out["dims"] == ["X 400 mm", "Y 300 mm"]

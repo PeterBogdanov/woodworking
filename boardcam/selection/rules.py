@@ -354,6 +354,18 @@ def _join_programs(pl):
     pl.ops = flat + top + bottom + plugs
 
 
+def _widest(region):
+    """Diameter of the largest circle that fits into the region, mm (to 0.05)."""
+    from shapely.geometry import Polygon
+    shape = Polygon(region.outer, region.holes).buffer(0)
+    x0, y0, x1, y1 = shape.bounds
+    lo, hi = 0.0, min(x1 - x0, y1 - y0) / 2.0
+    while hi - lo > 0.025:
+        mid = (lo + hi) / 2.0
+        lo, hi = (lo, mid) if shape.buffer(-mid).is_empty else (mid, hi)
+    return 2.0 * lo
+
+
 def cam_pockets_for(design):
     """Карманы дизайна -> карманы для траекторий (область может распасться на части)."""
     out = []
@@ -478,7 +490,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None, of
             ras = pk.plan_raster(r, 0.0, finish_tool["stepover"])
             runs, nbad = pk.contour_runs(r)
             if not ras and not runs:
-                pl.refuse("FINISH_FITS", fid=pk.fid, tool=finish_tool["id"], dia=finish_tool["dia"])
+                pl.refuse("FINISH_FITS", fid=pk.fid, tool=finish_tool["id"], dia=finish_tool["dia"], wide=_widest(pk.region))
             elif nbad:
                 pl.note("selection.note.finish_leftover",
                         fid=pk.fid, tool=finish_tool["id"], n=nbad, allow=cfg.wall_allow,
@@ -498,7 +510,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None, of
                 for pk, dp in pl.cam_pockets:
                     if not pk.plan_raster(t["dia"] / 2.0, cfg.wall_allow, t["stepover"]):
                         fits = False
-                        bad = pk.fid
+                        bad = pk
                         break
                 if fits:
                     rough_tool = t
@@ -506,7 +518,9 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None, of
                                            i18n.t("selection.reason.rough_biggest", pl.lang))
                     break
             if rough_tool is None:
-                pl.refuse("ROUGH_FITS", fid=bad, smallest=M.tool_short(min(cands, key=lambda t: t["dia"])))
+                thin = min(cands, key=lambda t: t["dia"])
+                pl.refuse("ROUGH_FITS", fid=bad.fid, smallest=M.tool_short(thin), wide=_widest(bad.region),
+                          need=thin["dia"] + 2.0 * cfg.wall_allow)
     if rough_tool is not None:
         pick("rough", rough_tool)
         from ..cam.ops import fillet_offset

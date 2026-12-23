@@ -216,7 +216,9 @@ ul.files li { margin: 2px 0; }
 .dropzone:hover, .dropzone.dragover {
   border-color: var(--accent); background: var(--hover);
 }
-.drop-icon { font-size: 32px; margin-bottom: 6px; }
+.drop-icon svg { width: 36px; height: 36px; margin-bottom: 6px; }
+.fold { margin-top: 10px; }
+.fold > summary { cursor: pointer; color: var(--muted); }
 .drop-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
 .drop-sub { font-size: 12px; color: var(--muted); }
 #sketch-img-preview {
@@ -280,3 +282,5 @@ ul.files li { margin: 2px 0; }
 .sheet-outline { fill: #c9a271; stroke: #8a6a42; vector-effect: non-scaling-stroke; }
 .sheet-pocket { fill: #a97e4c; fill-rule: evenodd; pointer-events: none; }
 .sheet-label { fill: #222; font-family: monospace; pointer-events: none; user-select: none; }
+
+.number-error { display: block; margin-top: 8px; }

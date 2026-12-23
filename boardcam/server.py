@@ -133,6 +133,17 @@ class ApiError(Exception):
         self.params = dict(params) if params else {}
 
 
+def _code_state():
+    """Files of the program as they are on the disk now."""
+    top, out = os.path.dirname(os.path.abspath(__file__)), []
+    for d, _dirs, names in os.walk(top):
+        for fn in names:
+            if fn.endswith(".py"):
+                st = os.stat(os.path.join(d, fn))
+                out.append((os.path.join(d, fn), st.st_mtime_ns, st.st_size))
+    return sorted(out)
+
+
 def make_handler(root, user_jobs_dir=None):
     """user_jobs_dir: where user jobs are saved; default $BOARDCAM_JOBS_DIR or ~/boardcam-data/jobs.
     <root>/jobs holds the read-only example jobs. Runs, new shapes and library edits go to the data root,
@@ -147,6 +158,7 @@ def make_handler(root, user_jobs_dir=None):
     thumbs = Thumbs(root, jobs, art_dir)
     shapes_dir = paths.shapes_dir(root)     # new and edited shapes; read through paths.shape_file()
     openscad = []                           # the program found by the first /api/section
+    started = _code_state()                 # the page is read from the disk, the code of the server is not
 
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "boardcam/" + full_version()
@@ -311,7 +323,7 @@ def make_handler(root, user_jobs_dir=None):
                 self._lib()
             except Exception as e:  # noqa: BLE001
                 lib_err = str(e)
-            return {"version": full_version(), "openscad": osc, "openscad_missing": None if osc else runner.MISSING_TEXT,
+            return {"version": full_version(), "restart": _code_state() != started, "openscad": osc, "openscad_missing": None if osc else runner.MISSING_TEXT,
                     "library_error": lib_err, "shapes": self._shapes(), "root": root}
 
         def _shapes(self):

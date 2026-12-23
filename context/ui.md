@@ -11,9 +11,14 @@ Runs tab (openRun in app.js): jobs, sheets, relief and surfacing alike. `gateRun
 A run with a `kind` (relief, surface) has no job sheet, and the picture of a relief is preview.png.
 drawing.js — the drawing of the new look, placed by new.js; in the classic look it does nothing. It draws:
 - the dimension lines and the line of the section: an SVG in screen pixels over the top view, positions from its `data-mm-*` and `data-blank`. Only the grip of the line takes the pointer, so the clamps below stay draggable;
-- the section under the top view (GET /api/section, the parameters of the top view plus `section_y`). It shows the design, not the result of the programs. Hidden on screens up to 800 px;
+- the section under the top view, at its scale and only on the Part step (GET /api/section, the parameters of the top view plus `section_y`). It shows the design, not the result of the programs. Hidden on screens up to 800 px;
 - the clamp list of the Blank step. The state comes from POST /api/clamps and is kept with the parameters it was given for; any other parameters, an edit, a failure or a run that did not pass the check give "not checked". No geometry of clamps in JavaScript.
 Events of app.js: `sources` means the library or the file of the shape changed, so answers for the same parameters are void too.
+Nothing of the user is lost or outdated without a word:
+- saving under the name of another job or of an example asks first (`_name` is the name the job was opened with), a name that cannot be saved opens its field (event `name`);
+- in the new look another job in place of a changed one asks first (`touched()` in new.js), closing the page asks too;
+- surfacing and relief: an edit takes the result away (`dropSurf`, `dropRelief`), an empty number or one outside its limits stops the calculation (`badNumber`), it is never replaced by a default;
+- `restart` in /api/doctor: the program on the disk is newer than the server, the page says to restart it. A server too old to know the field counts as outdated.
 viewer.js — 3D view (STL/heightmap, WebGL).
 i18n.js — i18n runtime: t(), BoardcamI18n (init/setLang/onLangChange/languages/translateStatic/has), data-i18n, switching without reload.
 Job form: roundover select (off/outer/pockets/all), X/Y/Z labels in the parameters and plan panel; viewer — X/Y/Z axes.

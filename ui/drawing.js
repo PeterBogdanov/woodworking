@@ -127,11 +127,14 @@ window.BoardcamDrawing = function (opt) {
     var g = $('.rl-zones', svg), b = g && g.getBBox && g.firstChild ? g.getBBox() : null;
     return b && (b.width || b.height) ? b : null;
   }
+  /* The section belongs to the shape of the part; on the other steps the line would lie over the clamps. */
+  function cutting() { return opt.step() === 'part'; }
   function cutY(p) { return Math.min(y !== null ? y : cut && cut.res && cut.key === cutKey() ? cut.res.y : p.h / 2, p.h); }
   function drawOver() {
     var p = preview(), box = over.getBoundingClientRect();
     clear(dims);
     over.setAttribute('class', 'n-over' + (p && box.width ? '' : ' n-off'));
+    cutLine.style.display = grip.style.display = cutting() ? '' : 'none';
     if (!p || !box.width) return;
     function X(v) { return p.m.a * v + p.m.e - box.left; }
     function Y(v) { return p.m.d * v + p.m.f - box.top; }
@@ -189,7 +192,8 @@ window.BoardcamDrawing = function (opt) {
   var field = h('input', { type: 'number', min: 0, step: 1, 'data-i18n-aria-label': 'drawing.moveCut' });
   field.addEventListener('input', function () { if (field.value !== '') moveTo(Number(field.value)); });
   field.addEventListener('change', function () { var p = preview(); if (p) field.value = num(cutY(p)); });
-  var picture = h('div', { class: 'n-cut-picture' }), note = h('p', { class: 'hint' });
+  // The height is always the same: an empty box would let the top view grow, and the scale is taken from it.
+  var PAD = 8, picture = h('div', { class: 'n-cut-picture', style: 'min-height:' + (SECTION_HEIGHT + 2 * PAD) + 'px' }), note = h('p', { class: 'hint' });
   var section = h('div', { class: 'n-cut' }, [
     h('label', {}, [h('span', { 'data-i18n': 'drawing.section' }), field, h('span', { 'data-i18n': 'drawing.sectionScale' })]), picture, note]);
 
@@ -214,15 +218,18 @@ window.BoardcamDrawing = function (opt) {
   function drawCut() {
     var key = cutKey(), c = cut && cut.key === key ? cut : null, width = picture.clientWidth;
     clear(picture);
-    section.hidden = !key;
+    section.hidden = !key || !cutting();
     note.textContent = !c ? t('drawing.sectionWait') : c.failed ? t('drawing.sectionFailed', { why: c.failed }) :
       (c.res.part.length ? '' : t('drawing.sectionMissed') + ' ') + t('drawing.sectionNote');
     if (!c || c.failed || !width) return;
     var d = c.res, up = Math.max(d.top, 0), xs = d.part.reduce(function (a, p) { return a.concat(p.map(function (q) { return q[0]; })); }, [0, d.size[0]]);
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
-    var k = Math.min((width - 64) / (x1 - x0), SECTION_HEIGHT / (d.thick + up)), pad = 8;       // one scale for both axes
-    function X(v) { return 1 + (v - x0) * k; }
-    function Z(v) { return pad + (up - v) * k; }
+    // One scale for both axes, that of the top view, and exactly under it; smaller only when the board is too thick for the box.
+    var p = preview(), most = Math.min((width - 64) / (x1 - x0), SECTION_HEIGHT / (d.thick + up));
+    var k = p ? Math.min(p.k * p.m.a, most) : most;
+    var left = p ? p.m.a * (p.x0 + p.w * p.k / 2) + p.m.e - picture.getBoundingClientRect().left - d.size[0] * k / 2 : 1;
+    function X(v) { return left + v * k; }
+    function Z(v) { return PAD + (up - v) * k; }
     var svg = s('svg', { role: 'img', class: c.y === y ? '' : 'n-old', 'aria-label': t('drawing.sectionOf', { y: num(d.y), levels: d.levels.map(local).join('; ') || '—', z: num(d.thick) }) });
     d.blank.forEach(function (b) {
       svg.appendChild(s('rect', { class: 'n-cut-blank', x: X(b[0]), y: Z(d.top), width: (b[1] - b[0]) * k, height: Math.max(d.thick + d.top, 0) * k }));
@@ -237,7 +244,7 @@ window.BoardcamDrawing = function (opt) {
       svg.appendChild(s('text', { class: 'n-dim-text n-level', x: end + 28, y: text }, (v < 0 ? '\u2212' : v > 0 ? '+' : '') + local(Math.abs(v))));
     });
     svg.setAttribute('width', width);
-    svg.setAttribute('height', Math.max(Z(-d.thick) + 3, last + 8));
+    svg.setAttribute('height', SECTION_HEIGHT + 2 * PAD);
     picture.appendChild(svg);
   }
 

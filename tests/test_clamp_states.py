@@ -132,3 +132,20 @@ def test_requests(server):
     for bad in ("nan", "x", "inf"):
         assert _ask(server + "/api/section?shape=tray&section_y=" + bad)[1]["error"]["code"] == "drawing.badY"
     assert _ask(server + "/api/section")[0] == 400
+
+
+def test_the_page_learns_that_the_server_is_older_than_the_program(server, monkeypatch):
+    from boardcam import server as module
+    assert _ask(server + "/api/doctor")[1]["restart"] is False
+    monkeypatch.setattr(module, "_code_state", lambda: [("boardcam/cli.py", 1, 1)])
+    assert _ask(server + "/api/doctor")[1]["restart"] is True
+
+
+def test_a_pocket_too_narrow_says_how_wide_it_is():
+    """The number tells what to change: the pocket is 5 mm wide, the bits need more."""
+    slot = Design("probe", "cut", Blank(300.0, 200.0, 20.0), 20.0, Outline("polygon", region=_rect(100, 100)),
+                  [Pocket("p", [_rect(60, 5)], 8, 0.0)])
+    said = {m.code: m.params for m in rules.plan(slot, LIB, None, {"finish": "whiteside_1372"}, lang="en").refusals}
+    assert set(said) == {"selection.finish_fits", "selection.rough_fits"}
+    assert all(abs(p["wide"] - 5.0) < 0.1 for p in said.values())
+    assert said["selection.finish_fits"]["dia"] > 5.0 and said["selection.rough_fits"]["need"] > 5.0
