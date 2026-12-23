@@ -748,6 +748,7 @@
     "jobs.noParams": "This shape has no parameters",
     "jobs.toolMissing": "{name} (not in library or without this role)",
     "jobs.previewFailed": "Preview failed ({url})",
+    "jobs.needMaterial": "Choose the material: speeds and feeds depend on it",
     "jobs.needName": "Give the job a name",
     "jobs.confirmReplace": "A job named “{name}” already exists. Replace it with this one?",
     "jobs.confirmHide": "“{name}” is the name of an example. Your job will take its place in the list. Save?",

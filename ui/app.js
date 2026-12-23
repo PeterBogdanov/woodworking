@@ -525,6 +525,16 @@ function keepoutsInvalid() {
   setErr($('#job-error'), t('keepouts.fixFirst'));
   return true;
 }
+/* Speeds and feeds come from the material: without it the check would answer for some other wood. */
+function noMaterial(show) {
+  if (state.job.material || !state.library.materials.length) return false;
+  if (show) {
+    setErr($('#job-error'), t('jobs.needMaterial'));
+    emit('material');
+    $('#job-material').focus();
+  }
+  return true;
+}
 function renderPresetOptions() {
   var j = state.job, s = findShape(j.shape);
   var sel = clear($('#job-preset'));
@@ -826,7 +836,7 @@ async function planJob() {
   var j = state.job; if (!j) return;
   readJobFromForm();
   setErr($('#job-error'), '');
-  if (keepoutsInvalid()) return;
+  if (keepoutsInvalid() || noMaterial(true)) return;
   var key = startResults();
   var panel = $('#plan-panel'), body = clear($('#plan-body'));
   panel.hidden = false;
@@ -923,7 +933,7 @@ async function generateJob() {
   var j = state.job; if (!j) return;
   readJobFromForm();
   setErr($('#job-error'), '');
-  if (keepoutsInvalid()) return;
+  if (keepoutsInvalid() || noMaterial(true)) return;
   var key = startResults();
   var panel = $('#gen-panel'), body = clear($('#gen-body'));
   panel.hidden = false;
@@ -1000,7 +1010,7 @@ function initJobs() {
     renderPresetOptions(); renderOverrides(); schedulePreview();
   });
   $('#job-preset').addEventListener('change', function () { state.job.preset = this.value; renderOverrides(); schedulePreview(); });
-  $('#job-material').addEventListener('change', function () { state.job.material = this.value; updateMaterialHint(); });
+  $('#job-material').addEventListener('change', function () { state.job.material = this.value; setErr($('#job-error'), ''); updateMaterialHint(); });
   $('#job-flatten').addEventListener('change', function () { state.job.options.flatten = this.value; });
   $('#job-profile').addEventListener('change', function () { state.job.options.profile_mode = this.value; });
   $('#job-roundover').addEventListener('change', function () { state.job.options.roundover = this.value; });
@@ -2405,7 +2415,7 @@ async function init() {
 window.BoardcamApp = {
   state: state, h: h, plan: planJob, generate: generateJob, save: saveJob, payload: jobPayload, gateRun: gateRun,
   showTab: showTab, openRun: openRun, loadRuns: loadRuns, msgLine: msgLine, verdictLabel: verdictLabel, roleLabel: roleLabel,
-  minutes: minutes, normalize: normalizeJob, api: api, previewUrl: previewUrl, ask: ask,
+  minutes: minutes, normalize: normalizeJob, api: api, previewUrl: previewUrl, ask: ask, noMaterial: noMaterial,
   guard: function (f) { replaceJob = f; },
   restore: function (job) { state.job = normalizeJob(job); hideResults(); fillEditor(); renderJobList(); }
 };

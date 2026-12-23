@@ -137,6 +137,11 @@ def test_names_unsaved_work_and_outdated_results(tmp_path):
     assert out["noName"] == [text["jobs.needName"], 0, "job-name", 0]
     assert out["badName"] == [text["jobs.badName"], 0, 0]
     assert out["anyName"] == ["\u0417\u0432\u0435\u0437\u0434\u0430_2", 2, "", 3]
+    # the material is asked for before anything is calculated
+    ask = text["jobs.needMaterial"]
+    assert out["material"][0] == 2 and out["material"][1].startswith(ask)
+    assert out["material"][2:8] == [1, ask, "job-material", 1, 0, 0]
+    assert out["material"][8:] == ["", 2, 1]
     # another job is replaced only after an answer, the job itself without a question
     assert out["replace"] == [text["jobs.confirmReplace"].format(name="j1"), 0] and out["cancelled"] == [None, 0]
     assert out["replaced"] == [None, 1] and out["own"] == [None, 2]

@@ -153,6 +153,12 @@ async function saveScene(out) {
   await click('#surf-generate'); const wrong = () => $$('.number-error').map(e => e.closest('label').querySelector('input').id + ': ' + e.textContent).join(); out.empty = [wrong(), doc.activeElement.id, calls.filter(c => c[1] === '/api/surface').length];
   await field('#surf-depth', '0'); await click('#surf-generate'); out.empty.push(wrong());
   await field('#surf-depth', '2'); $('#surf-generate').click(); await field('#surf-depth', '3'); await wait(60); out.surface.push(vis($('#surf-result-card'))); out.empty.push(wrong());
+  // without a material nothing is calculated, the step with its field opens; saving is allowed
+  const count = u => calls.filter(c => c[1] === u).length, was = [count('/api/plan'), count('/api/generate')];
+  $$('.tab')[0].click(); await wait(20); await field('#job-material', '', 'change'); await step(2); const says = s => $(s).textContent;
+  out.material = [at(), says('.n-bits .n-refusal .msg') || says('.n-bits .n-refusal')]; await step(3); await primary(); out.material.push(at(), says('#job-error'), doc.activeElement.id);
+  await primary(); out.material.push(at(), count('/api/plan') - was[0], count('/api/generate') - was[1]);
+  await field('#job-material', 'walnut', 'change'); out.material.push(says('#job-error')); await primary(); out.material.push(at(), count('/api/plan') - was[0]);
   // a name in any language, spaces are replaced
   await field('#job-name', ' \u0417\u0432\u0435\u0437\u0434\u0430  2 '); out.anyName = [box.BoardcamApp.state.job.name, saves()]; await click('#job-save'); out.anyName.push($('#job-error').textContent, saves());
 }

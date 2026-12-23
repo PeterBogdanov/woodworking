@@ -311,6 +311,7 @@ function toolText(tool) {
 }
 function drawBits(r) {
   clear(bits);
+  if (needsMaterial(bits, r)) return;
   if (!r.plan || !r.plan.ok) {
     bits.appendChild(h('p', { class: 'hint', text: t(r.status === 'refused' ? 'new.bitsRefused' : r.status === 'failed' ? 'new.status.failed' : 'new.bitsWait') }));
     if (r.status === 'refused') refusals(bits, r.plan);
@@ -321,6 +322,13 @@ function drawBits(r) {
     bits.appendChild(h('div', { class: 'n-op', title: (r.plan.reasons || {})[op.role] || '' }, [h('span', { class: 'n-no', text: i + 1 }), glyph(op.kind),
       h('span', { class: 'n-name' }, [h('b', { text: opName(op) }), h('small', { text: toolText(tool) })])]));
   });
+}
+/* Before the material is chosen there is nothing to wait for: the way to its field instead. */
+function needsMaterial(box, r) {
+  if (r.plan || !app.noMaterial()) return false;
+  box.appendChild(h('div', { class: 'n-refusal' }, [app.msgLine({ level: 'warning', text: t('jobs.needMaterial') }),
+    h('button', { type: 'button', class: 'btn small', text: t('new.fixOn', { step: t('new.step.blank') }), onclick: function () { go('blank'); } })]));
+  return true;
 }
 function refusals(box, plan) {
   (plan.refusals || []).forEach(function (m) {
@@ -336,7 +344,7 @@ function drawCheck(r) {
   check.appendChild(h('div', { class: 'n-verdict ' + look[1] }, [icon(look[0]), h('span', {}, [
     h('b', { text: r.status === 'ok' || r.status === 'bad' ? app.verdictLabel(r.gen.verdict) : t(STATUS[r.status]) }),
     h('small', { text: r.status === 'failed' ? state.failed : r.status === 'bad' ? t('common.doNotRun') : r.gen ? t('new.machineSummary', { n: r.gen.files.length, min: Math.round(minutesOf(r.gen)) }) : r.status === 'refused' ? '' : t('new.checkHint') })])]));
-  if (!r.plan) return;
+  if (needsMaterial(check, r) || !r.plan) return;
   refusals(check, r.plan);
   (r.plan.notes || []).forEach(function (m) { check.appendChild(app.msgLine(Object.assign({ level: 'note' }, m))); });
 }
@@ -393,12 +401,13 @@ function drawFoot(r, i) {
 function nextAction() {
   if (step === 'machine') return go('check');
   if (step === 'check' && result().status !== 'ok') return app.generate();
+  if (step === 'blank' && app.noMaterial(true)) return;
   move(1);
 }
 
 /* Bits and refusals appear by themselves on the steps that show them; programs are made only by the button. */
 function planSoon(r) {
-  if ((step !== 'bits' && step !== 'check') || (r.status !== 'none' && r.status !== 'stale')) return;
+  if ((step !== 'bits' && step !== 'check') || (r.status !== 'none' && r.status !== 'stale') || app.noMaterial()) return;
   var key = keyOf(state.job);
   if (key === autoKey) return;
   clearTimeout(autoTimer);
@@ -459,6 +468,7 @@ function moveParams() {
 document.addEventListener('boardcam', function (e) {
   if (e.detail === 'params') moveParams();
   if (e.detail === 'saved') { savedKey = openedKey = keyOf(state.job); }
+  if (e.detail === 'material') { go('blank'); draw(); }
   if (e.detail === 'name') { go('part'); draw(); }      // the field has to be on the screen to get the focus
   if (e.detail === 'tab') {
     if (state.tab === 'jobs') { if (view === '3d' && page === 'job') load3d(); } else giveBack();
