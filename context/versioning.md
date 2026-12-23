@@ -1,6 +1,6 @@
 # Version and build
 
-VERSION = "4.4.0" is set in boardcam/__init__.py (line 13). This is the package root file:
+VERSION = "4.5.0" is set in boardcam/__init__.py (line 13). This is the package root file:
 it MUST NOT be ignored in git — `from . import VERSION` is imported in all modules.
 
 Where VERSION is printed:
@@ -13,8 +13,8 @@ Where VERSION is printed:
 Conventions: commit messages in English; one task = one commit; tests after an edit.
 Repository: git, branch main. Token accounting and runtime artifacts — in out/ (.gitignore).
 
-Shown version (`full_version()`): `4.4.0` on the release tag `v4.4.0`, `4.4.0+abc1234` for a commit after it,
-`4.4.0+abc1234.dirty` with uncommitted changes.
+Shown version (`full_version()`): `4.5.0` on the release tag `v4.5.0`, `4.5.0+abc1234` for a commit after it,
+`4.5.0+abc1234.dirty` with uncommitted changes.
 
 A package has no git data: `packaging/build.py` writes the build part to `BUILD_ID` next to `boardcam/`, empty for a
 release tag. Releases: docs/release.md.
