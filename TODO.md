@@ -53,7 +53,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 ## Bugs
 - [x] The profile left a wedge at its start: the ramp section of the last level was never cut to depth (about 5 % of the outline)
 - [x] Tabs on straight edges were cut thin or through, because the depth was set only at the corners of the outline
-- [ ] On outlines shorter than about 250 mm the slopes of neighbouring tabs overlap and a skin stays all the way round: use fewer tabs there
+- [x] On outlines shorter than about 250 mm the slopes of neighbouring tabs overlapped and a skin stayed all the way round: such parts now get fewer tabs
 - [ ] Local models are not good enough. Of the sketches made on 2026-12-22 one came out as rotated squares calling an undefined module, another as a self-crossing polygon instead of a star; about half of 75 locale strings translated by `qwen3-coder:30b` had to be rewritten. Take them out of the sketch tab and the routing table, or replace them
 - [x] A shape made from a sketch shows no parameters in the job editor: it needs the part size and the blank size X × Y × Z by default
 

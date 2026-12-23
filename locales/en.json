@@ -715,6 +715,7 @@
     "report.inlay.fit": "  fit of plug and pocket: overlap {over:.3f} mm (limit {tol:.2f}), widest gap along the edge {gap:.2f} mm, left around the plug {left:.1f} mm² {status}",
     "sheet.note_plug": " — separate stock",
     "sheet.inlay": "Inlay, plug {n}: stock X {x:.0f} × Y {y:.0f} × Z {z:.0f} mm on double-sided tape, zero as for the part. Pieces needed: {copies}. Glue the plug in face down, press it, let it dry, saw it off along the {saw:.1f} mm gap and plane it flush.",
+    "selection.note.tabs_fewer": "The outline is short: {n} tabs instead of {usual}, otherwise a skin would stay between them",
     "engrave.title": "Text and drawings (V-carve)",
     "engrave.hint": "Cut with a V-bit: the wider the stroke, the deeper the cut. X and Y are counted from the centre of the part. The engraving must lie whole on the top or on a pocket floor.",
     "engrave.text": "Text",

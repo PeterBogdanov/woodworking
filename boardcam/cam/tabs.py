@@ -38,6 +38,12 @@ def tab_marks(L, n_tabs, tab_len, tab_ramp):
             for d in (-tab_len / 2.0 - tab_ramp, -tab_len / 2.0, tab_len / 2.0, tab_len / 2.0 + tab_ramp)]
 
 
+def tab_count(L, cfg, free=10.0):
+    """Сколько табов помещается на контуре длиной L, чтобы между съездами соседних оставалось
+    не меньше free мм сквозного реза. Меньше двух не бывает."""
+    return min(cfg.tabs, max(2, int(L // (cfg.tab_len + 2.0 * cfg.tab_ramp + free))))
+
+
 def tab_distances(path, n_tabs):
     """Для каждой точки пути - расстояние (по дуге) до ближайшего центра таба.
     Центры: L*(k+0.5)/n от начала пути, как 360*i/TABS + 180/TABS у окружности."""

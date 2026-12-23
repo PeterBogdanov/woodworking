@@ -13,6 +13,7 @@ from ..cam import nest
 from ..cam.ops import densify, in_zone
 from ..cam.pocket import Pocket as CamPocket
 from ..cam.settings import CamSettings
+from ..cam.tabs import tab_count
 from ..design.model import Message
 from ..geometry.polyline import circle_points, dist_to_poly, path_length, point_inside
 from ..geometry.offset import offset_outward
@@ -558,6 +559,10 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None):
         if mode == "auto":
             mode = "full" if need <= loc - 1.2 else "flip"
         pl.profile = {"mode": mode, "need": need, "loc": loc}
+        n_tabs = tab_count(path_length(design.outline.ring(0.05), True) + math.pi * prof["dia"], cfg)
+        if n_tabs < cfg.tabs:
+            pl.note("selection.note.tabs_fewer", level="info", n=n_tabs, usual=cfg.tabs)
+            cfg.tabs = n_tabs
         if mode == "full":
             pl.profile["tab_z"] = thick - cfg.tab_h
         else:
