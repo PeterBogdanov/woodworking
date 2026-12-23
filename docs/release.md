@@ -1,8 +1,9 @@
 # Release packages
 
 **Status:** first run on 2026-12-22 for v4.5.0. The Windows package was built, installed and tested. The Linux package
-was built, but its test in the clean container failed, so nothing is published. Before the next release tag start the
-workflow by hand and wait until it succeeds.
+was built, but its test failed because of a harmless file of fontconfig, so nothing was published. A trial run the same
+day on the branch `release-test` built, installed and tested both packages. Publishing itself has not run yet. Before a
+release tag, push the commit to `release-test` and wait until the run succeeds.
 
 ## What is in a package
 

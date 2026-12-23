@@ -41,8 +41,8 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] Time estimate with machine acceleration, rapid descent through levels that are already cut
 
 ## Release
-- [ ] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release. First run for v4.5.0: stopped by the Linux test, nothing published (docs/release.md)
-- [ ] Linux package: download and install everything with one URL, all dependencies included (Python and its libraries, OpenSCAD). Built; the installation test in a clean Ubuntu 22.04 fails, the reason is in the log of the run
+- [ ] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release. Both packages pass on the branch `release-test`; publishing waits for the next version tag (docs/release.md)
+- [ ] Linux package: download and install everything with one URL, all dependencies included (Python and its libraries, OpenSCAD). Built, installed and tested in a clean Ubuntu 22.04 on GitHub, not published yet
 - [ ] The same package for Windows, all dependencies included. Built, installed and tested on GitHub, not published yet
 
 ## New interface
@@ -54,7 +54,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] Relief and surfacing are saved as runs with a picture, a report and a 3D view, and are listed in Runs
 - [x] Walk through the new look as a user, 2026-12-22: silent failures, results out of sight, names, outdated results
 - [x] Usability, larger changes: the sketch became a way to begin a job, one settings menu, surfacing and relief laid out like a job
-- [ ] Usability, the rest: fold the coordinates of clamps, allow job names in Russian, ask for the material before the check
+- [x] Usability, the rest: fold the coordinates of clamps, allow job names in Russian, ask for the material before the check
 - [x] Two modes with a switch, the current interface and the new one; the current one stays until the new one replaces it fully
 - [x] Own icon set drawn for this project, nothing taken from the internet
 - [x] Color scheme: choose the base color and its half-tones after a look at research on color perception and psychology (legibility, fatigue, warning colors, color blindness), with sources

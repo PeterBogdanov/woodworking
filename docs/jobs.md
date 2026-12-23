@@ -1,6 +1,8 @@
 # Jobs and options (jobs)
 
 A job lives in `jobs/<name>.json`. Edit it in the "Jobs" tab of the UI or by hand.
+The name may have letters of any language, digits, `_`, `.` and `-`, up to 64 characters; the page turns spaces into `_`.
+Shapes keep Latin names.
 After editing: **Plan** (check) -> **Generate** (G-code + report).
 
 ## Shape from a drawing (SVG, DXF)
