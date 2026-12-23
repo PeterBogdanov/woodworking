@@ -14,7 +14,7 @@ import math
 
 from .. import i18n
 from . import adaptive
-from ..geometry.polyline import arc_points, circle_points, dist_to_poly, point_inside
+from ..geometry.polyline import arc_points, circle_points, densify, dist_to_poly, point_inside
 from .tabs import tab_distances
 
 
@@ -212,32 +212,46 @@ def op_rough(g, pockets, tool, cfg, lang=None, roughing="raster"):
 def op_finish(g, pockets, tool, cfg, lang=None):
     """Чистовая: дно растром, затем стенки обходом — финальный проход вдоль борта
     снимает следы перпендикулярного входа/выхода растра. Один проход по Z на всю глубину.
-    pockets - список (карман, глубина)."""
+    pockets - список (карман, глубина). -> {fid: перемещения} для доработки углов."""
     r = tool['dia'] / 2.0
+    done = {}
     g.c("( " + i18n.t("gcode.finish_order", lang) + " )")
     g.c("( " + i18n.t("gcode.finish_single_pass", lang) + " )")
     g.c()
     for pk, z in pockets:
+        start = len(g.moves)
         ras = pk.plan_raster(r, 0.0, tool["stepover"], F_extra=0.0)
         g.c("(" + i18n.t("gcode.finish_floor", lang, count=len(ras.rows), kind=ras.kind,
                           rows=len(ras.rows), step=tool['stepover']) + ")")
         cut_raster(g, pk, ras, z, tool, 0.0, cfg.sag_finish, ras.Rt, cfg)
         g.c("(" + i18n.t("gcode.finish_wall", lang, fid=pk.fid, axis=math.degrees(pk.mid)) + ")")
         cut_contour(g, pk, z, tool, r, cfg, lang)
+        done[pk.fid] = g.moves[start:]
         g.c()
     g.c("G0 Z" + _f(cfg.z_retract + 8.0))
     g.c("M05")
     g.c("M30")
+    return done
 
 
-def densify(path, step=1.0):
-    """Замкнутый путь с точками не реже step мм (вершины сохраняются)."""
-    out = []
-    for i, a in enumerate(path):
-        b = path[(i + 1) % len(path)]
-        n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / step - 1e-9)))
-        out.extend((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n))
-    return out
+def op_rest(g, rests, big, tool, cfg, lang=None):
+    """Углы карманов мелкой фрезой: rests = [cam.rest.Rest], big - фреза, после которой они остались.
+
+    -> {fid: перемещения} для проверки."""
+    from . import clear
+    done = {}
+    for rest in rests:
+        start = len(g.moves)
+        n = max([len(levels) for levels in rest.groups] or [0])
+        g.c("( " + i18n.t("gcode.rest", lang, fid=rest.fid, dia=big["dia"], n=n) + " )")
+        for levels in rest.groups:
+            clear.cut_levels(g, levels, 0.0, tool, cfg)
+        done[rest.fid] = g.moves[start:]
+        g.c()
+    g.c("G0 Z" + _f(cfg.z_retract + 8.0))
+    g.c("M05")
+    g.c("M30")
+    return done
 
 
 def in_zone(p, ring, clearance):

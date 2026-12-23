@@ -306,7 +306,8 @@ def generate(design, plan, lib, run_dir, job_name=None, stl_path=None, verify_he
         tot_m = 0
         if g_rough is not None and tr:
             for pk in pockets:
-                t, m, hd, w = analytic.coverage_check(pk, g_rough.segs, tr['dia'] / 2.0, cfg.wall_allow + 0.010, cfg.coverage_step)
+                t, m, hd, w = analytic.coverage_check(pk, g_rough.segs, tr['dia'] / 2.0, cfg.wall_allow + 0.010, cfg.coverage_step,
+                                                       keep=tr['dia'] / 2.0 + cfg.wall_allow)
                 if hd == 0:
                     status = "OK"
                 elif w <= 2.0 * cfg.wall_allow:

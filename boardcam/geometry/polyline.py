@@ -217,3 +217,13 @@ def _dp(pts, tol):
             stack.append((i, k))
             stack.append((k, j))
     return [p for p, kf in zip(pts, keep) if kf]
+
+
+def densify(path, step=1.0):
+    """Замкнутый путь с точками не реже step мм (вершины сохраняются)."""
+    out = []
+    for i, a in enumerate(path):
+        b = path[(i + 1) % len(path)]
+        n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / step - 1e-9)))
+        out.extend((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n))
+    return out

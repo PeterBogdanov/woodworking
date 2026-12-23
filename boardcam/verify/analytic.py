@@ -24,9 +24,10 @@ def clearance_finish(pk, runs):
     return (min(dist_to_rings(p, pk.rings) for p in allp) if allp else 0.0), len(allp)
 
 
-def coverage_check(pk, segs, r_tool, min_bound_dist, step, cell=12.0):
+def coverage_check(pk, segs, r_tool, min_bound_dist, step, cell=12.0, keep=None):
     """Все точки кармана, удалённые от контура не менее min_bound_dist,
-    должны попадать в диск радиуса r_tool от траектории.
+    должны попадать в диск радиуса r_tool от траектории. keep - расстояние центра фрезы
+    до стенки в этой операции: у черновой это радиус плюс припуск.
     -> (проверено, не снято, из них доступных фрезе, худший остаток)."""
     grid = build_seg_grid(segs, cell)
     xs = [p[0] for p in pk.outer]
@@ -47,7 +48,7 @@ def coverage_check(pk, segs, r_tool, min_bound_dist, step, cell=12.0):
             best = seg_grid_dist(grid, p, cell)
             if best > r_tool + 0.25:
                 missed += 1
-                if pk.reachable(p, r_tool):      # фреза сюда физически влезает - это дыра
+                if pk.reachable(p, r_tool, keep):      # фреза сюда физически влезает - это дыра
                     hard += 1
                     worst = max(worst, best - r_tool)
     return tested, missed, hard, worst

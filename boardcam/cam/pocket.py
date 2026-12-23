@@ -15,7 +15,7 @@
 
 import math
 
-from ..geometry.polyline import (TWO_PI, poly_area, point_in_region, ang, centroid)
+from ..geometry.polyline import (TWO_PI, poly_area, point_in_region, ang, centroid, densify)
 from ..geometry.distance import RingGrid
 from ..geometry.offset import offset_ring, snap_in
 
@@ -292,15 +292,36 @@ class Pocket(object):
                 runs.append(cur)
             runs_all.extend(r for r in runs if len(r) >= 4)
             nbad += good.count(False)
+        if nbad:
+            # длинный прямой отрезок у острого угла отбраковывался целиком, и стенка оставалась
+            # без прохода; граница области допустимых центров целая и ближе R к стенке не бывает
+            return self._eroded_loops(R) or runs_all, nbad
         return runs_all, nbad
 
-    def reachable(self, p, r_tool):
-        """Существует ли допустимое положение центра фрезы, накрывающее точку p."""
+    def _eroded_loops(self, R):
+        """Замкнутые обходы по границе области, где помещается фреза радиуса R."""
+        import shapely
+        area = shapely.buffer(shapely.make_valid(shapely.Polygon(self.outer, self.holes)), -R, quad_segs=32)
+        out = []
+        for part in shapely.get_parts(shapely.simplify(area, 0.005)):
+            if part.geom_type != "Polygon":
+                continue
+            for ring in [part.exterior] + list(part.interiors):
+                if ring.length > 1.0:
+                    pts = densify([(float(x), float(y)) for x, y in ring.coords[:-1]])
+                    out.append(pts + [pts[0]])
+        return out
+
+    def reachable(self, p, r_tool, keep=None):
+        """Существует ли допустимое положение центра фрезы, накрывающее точку p.
+
+        keep - расстояние, которое центр держит до стенки (по умолчанию радиус фрезы)."""
+        keep = r_tool if keep is None else keep
         for k in range(1, 4):
             rad = r_tool * k / 3.0
             for i in range(16):
                 a = TWO_PI * i / 16.0
                 c = (p[0] + rad * math.cos(a), p[1] + rad * math.sin(a))
-                if self.inside(c) and self.dist_fast(c) >= r_tool:
+                if self.inside(c) and self.dist_fast(c) >= keep:
                     return True
-        return self.inside(p) and self.dist_fast(p) >= r_tool
+        return self.inside(p) and self.dist_fast(p) >= keep
