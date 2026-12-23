@@ -382,6 +382,7 @@ global.BoardcamKeepouts = {
   setPresets: setPresets,
   fromPreset: fromPreset,
   turn: turn,
+  bbox: bbox,
   changeKind: changeKind,
   errors: errors,
   renderEditor: renderEditor,

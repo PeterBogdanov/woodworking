@@ -348,7 +348,7 @@ function dropSheet(force) {
   $('#sheet-stale').hidden = false;
   state.lastSheet = null;
 }
-function libraryChanged() { dropResults(); dropSheet(); }
+function libraryChanged() { dropResults(); dropSheet(); emit('sources'); }
 
 function fillEditor() {
   var j = state.job;
@@ -1933,6 +1933,8 @@ function startShapeWatcher() {
         // Если открыт редактор заданий и изменена текущая форма
         if (state.job && changedNames.indexOf(state.job.shape) >= 0) {
           dropResults();
+          preview.lastUrl = '';       // параметры те же, а форма другая
+          emit('sources');
           schedulePreview();
         }
 
@@ -2305,7 +2307,7 @@ async function init() {
 window.BoardcamApp = {
   state: state, h: h, plan: planJob, generate: generateJob, save: saveJob, payload: jobPayload, gateRun: gateRun,
   showTab: showTab, openRun: openRun, loadRuns: loadRuns, msgLine: msgLine, verdictLabel: verdictLabel, roleLabel: roleLabel,
-  minutes: minutes, normalize: normalizeJob,
+  minutes: minutes, normalize: normalizeJob, api: api, previewUrl: previewUrl,
   restore: function (job) { state.job = normalizeJob(job); hideResults(); fillEditor(); renderJobList(); }
 };
 document.addEventListener('DOMContentLoaded', function () {

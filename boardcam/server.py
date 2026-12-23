@@ -15,6 +15,7 @@
   GET  /api/shapes                [{name, presets, params}]
   GET  /api/jobs, /api/jobs/<name>; POST /api/jobs (сохранить); DELETE /api/jobs/<name>
   POST /api/plan                  тело = задание -> {design, plan}
+  POST /api/clamps                тело = задание -> состояние каждого прижима (selection.clamps), без подбора фрез
   POST /api/generate              тело = задание -> {ok, verdict, report, files, run}
   POST /api/sheet/layout          {name, parts: [{job, count}], blank: [x, y, z], gap, rotate, programs, keepouts}
                                   -> {placed, left, total, used, blank, gap, border}: разные задания на одной заготовке
@@ -29,6 +30,7 @@
   GET  /api/preview.svg?shape=&preset=&<param>=...   быстрый вид сверху без траекторий
   GET  /api/thumb.svg?job= | ?shape=&preset= | ?art=  миниатюра задания, фигуры или рисунка гравировки (из кэша);
                                   422 thumb.notBuilt {why} - нарисовать нечего
+  GET  /api/section?shape=&preset=&<param>=...&section_y=   разрез заготовки вдоль X (preview.section)
 """
 
 import http.server
@@ -144,6 +146,7 @@ def make_handler(root, user_jobs_dir=None):
     art_dir = user_art_dir(jobs.user)
     thumbs = Thumbs(root, jobs, art_dir)
     shapes_dir = paths.shapes_dir(root)     # new and edited shapes; read through paths.shape_file()
+    openscad = []                           # the program found by the first /api/section
 
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "boardcam/" + full_version()
@@ -239,6 +242,8 @@ def make_handler(root, user_jobs_dir=None):
                 return self._jobs(method, parts[2:])
             if method == "POST" and parts == ["api", "plan"]:
                 return self._plan()
+            if method == "POST" and parts == ["api", "clamps"]:
+                return self._clamps()
             if method == "POST" and parts == ["api", "generate"]:
                 return self._generate()
             if method == "POST" and parts in (["api", "sheet", "layout"], ["api", "sheet", "generate"]):
@@ -255,6 +260,8 @@ def make_handler(root, user_jobs_dir=None):
                 return self._preview(q)
             if method == "GET" and parts == ["api", "thumb.svg"]:
                 return self._thumb(q)
+            if method == "GET" and parts == ["api", "section"]:
+                return self._section(q)
             if method == "POST" and parts == ["api", "relief"]:
                 return self._relief()
             raise ApiError(404, "errors.http.not_found")
@@ -568,6 +575,14 @@ def make_handler(root, user_jobs_dir=None):
             d["pockets"] = [{"id": p.id, "area_cm2": round(p.area / 100.0, 1), "depth": p.depth,
                              "floor_fillet_r": p.floor_fillet_r, "parts": len(p.regions)} for p in design.pockets]
             return self._json({"design": d, "plan": plan.to_dict()})
+
+        def _clamps(self):
+            from .selection import clamps
+            job = self._job_from_body()
+            lib = self._lib()
+            design, _stl = runmod.design_for_job(job, root, lib, want_stl=False, art_dir=art_dir)
+            return self._json(clamps.check(design, lib, job.get("material"), job.get("tools"), job.get("options"),
+                                           lang=self.lang))
 
         def _generate(self):
             job = self._job_from_body()
@@ -1054,6 +1069,26 @@ def make_handler(root, user_jobs_dir=None):
             if svg is None:
                 raise ApiError(404, "errors.http.not_found")
             self._send(200, "image/svg+xml", svg)
+
+        def _section(self, q):
+            """Разрез по тем же параметрам, что и вид сверху. Линию двигают мышью, поэтому OpenSCAD не опрашивается
+            на каждый запрос: опрос версии в несколько раз дольше самого разреза."""
+            from .preview.section import section
+            from .scad import runner
+            shape, preset, raw_y = q.pop("shape", None), q.pop("preset", None) or None, q.pop("section_y", None)
+            if not shape or not SAFE.match(shape):
+                raise ApiError(400, "errors.preview.missing_shape")
+            try:
+                y = None if raw_y is None else float(raw_y)
+            except ValueError:
+                y = math.nan
+            if y is not None and not math.isfinite(y):
+                raise ApiError(400, "drawing.badY")
+            if not openscad:
+                openscad.append(runner.OpenScad())
+            design, _res = runmod.build_design(root, shape, preset, {k: v for k, v in q.items() if SAFE.match(k)},
+                                               openscad[0], want_stl=False)
+            return self._json(section(design, y))
 
         def _preview_keepouts(self, raw, blank):
             """Query keepouts (JSON, machine coords) -> zones in part coords, status unknown (no plan here)."""

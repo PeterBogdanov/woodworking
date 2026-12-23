@@ -144,7 +144,8 @@
 .n-seg button { font: inherit; min-height: 42px; padding: 0 16px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .n-seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .n-view-top, .n-view-3d { flex: 1; min-height: 0; padding: 12px 20px 16px; display: flex; flex-direction: column; }
-.n-view-top .preview, .n-view-top .preview-svg { flex: 1; min-height: 0; height: 100%; }
+.n-view-top .preview { flex: 1; min-height: 0; }
+.n-view-top .preview-svg { position: absolute; inset: 0; padding: 0 50px 32px 46px; }   /* room for the dimension lines and the grip */
 .n-empty { margin: auto; color: var(--muted); }
 [data-ui="new"] .preview-svg svg { width: 100%; height: 100%; max-height: none; background: transparent; border: 0; }
 /* the drawing comes with the colors of the classic page */
@@ -155,12 +156,51 @@
 [data-ui="new"] .preview-svg .engrave { fill: var(--wood-line); }
 [data-ui="new"] .preview-svg svg > text { fill: var(--muted); font-family: var(--num); }
 [data-ui="new"] .preview-svg svg > text[x="14"] { display: none; }
+[data-ui="new"] #job-preview :is(svg > text, .rl-zone-label) { font-size: 15px; }
 [data-ui="new"] .preview-svg svg > :is(circle, text)[fill="#d00"], [data-ui="new"] .preview-svg :is(#axes text, #ax-arrow path), [data-ui="new"] :is(.rl-origin, .rl-axis-label, #rl-arrow path) { fill: var(--accent); }
 [data-ui="new"] :is(#axes line, .rl-axis) { stroke: var(--accent); }
 [data-ui="new"] #job-ko-hatch line { stroke: var(--text); }
 [data-ui="new"] .rl-zone { stroke: var(--text); }
 [data-ui="new"] .rl-handle { fill: var(--accent); stroke: var(--canvas); }
 [data-ui="new"] .rl-zone-label { fill: var(--text); font-family: var(--num); paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
+
+/* dimension lines and the line of the section (ui/drawing.js): only the grip takes the pointer, the clamps below stay draggable */
+.n-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.n-over.n-off { visibility: hidden; }
+.n-dim { stroke: var(--t3); stroke-width: 1; fill: none; }
+.n-dim-text { fill: var(--text); font: 14px var(--num); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--canvas); stroke-width: 8px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+.n-cutline { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 12 4 2 4; }
+.n-grip { pointer-events: auto; cursor: ns-resize; touch-action: none; fill: var(--accent); outline: none; }
+.n-grip path { fill: none; stroke: var(--accent-text); stroke-width: 1.6; }
+.n-grip-hit { fill: transparent; }
+.n-grip:focus-visible .n-grip-hit { stroke: var(--accent); stroke-width: 2; }
+
+/* section */
+.n-cut { flex: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.n-cut label { display: flex; align-items: center; gap: 8px; }
+[data-ui="new"] .n-cut label > span { margin: 0; }
+[data-ui="new"] .n-cut input { width: 84px; min-height: 36px; padding: 4px 8px; font-size: 15px; }
+[data-ui="new"] .n-cut .hint { margin: 4px 0 0; }
+.n-cut svg { display: block; }
+.n-cut svg.n-old { opacity: .5; }
+.n-cut-blank { fill: var(--wood-blank); }
+.n-cut-part { fill: var(--wood-part); stroke: var(--text); stroke-width: 1.2; stroke-linejoin: round; }
+.n-level { text-anchor: start; stroke-width: 0; }
+
+/* clamps */
+.n-clamp {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 0; cursor: pointer;
+  font: inherit; color: inherit; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border);
+}
+.n-clamp:hover { background: var(--hover); }
+.n-clamp .n-name small { font-size: 14px; }
+.n-clamp .n-name b::first-letter { text-transform: none; }
+.n-state { display: flex; align-items: center; gap: 6px; flex: none; font-size: 14px; font-weight: 600; color: var(--muted); }
+.n-state .ic { width: 20px; height: 20px; }
+.n-state.ok { color: var(--ok); }
+.n-state.warn { color: var(--warn); }
+.n-state.bad { color: var(--bad); }
+.n-clamps .msg, .n-why { margin: 8px 0 0; }
 
 /* 3D */
 .n-view-3d .viewer-wrap { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; }
@@ -262,6 +302,8 @@ button.n-name { cursor: pointer; }
   .n-editor { height: auto; }
   .n-work { display: block; }
   .n-canvas { height: 56vh; }
+  .n-cut, .n-cutline, .n-grip { display: none; }
+  .n-view-top .preview-svg { padding-right: 12px; }
   .n-panel { border-left: 0; }
   .n-foot { position: sticky; bottom: 0; background: var(--panel); }
   .n-steps button { height: 60px; padding: 0 4px 2px 8px; }

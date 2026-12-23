@@ -7,12 +7,13 @@
 - GET /api/doctor, /api/shapes, /api/library
 - POST /api/library/{tools|materials|machine}, DELETE /api/library/<kind>/<id>
 - GET/POST/DELETE /api/jobs, /api/jobs/<name>
+- POST /api/clamps — состояние каждого прижима задания (selection/clamps.py), без подбора фрез для карманов
 - POST /api/plan, /api/generate
 - POST /api/relief, /api/surface — сохраняются как прогоны `out/relief/<stamp>/`, `out/surface/<stamp>/` (jobs/direct.py); в ответе ссылки на их файлы
 - POST /api/sheet/layout, /api/sheet/generate — разные задания на одной заготовке
 - GET /api/runs (`kind` = relief | surface у прогона без задания), /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
 - GET /api/thumb.svg?job= | ?shape=&preset= | ?art= — маленькая картинка для списков; 422 `thumb.notBuilt` {why}, если задание не строится
-- GET /api/preview.svg; GET /api/locales, /locales/<lang>.json
+- GET /api/preview.svg; GET /api/section — те же параметры и section_y (preview/section.py); GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime
 
 Пути (boardcam/paths.py): файлы приложения читаются из корня проекта. Прогоны (`out/`), новые и изменённые фигуры

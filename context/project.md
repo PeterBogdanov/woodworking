@@ -15,9 +15,9 @@ Stack: Python 3 (stdlib + babel), vanilla JS frontend (no bundler), geometry via
 - boardcam/jobs/ — jobs and run (jobfile, run, jobsheet, package)
 - boardcam/library/ — loading/validation of data (store)
 - boardcam/post/ — Redline RTS-2 postprocessor (redline)
-- boardcam/preview/ — top view SVG, thumbnails
+- boardcam/preview/ — top view SVG (topview), section of the design (section), thumbnails (thumbs)
 - boardcam/scad/ — OpenSCAD (runner, echo, svg, stl)
-- boardcam/selection/ — bit selection and refusals (rules, messages)
+- boardcam/selection/ — bit selection and refusals (rules, messages), states of the clamps (clamps)
 - boardcam/verify/ — checks (lint, heightmap, analytic, report)
 - boardcam/server.py — HTTP API; boardcam/i18n.py + locales/ — localization
 - ui/ — frontend; scripts/check_i18n.py — locale check

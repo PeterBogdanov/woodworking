@@ -5,10 +5,15 @@ app.js — logic: api() (fetch + errors {code,params}), rendering of jobs/plan/g
 sheet.js — Sheet tab: form, layout drawing over relief_layout.js, requests to /api/sheet/*.
 thumbs.js — `BoardcamThumbs`: a 64 px box next to every run, job, shape, engraving drawing, bit and clamp. Runs show `preview` from /api/runs with `loading="lazy"`. Jobs, shapes and drawings come from /api/thumb.svg: only the visible ones, one request at a time, because the server is single-threaded; the SVG goes into an `<img>`, never into the page. Bits and clamps are inline SVG made from their sizes, all bits at 1.6 px per mm. No picture: an icon of icons.svg with the reason in the title. `refresh()` after a change of jobs, shapes or language asks again, old pictures stay until the answer.
 Two looks of one page, `<html data-ui="new|classic">`; the script in the head of index.html sets it before the first paint (localStorage `boardcam.ui`, default new; `?ui=classic` for one visit).
-new.js — the new look: moves the fields of the classic page into five steps (part, blank, bits, check, machine) and shows summaries. No requests or safety rules of its own: it calls `window.BoardcamApp` and listens to the `boardcam` events of app.js. A new job field in index.html must get a place in `bodies` of new.js (tests/test_ui_new.py checks it).
+new.js — the new look: moves the fields of the classic page into five steps (part, blank, bits, check, machine) and shows summaries. No safety rules of its own: it calls `window.BoardcamApp` and listens to the `boardcam` events of app.js. A new job field in index.html must get a place in `bodies` of new.js (tests/test_ui_new.py checks it).
 new.css — its colors (`data-theme="dark|light"`, localStorage `boardcam.theme`, default dark) and layout, scoped to `[data-ui="new"]`; it redefines the variables of styles.css. icons.svg — own icons: `i-*` interface, `o-*` operations.
 Runs tab (openRun in app.js): jobs, sheets, relief and surfacing alike. `gateRun` takes the links to the programs and run.zip away when the verdict is bad.
 A run with a `kind` (relief, surface) has no job sheet, and the picture of a relief is preview.png.
+drawing.js — the drawing of the new look, placed by new.js; in the classic look it does nothing. It draws:
+- the dimension lines and the line of the section: an SVG in screen pixels over the top view, positions from its `data-mm-*` and `data-blank`. Only the grip of the line takes the pointer, so the clamps below stay draggable;
+- the section under the top view (GET /api/section, the parameters of the top view plus `section_y`). It shows the design, not the result of the programs. Hidden on screens up to 800 px;
+- the clamp list of the Blank step. The state comes from POST /api/clamps and is kept with the parameters it was given for; any other parameters, an edit, a failure or a run that did not pass the check give "not checked". No geometry of clamps in JavaScript.
+Events of app.js: `sources` means the library or the file of the shape changed, so answers for the same parameters are void too.
 viewer.js — 3D view (STL/heightmap, WebGL).
 i18n.js — i18n runtime: t(), BoardcamI18n (init/setLang/onLangChange/languages/translateStatic/has), data-i18n, switching without reload.
 Job form: roundover select (off/outer/pockets/all), X/Y/Z labels in the parameters and plan panel; viewer — X/Y/Z axes.

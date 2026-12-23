@@ -1,8 +1,9 @@
 'use strict';
 /* A small stand-in for the browser: enough DOM to run index.html with the real scripts of ui/ in node.
-   Usage: node ui_dom.js ROOT TREE LOOK, TREE is index.html as [tag, attributes, children] (see test_ui_new.py).
+   Usage: node ui_dom.js ROOT TREE LOOK [clamps], TREE is index.html as [tag, attributes, children] (see test_ui_new.py);
+   "clamps" runs the scenario of the clamp list and the section instead of the five steps.
    Layout, styles, WebGL and the server are not here: requests get fixed answers. */
-const fs = require('fs'), vm = require('vm'), [,, ROOT, TREE, UI] = process.argv;
+const fs = require('fs'), vm = require('vm'), [,, ROOT, TREE, UI, SCENE] = process.argv;
 class Ev { constructor(type, o) { Object.assign(this, { type, defaultPrevented: false }, o); } preventDefault() { this.defaultPrevented = true; } stopPropagation() { this.stopped = true; } }
 class Text { constructor(s) { this.data = String(s); this.parentNode = null; } get textContent() { return this.data; } get nodeValue() { return this.data; } set nodeValue(v) { this.data = v; } remove() { this.parentNode && this.parentNode.removeChild(this); } }
 function camel(s) { return s.replace(/-(\w)/g, (_, c) => c.toUpperCase()); }
@@ -33,6 +34,7 @@ class El {
   closest(s) { const p = parse(s); let n = this; while (n && n.tag) { if (p.some(x => match(n, x))) return n; n = n.parentNode; } return null; }
   addEventListener(t, f, c) { (this.on[t] = this.on[t] || []).push([f, !!c]); } removeEventListener() {}
   dispatchEvent(e) { e.target = e.target || this; const path = []; for (let n = this; n; n = n.parentNode) path.push(n); const run = (n, cap) => (n.on[e.type] || []).filter(x => x[1] === cap).forEach(([f]) => { e.currentTarget = n; f.call(n, e); }); path.slice().reverse().forEach(n => run(n, true)); if (e.bubbles) path.every(n => { run(n, false); return !e.stopped; }); else run(this, false); return !e.defaultPrevented; }
+  get clientWidth() { return 800; } getScreenCTM() { return { a: 1, d: 1, e: 0, f: 0 }; }
   click() { if (!this.disabled) this.dispatchEvent(new Ev('click', { bubbles: true })); } focus() {} scrollIntoView() {} getContext() { return null; } getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; } setPointerCapture() {}
 }
 let document = null;
@@ -45,7 +47,8 @@ const mem = () => { const m = {}; return { getItem: k => k in m ? m[k] : null, s
 const read = f => JSON.parse(fs.readFileSync(ROOT + '/' + f, 'utf8')), calls = [];
 const job = { schema: 1, name: 'j1', shape: 'tray', preset: '', material: 'walnut', overrides: {}, tools: {}, options: { flatten: 'auto', profile_mode: 'auto', roundover: 'off', count: 1 }, notes: '' };
 const plan = { ok: true, refusals: [], notes: [], reasons: {}, tools: { rough: { id: 'a', num: 5, title: 'Jenny', dia: 6.35, rpm: 16000, dial: 2.6 }, profile: { id: 'a', num: 5, title: 'Jenny', dia: 6.35, rpm: 16000, dial: 2.6 } }, ops: [{ kind: 'rough', role: 'rough', filename: '01.nc', title: 'x' }, { kind: 'profile', role: 'profile', filename: '03.nc', title: 'y' }], keepouts: [] };
-const world = { plan, gen: { ok: true, verdict: 'ok', report: 'R', files: [{ name: '01.nc', url: '/runs/j1/s/nc/01.nc', size: 9, minutes: 18 }, { name: '03.nc', url: '/runs/j1/s/nc/03.nc', size: 9, minutes: 5 }], run: { job: 'j1', stamp: 's', url: '/runs/j1/s/' }, plan } };
+if (SCENE === 'clamps') job.options.keepouts = [{ id: 'a', kind: 'rect', x0: 0, y0: 0, x1: 30, y1: 30, z: 10 }, { id: 'b', kind: 'circle', cx: 200, cy: 150, r: 20, z: 12 }];
+const world = { clamps: zones => ({ clamps: zones.map(z => ({ id: z.id, z: z.z, state: z.x0 < 100 ? 'free' : 'part' })), refusals: [], notes: [] }), hold: null, plan, gen: { ok: true, verdict: 'ok', report: 'R', files: [{ name: '01.nc', url: '/runs/j1/s/nc/01.nc', size: 9, minutes: 18 }, { name: '03.nc', url: '/runs/j1/s/nc/03.nc', size: 9, minutes: 5 }], run: { job: 'j1', stamp: 's', url: '/runs/j1/s/' }, plan } };
 function answer(m, url, body) {
   if (url === '/api/locales') return { languages: [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Russian' }] };
   if (url.startsWith('/locales/')) return read(url.slice(1).split('?')[0]);
@@ -53,6 +56,8 @@ function answer(m, url, body) {
   if (url === '/api/library') return { tools: read('data/tools.json'), materials: read('data/materials.json'), machine: read('data/machine.json'), dials: {}, clamps: read('data/clamps.json').clamps };
   if (url === '/api/jobs' && m === 'GET') return [{ name: 'j1', shape: 'tray', source: 'user' }, { name: 'j2', shape: 'gone', source: 'user' }]; if (url === '/api/jobs') return { ok: true, name: 'j1' };
   if (url === '/api/jobs/j1') return JSON.parse(JSON.stringify(job)); if (url === '/api/doctor') return { openscad: {} };
+  if (url === '/api/clamps') return world.clamps(JSON.parse(body).options.keepouts);
+  if (url.startsWith('/api/section')) return { y: +(url.split('section_y=')[1] || 150), size: [400, 300], thick: 22, top: 0, levels: [12], part: [[[20, 0], [380, 0], [380, -22], [20, -22]]], blank: [[0, 20], [380, 400]] };
   if (url === '/api/plan') return { plan: world.plan, design: {} }; if (url === '/api/generate') return world.gen;
   if (url.startsWith('/api/thumb.svg')) return /job=j2/.test(url) ? { status: 422, error: { code: 'thumb.notBuilt', params: { why: 'no shape' } } } : '<svg/>';
   if (url === '/api/runs') return [Object.assign({ preview: '/runs/j1/s/preview.svg', has_stl: false, has_heightmap: false, seconds: 3 }, world.gen, world.gen.run)]; if (url.startsWith('/api/runs/')) return { design: { blank: { origin: 'corner', size_x: 1, size_y: 1, thick: 1 } }, plan: world.plan };
@@ -61,7 +66,7 @@ function answer(m, url, body) {
 const drawing = { now: 0, most: 0 };
 const errors = [], box = { document: doc, console, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, setInterval: () => 0, clearInterval() {}, Promise, JSON, Math, Node: Object, Event: Ev, CustomEvent: Ev, FileReader: class {}, navigator: { language: 'ru', languages: ['ru'] }, localStorage: mem(), sessionStorage: mem(), location: { pathname: '/', search: '', assign(u) { calls.push(['assign', u]); } }, getComputedStyle: () => ({ getPropertyValue: () => '' }), requestAnimationFrame() {}, encodeURIComponent, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
   fetch: (u, o) => { const m = (o && o.method) || 'GET', a = answer(m, u, o && o.body), status = a.status || 200, thumb = u.startsWith('/api/thumb'); calls.push([m, u]);
-    if (thumb) drawing.most = Math.max(drawing.most, ++drawing.now); return new Promise(r => thumb ? setTimeout(() => { drawing.now--; r(); }, 3) : r()).then(() => ({ ok: status === 200, status, statusText: '', text: () => Promise.resolve(typeof a === 'string' ? a : JSON.stringify(a)), json: () => Promise.resolve(a), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) })); } };
+    if (thumb) drawing.most = Math.max(drawing.most, ++drawing.now); return new Promise(r => thumb ? setTimeout(() => { drawing.now--; r(); }, 3) : r(u === '/api/clamps' && world.hold)).then(() => { if (u === '/api/clamps' && a && a.status) throw new Error('no connection'); }).then(() => ({ ok: status === 200, status, statusText: '', text: () => Promise.resolve(typeof a === 'string' ? a : JSON.stringify(a)), json: () => Promise.resolve(a), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) })); } };
 Object.defineProperty(box, 'Node', { value: class { static [Symbol.hasInstance](x) { return x instanceof El || x instanceof Text; } } });
 box.window = box; process.on('unhandledRejection', e => errors.push(String(e && e.stack || e)));
 vm.createContext(box);
@@ -74,6 +79,39 @@ const steps = () => $$('.n-steps button').map(b => b.dataset.state || '');
 const step = async i => { $$('.n-steps button')[i].click(); await wait(80); };
 const primary = async () => { $$('.n-act .btn')[1].click(); await wait(100); };
 const links = () => $$('.n-program a').concat($$('.n-act a')).map(a => a.getAttribute('href'));
+/* The clamp list and the section. `seen` notes the states on the screen; the server of this scenario calls a clamp
+   free when it starts left of x = 100. An answer waits while world.hold is an unresolved promise. */
+const states = () => $$('.n-clamp').map(b => b.dataset.state).join();
+const asked = () => calls.filter(c => c[1] === '/api/clamps').length;
+const field = async (sel, v, type) => { const i = $(sel); i.value = v; i.dispatchEvent(new Ev(type || 'input', { bubbles: true })); await wait(1); };
+async function clampScene(out) {
+  let release; const hold = () => { world.hold = new Promise(r => { release = r; }); };
+  const x0 = '#job-keepouts .ko-num';
+  hold(); $$('.n-steps button')[1].click(); await wait(40);
+  out.waiting = states(); release(); await wait(40);
+  out.answered = states(); out.icons = $$('.n-state').map(e => e.className);
+  hold(); await field(x0, '5'); out.edited = states(); await wait(40);
+  await field(x0, '7'); release(); world.hold = null; await wait(3); out.late = states();    // the answer is for 5
+  await wait(60); out.again = states();
+  const before = asked(); await field(x0, ''); await wait(40); out.invalid = [states(), asked() - before];
+  await field(x0, '8'); await wait(40); out.fixed = states();
+  hold(); await field('#job-count', '2'); await wait(40); out.typing = states();             // the field is not left yet
+  await field('#job-count', '2', 'change'); out.count = states(); release(); await wait(60); out.counted = states();
+  hold(); doc.dispatchEvent(new Ev('boardcam', { detail: 'sources' })); await wait(3); out.library = states(); release(); await wait(60); out.rechecked = states();
+  const good = world.clamps;
+  world.clamps = () => ({ status: 500 }); await field(x0, '9'); await wait(40); out.failed = [states(), $('.n-why').textContent];
+  world.clamps = good; $('.n-clamps .btn').click(); await wait(60); out.retried = states();
+  world.clamps = () => ({}); await field(x0, '10'); await wait(40); out.empty = states();
+  world.clamps = z => ({ clamps: z.map(c => ({ id: c.id, state: 'ok' })), refusals: [], notes: [] }); await field(x0, '11'); await wait(40); out.strange = states();
+  world.clamps = z => ({ clamps: z.map(c => ({ id: c.id + 'x', state: 'free' })), refusals: [], notes: [] }); await field(x0, '12'); await wait(40); out.others = states();
+  world.clamps = good; world.gen = Object.assign({}, world.gen, { ok: false, verdict: 'bad' });
+  await field(x0, '13'); await wait(40); out.before = states(); await step(3); await primary(); await step(1); out.badRun = states();
+  out.dims = $$('.n-over text').map(e => e.textContent);
+  const last = () => calls.filter(c => c[1].startsWith('/api/section')).slice(-1)[0][1].split('section_y=')[1];
+  $('.n-grip').dispatchEvent(new Ev('keydown', { key: 'ArrowUp' })); await wait(40); out.cut = [last(), $('.n-cut input').value];
+  await field('.n-cut input', '900'); await wait(40); out.cut.push(last());
+  out.levels = $$('.n-cut text').map(e => e.textContent);
+}
 const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEvent(new Ev('change', { bubbles: true })); await wait(40); };
 (async () => {
   const out = {};
@@ -86,7 +124,8 @@ const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEven
   $$('.tab')[6].click(); await wait(50); out.thumbs.runs = srcs('#runs-body'); $$('.tab')[0].click(); await wait(20);
   out.rail = !!$('.n-rail');
   out.editor = vis($('#job-editor'));
-  if (UI === 'new') {
+  if (SCENE === 'clamps') await clampScene(out);
+  else if (UI === 'new') {
     out.leftBehind = $$('#tab-jobs > .cols input, #tab-jobs > .cols select, #tab-jobs > .cols textarea, #tab-jobs > .cols button').map(e => e.id);
     out.blank = $$('.n-blank tr').map(r => r.dataset.param);
     await step(2);
@@ -113,6 +152,7 @@ const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEven
     $('.n-refusal button').click(); await wait(20);
     out.fixOn = $$('.n-steps button').findIndex(b => b.classList.contains('on'));
   }
+  out.asked = calls.filter(c => /clamps|section/.test(c[1])).length;
   $$('.ui-mode button')[UI === 'new' ? 1 : 0].click();
   out.draft = JSON.parse(box.sessionStorage.getItem('boardcam.draft')).job.options.count;
   out.saved = box.localStorage.getItem('boardcam.ui');

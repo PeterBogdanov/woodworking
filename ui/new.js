@@ -84,6 +84,8 @@ var STEPS = [
   { id: 'machine', icon: 'i-machine', title: 'new.step.machine' }
 ];
 var tab = $('#tab-jobs');
+var clampEditor = more('drawing.clamp.edit', [hintOf('keepouts.hint'), $('#job-keepouts')]);
+var drawing = window.BoardcamDrawing({ icon: icon, refresh: refresh, editor: clampEditor, step: function () { return step; } });
 var blankRows = h('tbody'), bits = h('div', { class: 'n-bits' }), check = h('div'), machine = h('div');
 var paramsTable = $('#job-overrides').closest('.tbl-wrap');
 
@@ -94,7 +96,7 @@ var bodies = {
       h('div', { class: 'btns' }, [$('#job-engrave-add'), $('#job-artwork-add')]), $('#job-artwork-file'), $('#job-artwork-status')]),
     more('new.notes', [field('job-notes'), h('div', { class: 'btns' }, $('#job-delete')), $('#job-confirm')])],
   blank: [field('job-material'), text('h3', 'new.blankSize'), h('table', { class: 'tbl n-blank' }, blankRows),
-    text('h3', 'new.clamps'), hintOf('keepouts.hint'), $('#job-keepouts'),
+    text('h3', 'new.clamps'), drawing.clamps, clampEditor,
     more('new.more.blank', [field('job-count'), field('job-flatten'), field('job-profile'), field('job-bridge'), hintOf('keepouts.bridgeHint')])],
   bits: [bits, more('new.replaceBits', $('#job-tools')), field('job-programs'), field('job-rest'), field('job-roughing')],
   check: [check, more('new.report', $('#gen-panel')), more('new.planDetails', $('#plan-panel'))],
@@ -113,7 +115,8 @@ var back = h('button', { type: 'button', class: 'btn', 'data-i18n': 'new.back', 
 var next = h('button', { type: 'button', class: 'btn primary', onclick: function () { nextAction(); } });
 var all3d = h('a', { class: 'btn primary', hidden: true }, [icon('i-download'), text('span', 'new.downloadAll')]);
 var banner = h('div', { class: 'banner', hidden: true });
-var viewTop = h('div', { class: 'n-view-top' }, [$('#preview-card .preview'), $('#preview-error')]);
+var viewTop = h('div', { class: 'n-view-top' }, [$('#preview-card .preview'), $('#preview-error'), drawing.section]);
+$('.preview', viewTop).appendChild(drawing.overlay);
 var view3d = h('div', { class: 'n-view-3d', hidden: true }), no3d = text('p', 'new.no3d', 'n-empty');
 view3d.appendChild(no3d);
 var views = h('div', { class: 'n-seg' }, ['top', '3d'].map(function (v) {
@@ -225,6 +228,7 @@ function drawJob() {
   view3d.hidden = view !== '3d';
   no3d.hidden = !!r.gen;
   $('#run-viewer').classList.toggle('n-off', !r.gen);
+  drawing.draw(r);
   planSoon(r);
 }
 

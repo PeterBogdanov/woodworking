@@ -7,12 +7,13 @@ Endpoints:
 - GET /api/doctor, /api/shapes, /api/library
 - POST /api/library/{tools|materials|machine}, DELETE /api/library/<kind>/<id>
 - GET/POST/DELETE /api/jobs, /api/jobs/<name>
+- POST /api/clamps — state of every clamp of the job (selection/clamps.py), without choosing bits for pockets
 - POST /api/plan, /api/generate
 - POST /api/relief, /api/surface — saved as runs `out/relief/<stamp>/`, `out/surface/<stamp>/` (jobs/direct.py); the answer has the links to their files
 - POST /api/sheet/layout, /api/sheet/generate — different jobs on one blank
 - GET /api/runs (`kind` = relief | surface for a run without a job), /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
 - GET /api/thumb.svg?job= | ?shape=&preset= | ?art= — a small picture for lists; 422 `thumb.notBuilt` {why} if the job does not build
-- GET /api/preview.svg; GET /api/locales, /locales/<lang>.json
+- GET /api/preview.svg; GET /api/section — same parameters plus section_y (preview/section.py); GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime
 
 Paths (boardcam/paths.py): application files are read from the project root. Runs (`out/`), new and edited shapes

@@ -46,10 +46,10 @@ class _Tree(HTMLParser):
             self.open[-1][2].append(data)
 
 
-def _page(tmp_path, look):
+def _page(tmp_path, look, scene=""):
     tree = tmp_path / "tree.json"
     tree.write_text(json.dumps(_Tree(_read("index.html")).root), encoding="utf-8")
-    p = subprocess.run([NODE, os.path.join(ROOT, "tests", "ui_dom.js"), ROOT, str(tree), look],
+    p = subprocess.run([NODE, os.path.join(ROOT, "tests", "ui_dom.js"), ROOT, str(tree), look, scene],
                        capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stderr
     out = json.loads(p.stdout.splitlines()[-1])
@@ -92,7 +92,38 @@ def test_new_look(tmp_path):
 def test_classic_look_is_untouched(tmp_path):
     out = _page(tmp_path, "classic")
     assert not out["rail"] and out["editor"]
+    assert out["asked"] == 0                                 # no section and no clamp list here
     assert (out["draft"], out["saved"]) == (1, "new")
+
+
+@node_only
+def test_a_clamp_is_free_only_after_the_answer_for_these_parameters(tmp_path):
+    out = _page(tmp_path, "new", "clamps")
+    known, unknown = "free,part", "unknown,unknown"
+    assert out["waiting"] == unknown                         # asked, no answer yet
+    assert out["answered"] == known and out["icons"] == ["n-state ok", "n-state bad"]
+    assert out["edited"] == unknown                          # at once, not after the next answer
+    assert out["late"] == unknown                            # an answer for the parameters before the last edit
+    assert out["again"] == known
+    assert out["invalid"] == [unknown, 0]                    # an empty field: nothing to ask about
+    assert out["fixed"] == known
+    assert out["typing"] == out["count"] == unknown and out["counted"] == known
+    assert out["library"] == unknown and out["rechecked"] == known
+    assert out["failed"][0] == unknown and "no connection" in out["failed"][1]
+    assert out["retried"] == known
+    # answers that say nothing about these clamps
+    assert out["empty"] == out["strange"] == out["others"] == unknown
+    # programs that failed the check take "free" back, a refusal stays
+    assert (out["before"], out["badRun"]) == (known, "unknown,part")
+
+
+@node_only
+def test_dimensions_and_section(tmp_path):
+    out = _page(tmp_path, "new", "clamps")
+    assert out["dims"] == ["X 400 mm", "Y 300 mm"]
+    # one step up from the middle; a value outside is brought back to the edge of the blank
+    assert out["cut"] == ["151", "151", "300"]
+    assert out["levels"] == ["0", "\u221212", "\u221222"]
 
 
 @node_only
@@ -116,7 +147,7 @@ console.log(JSON.stringify(document.documentElement.dataset));""" % (json.dumps(
 
 def test_icons_exist():
     drawn = set(re.findall(r'<symbol id="([\w-]+)"', _read("icons.svg")))
-    code = _read("new.js")
+    code = _read("new.js") + _read("drawing.js")
     used = set(re.findall(r"'(i-[a-z]+)'", code))
     assert used and used <= drawn
     kinds = set(re.findall(r"role\.(\w+)", " ".join(json.load(open(os.path.join(ROOT, "locales", "en.json"), encoding="utf-8")))))

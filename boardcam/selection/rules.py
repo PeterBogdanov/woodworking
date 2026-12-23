@@ -366,8 +366,10 @@ def cam_pockets_for(design):
     return out
 
 
-def plan(design, lib, material=None, overrides=None, options=None, lang=None, offsets=None):
-    """offsets - готовые места копий на общей заготовке (jobs.sheet); без них копии расставляет cam.nest."""
+def plan(design, lib, material=None, overrides=None, options=None, lang=None, offsets=None, pocket_bits=True):
+    """offsets - готовые места копий на общей заготовке (jobs.sheet); без них копии расставляет cam.nest.
+    pocket_bits=False - без фрез для карманов и без списка операций, для selection.clamps: проверка прижимов
+    от них не зависит, а подбор занимает секунды."""
     cfg = CamSettings(lib.machine)
     overrides = dict(overrides or {})
     options = dict(options or {})
@@ -424,7 +426,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None, of
     rest_on = options.get("rest") == "on"
     finish_tool = None
     fillets = sorted({round(p.floor_fillet_r, 2) for p in design.pockets})
-    if design.pockets:
+    if design.pockets and pocket_bits:
         if len(fillets) > 1:
             pl.refuse("FINISH_FILLET", fid=", ".join(p.id for p in design.pockets), r=fillets[0],
                       nearest=i18n.t("selection.nearest.mixed_fillets", pl.lang,
@@ -484,7 +486,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None, of
 
     # --- карманы: черновая --------------------------------------------------------
     rough_tool = None
-    if design.pockets:
+    if design.pockets and pocket_bits:
         cands = sorted(lib.tools_for("rough", "flat"), key=lambda t: -t["dia"])
         if "rough" in forced:
             cands = [forced["rough"]]
@@ -662,7 +664,7 @@ def plan(design, lib, material=None, overrides=None, options=None, lang=None, of
                 _plan_engravings(pl, engrave_tool, 1.0 + (roundover_tool["dia"] / 2.0 if roundover_tool else 0.0),
                                  forced.get("clear"))
 
-    if pl.refusals:
+    if pl.refusals or not pocket_bits:
         return pl
 
     # --- список операций -------------------------------------------------------------

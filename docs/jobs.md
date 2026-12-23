@@ -186,6 +186,8 @@ Set **in machine coordinates** (from the blank corner):
   leaves the material under the clamp uncut at full thickness, to be finished by hand.
   Bridges need a full-depth profile (no flip), no outer roundover, and a clamp clear of pockets, holes and grooves.
   The bit must stick out of the collet by more than the clamp height plus the cut depth: the plan prints the number.
+- The Blank step of the page lists the clamps with the result of this check: free, bridge, on the part, too close, at the engraving.
+  After any edit the state is "not checked" until the server has answered for the new parameters.
 
 ## Different parts on one blank (Sheet tab)
 
