@@ -272,3 +272,10 @@ def test_annotation_shows_the_end_of_the_log(tmp_path):
     log.write_text("x" * 9000 + "\nreason", encoding="utf-8")
     out = subprocess.check_output([sys.executable, os.path.join(PACKAGING, "annotate.py"), "t", str(log)]).decode()
     assert len(out) < 3600 and out.endswith("reason\n")
+
+
+def test_smoke_allows_only_font_marks():
+    fonts = os.path.join("openscad", "usr", "share", "openscad", "fonts", ".uuid")
+    other = [os.path.join("app", ".uuid"), os.path.join("app", "x.pyc"), os.path.join("openscad", "cache")]
+    assert smoke.unexpected({fonts}) == []
+    assert smoke.unexpected({fonts, *other}) == sorted(other)

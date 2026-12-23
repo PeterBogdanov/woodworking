@@ -41,6 +41,12 @@ def listing(directory):
     return {os.path.relpath(os.path.join(d, f), directory) for d, _dirs, files in os.walk(directory) for f in files}
 
 
+def unexpected(new):
+    """New files without the .uuid marks: fontconfig before 2.14 puts one into every font directory it may write to.
+    They are harmless and go away with the installation."""
+    return sorted(p for p in new if not (p.startswith("openscad" + os.sep) and os.path.basename(p) == ".uuid"))
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -113,7 +119,7 @@ def smoke(directory):
         finally:
             stop(process)
         expect(os.path.isdir(os.path.join(data, "out", JOB["name"])), "the run is not in the data directory")
-    new = sorted(listing(directory) - before)
+    new = unexpected(listing(directory) - before)
     expect(not new, "files written to the installation directory: %s" % new[:20])
     print("smoke test passed")
 
