@@ -6,6 +6,7 @@ LLM читает только надписи и размеры.
 """
 
 from dataclasses import dataclass, field
+import base64
 import json
 import math
 import os
@@ -42,7 +43,7 @@ class TranscriptionItem(BaseModel):
 
 class LLMSketchSpec(BaseModel):
     rotate_deg: int = PydanticField(default=0)
-    outline_size_mm: List[float] = PydanticField(default_factory=lambda: [200.0, 200.0])
+    outline_size_mm: Optional[List[Optional[float]]] = None
     units_detected: str = PydanticField(default="mm")
     thickness_mm: Optional[float] = None
     pocket_depth_mm: Optional[float] = None
@@ -163,9 +164,10 @@ def extract_ink_mask(img: np.ndarray, thresh_method: str = "otsu", debug: bool =
     h, w = img.shape[:2]
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-    # Деление на крупный гауссовский фон
-    ksize = int(max(h, w) * 0.15) | 1
-    bg = cv2.GaussianBlur(gray, (ksize, ksize), 0)
+    # Деление на фон: медиана, в отличие от среднего, не темнеет от штриховки и стола за листом
+    k = max(3, int(max(h, w) * 0.0375) | 1)
+    small = cv2.resize(gray, (max(1, w // 4), max(1, h // 4)), interpolation=cv2.INTER_AREA)
+    bg = cv2.resize(cv2.medianBlur(small, k), (w, h))
     norm = cv2.divide(gray, bg, scale=255)
 
     if thresh_method == "adaptive":
@@ -175,12 +177,45 @@ def extract_ink_mask(img: np.ndarray, thresh_method: str = "otsu", debug: bool =
     else:
         # Otsu по умолчанию
         _, ink = cv2.threshold(norm, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+        # Чёрный стол сдвигает порог, и бледный карандаш пропадает: считаем порог ещё раз без него
+        paper = norm[dark_edges(ink) == 0]
+        if paper.size:
+            level, _ = cv2.threshold(paper.reshape(-1, 1), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+            ink = (norm <= level).astype(np.uint8) * 255
 
-    return ink, norm
+    ink = cv2.bitwise_and(ink, cv2.bitwise_not(ruled_lines(img, ink)))
+    return cv2.bitwise_and(ink, cv2.bitwise_not(dark_edges(ink))), norm
 
 
-def filter_junk_and_lines(ink: np.ndarray, norm: np.ndarray, debug: bool = False) -> np.ndarray:
-    """Маскирование краёв изображения (~3%), штрихкода, тонких прямых линий и мелкого текста."""
+def ruled_lines(img: np.ndarray, ink: np.ndarray) -> np.ndarray:
+    """Синие линейки тетради: они синее бумаги, карандаш нет. Рисунок синей ручкой не трогаем."""
+    b = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)[:, :, 2].astype(np.float32)
+    k = int(max(img.shape[:2]) * 0.15) | 1
+    bluer = cv2.GaussianBlur(b, (k, k), 0) - cv2.GaussianBlur(b, (3, 3), 0)
+    share = np.count_nonzero((bluer > 5) & (ink > 0)) / max(1, np.count_nonzero(ink))
+    if not 0.08 < share < 0.5:
+        return np.zeros_like(ink)
+    return ((bluer > 4) & (ink > 0)).astype(np.uint8) * 255
+
+
+def dark_edges(ink: np.ndarray) -> np.ndarray:
+    """Стол или фон за листом: сплошное тёмное пятно у края кадра. Штрих намного тоньше."""
+    h, w = ink.shape[:2]
+    k = max(9, int(max(h, w) * 0.025)) | 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    solid = cv2.morphologyEx(cv2.copyMakeBorder(ink, k, k, k, k, cv2.BORDER_REPLICATE), cv2.MORPH_OPEN, kernel)[k:-k, k:-k]
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
+    m = int(max(h, w) * 0.01)
+    out = np.zeros_like(ink)
+    for i in range(1, n):
+        x, y, bw, bh = stats[i, :4]
+        if x <= m or y <= m or x + bw >= w - m or y + bh >= h - m:
+            out[labels == i] = 255
+    return cv2.dilate(out, kernel)
+
+
+def filter_junk(ink: np.ndarray, debug: bool = False) -> np.ndarray:
+    """Маскирование краёв изображения (~3%), штрихкода и мелкого шума."""
     h, w = img_shape = ink.shape[:2]
     clean_ink = ink.copy()
 
@@ -192,19 +227,7 @@ def filter_junk_and_lines(ink: np.ndarray, norm: np.ndarray, debug: bool = False
     clean_ink[:, :m_x] = 0
     clean_ink[:, -m_x:] = 0
 
-    # 2. Детектирование прямых линий размерной рамки (HoughLinesP)
-    edges = cv2.Canny(norm, 50, 150)
-    min_line_len = int(min(h, w) * 0.20)
-    lines = cv2.HoughLinesP(edges, 1, np.pi / 180, threshold=70, minLineLength=min_line_len, maxLineGap=12)
-    line_mask = np.zeros_like(clean_ink)
-    if lines is not None:
-        for x1, y1, x2, y2 in lines.reshape(-1, 4):
-            angle = abs(np.arctan2(float(y2 - y1), float(x2 - x1)) * 180.0 / np.pi)
-            # Горизонтальные или вертикальные линии
-            if angle < 12 or angle > 168 or abs(angle - 90) < 12:
-                cv2.line(line_mask, (int(x1), int(y1)), (int(x2), int(y2)), 255, 3)
-
-    # 3. Анализ связных компонент: фильтрация мелкого текста и изолированных размерных линий
+    # 2. Мелкий шум и штрихкод. Прямые линии не трогаем: ими нарисованы и края доски
     ret, labels, stats, centroids = cv2.connectedComponentsWithStats(clean_ink, connectivity=8)
     filtered = np.zeros_like(clean_ink)
 
@@ -215,15 +238,8 @@ def filter_junk_and_lines(ink: np.ndarray, norm: np.ndarray, debug: bool = False
         bw = int(stats[i, cv2.CC_STAT_WIDTH])
         bh = int(stats[i, cv2.CC_STAT_HEIGHT])
 
-        # Мелкий шум/отдельные буквы текста
-        if area < 25:
-            continue
-
-        comp_mask = (labels == i).astype(np.uint8) * 255
-
-        # Проверка на совпадение с размерной линией рамки
-        overlap = cv2.bitwise_and(comp_mask, line_mask)
-        if np.count_nonzero(overlap) > 0.5 * area and area < 800:
+        # Отдельные точки. Короткий штрих бледной линии нужен, чтобы контур замкнулся
+        if area < 5:
             continue
 
         # Проверка на полосы штрихкода (высокое соотношение сторон на краю)
@@ -236,53 +252,74 @@ def filter_junk_and_lines(ink: np.ndarray, norm: np.ndarray, debug: bool = False
     return filtered
 
 
+MIN_BOARD_SHARE = 0.02     # доска занимает не меньше этой доли кадра; цифры и глаза мельче
+HATCH_LEVEL = 232         # яркость (бумага — 255), темнее которой пиксель может быть штриховкой
+MIN_POCKET_SHARE = 0.05    # карман — не меньше этой доли доски; толстый штрих мельче
+
+
+def _closed_regions(ink: np.ndarray, k_close: int, k_open: int) -> List[np.ndarray]:
+    """Наружные границы замкнутых фигур; одиночные линии (хвост штриха, выноска, размер) отброшены."""
+    h, w = ink.shape[:2]
+    closed = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_close, k_close)))
+    # Поле в 1 px не даёт рисунку отрезать угол кадра от заливки
+    flood = cv2.copyMakeBorder(closed, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    cv2.floodFill(flood, np.zeros((h + 4, w + 4), np.uint8), (0, 0), 128)
+    enclosed = (flood[1:-1, 1:-1] != 128).astype(np.uint8) * 255
+    enclosed = cv2.morphologyEx(enclosed, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_open, k_open)))
+    return cv2.findContours(enclosed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
+
+
+def _inner_radius(contour: np.ndarray) -> float:
+    """Радиус наибольшей окружности внутри контура, px."""
+    x, y, w, h = cv2.boundingRect(contour)
+    mask = np.zeros((h + 2, w + 2), np.uint8)
+    cv2.drawContours(mask, [contour], -1, 255, -1, offset=(1 - x, 1 - y))
+    return float(cv2.distanceTransform(mask, cv2.DIST_L2, 5).max())
+
+
 def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False, lang: str = None) -> Tuple[np.ndarray, np.ndarray, List[str]]:
     """Замыкание контура, flood-fill снаружи и выделение наружного контура доски."""
     h, w = filtered_ink.shape[:2]
     warnings = []
 
-    # Замыкание разрывов карандаша (морфологическое закрытие)
+    # Разрывы карандаша закрываем всё более крупным ядром
     k_close = max(5, int(max(h, w) * 0.012)) | 1
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_close, k_close))
-    closed = cv2.morphologyEx(filtered_ink, cv2.MORPH_CLOSE, kernel)
-
-    # Flood-fill снаружи от углов
-    flood = closed.copy()
-    f_mask = np.zeros((h + 2, w + 2), np.uint8)
-    cv2.floodFill(flood, f_mask, (0, 0), 128)
-    enclosed = (flood != 128).astype(np.uint8) * 255
-
-    # Поиск контуров
-    contours, _ = cv2.findContours(enclosed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    if not contours:
-        raise ValueError(i18n.t("errors.trace.no_contour", lang))
-
-    valid = []
-    for c in contours:
-        area = cv2.contourArea(c)
-        if area < 1000:
-            continue
-        bx, by, bw, bh = cv2.boundingRect(c)
-        # Касается границ кадра
-        if bx <= 2 or by <= 2 or bx + bw >= w - 2 or by + bh >= h - 2:
-            continue
-        # Слишком прямоугольный (размерная рамка)
-        rect_ratio = area / float(bw * bh)
-        if rect_ratio > 0.94:
-            continue
-        valid.append(c)
-
-    if not valid:
-        # Проверяем, коснулся ли контур границы
-        for c in contours:
-            if cv2.contourArea(c) > 2000:
+    k_open = max(3, int(k_close * 0.8)) | 1
+    outline, touches, seen = None, False, False
+    best_r, best_step = 0.0, None
+    for step in (0.8, 1.25, 2, 3):
+        valid, inks = [], [filtered_ink]
+        while inks:
+            layer = inks.pop()
+            for c in _closed_regions(layer, max(3, int(k_close * step)) | 1, k_open):
+                area = cv2.contourArea(c)
+                if area < MIN_BOARD_SHARE * h * w:
+                    continue
+                seen = True
                 bx, by, bw, bh = cv2.boundingRect(c)
                 if bx <= 2 or by <= 2 or bx + bw >= w - 2 or by + bh >= h - 2:
-                    raise ValueError(i18n.t("errors.trace.contour_touches_border", lang))
-        raise ValueError(i18n.t("errors.trace.no_valid_contour", lang))
+                    touches = True
+                    continue
+                # Прямоугольник — это рамка заготовки или размеров: доска нарисована внутри
+                (_, (rw, rh), _) = cv2.minAreaRect(c)
+                if area / max(1.0, rw * rh) > 0.9:
+                    mask = np.zeros((h, w), np.uint8)
+                    cv2.drawContours(mask, [c], -1, 255, -1)
+                    inner = cv2.erode(mask, np.ones((3 * k_close, 3 * k_close), np.uint8))
+                    inks.append(cv2.bitwise_and(layer, inner))
+                    continue
+                valid.append(c)
+        # Доска — самая «толстая» фигура: полоса между размерными линиями бывает больше по площади.
+        # Ядро крупнее берём, только если с ним замкнулось заметно больше (тело, а не одна голова).
+        for c in valid:
+            r = _inner_radius(c)
+            if r > best_r * (1.0 if step == best_step else 1.25):
+                outline, best_r, best_step = c, r, step
 
-    # Берём наибольший
-    outline = max(valid, key=cv2.contourArea)
+    if outline is None:
+        if touches:
+            raise ValueError(i18n.t("errors.trace.contour_touches_border", lang))
+        raise ValueError(i18n.t("errors.trace.no_valid_contour" if seen else "errors.trace.no_contour", lang))
 
     # Маска контура
     outline_mask = np.zeros((h, w), np.uint8)
@@ -291,50 +328,39 @@ def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False, lang: str 
     return outline, outline_mask, warnings
 
 
-def find_pocket(clean_ink: np.ndarray, outline_contour: np.ndarray, outline_mask: np.ndarray,
+def find_pocket(clean_ink: np.ndarray, norm: np.ndarray, outline_contour: np.ndarray, outline_mask: np.ndarray,
                 debug: bool = False, lang: str = None) -> Tuple[Optional[np.ndarray], List[str]]:
-    """Выделение кармана по локальной плотности штриховки внутри контура доски."""
+    """Выделение кармана по штриховке внутри контура доски.
+
+    Берётся яркость фото, а не маска чернил: бледная штриховка в маску не попадает.
+    """
     h, w = clean_ink.shape[:2]
     warnings = []
     bbox = cv2.boundingRect(outline_contour)
     bw, bh = bbox[2], bbox[3]
 
     # Сжатие маски контура, чтобы отрезать саму наружную линию доски
-    erode_r = max(5, int(min(bw, bh) * 0.04))
+    erode_r = max(3, int(min(bw, bh) * 0.02))
     kernel_erode = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (erode_r * 2 + 1, erode_r * 2 + 1))
     inner_mask = cv2.erode(outline_mask, kernel_erode)
 
-    ink_inside = cv2.bitwise_and(clean_ink, inner_mask)
-
-    # Плотность штриховки (размытие)
-    k_dens = max(11, int(min(bw, bh) * 0.08)) | 1
-    density = cv2.GaussianBlur(ink_inside.astype(np.float32), (k_dens, k_dens), 0)
-    max_d = float(np.max(density))
-
-    if max_d > 8.0:
-        # Порог плотности: плотная штриховка
-        thresh_d = max(6.0, 0.25 * max_d)
-        p_mask = (density > thresh_d).astype(np.uint8) * 255
-
-        # Закрытие крупным ядром
-        k_pclose = max(11, int(min(bw, bh) * 0.08)) | 1
-        kernel_p = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_pclose, k_pclose))
-        p_closed = cv2.morphologyEx(p_mask, cv2.MORPH_CLOSE, kernel_p)
-
-        # Заливка внутренних дыр
-        pf = p_closed.copy()
-        pf_mask = np.zeros((h + 2, w + 2), np.uint8)
-        cv2.floodFill(pf, pf_mask, (0, 0), 128)
-        p_filled = (pf != 128).astype(np.uint8) * 255
-
-        p_conts, _ = cv2.findContours(p_filled, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-        outline_area = cv2.contourArea(outline_contour)
-        valid_p = [c for c in p_conts if 0.02 * outline_area < cv2.contourArea(c) < 0.85 * outline_area]
-        if valid_p:
-            pocket = max(valid_p, key=cv2.contourArea)
-            return pocket, warnings
+    outline_area = cv2.contourArea(outline_contour)
+    # Закрытие сливает соседние штрихи в пятно, раскрытие стирает одиночные линии: остаётся только штриховка
+    side = min(bw, bh)
+    p_mask = ((norm < HATCH_LEVEL) & (inner_mask > 0)).astype(np.uint8) * 255
+    for op, share in ((cv2.MORPH_CLOSE, 0.04), (cv2.MORPH_OPEN, 0.07), (cv2.MORPH_CLOSE, 0.07)):
+        k = max(3, int(side * share)) | 1
+        p_mask = cv2.morphologyEx(p_mask, op, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    p_mask = cv2.bitwise_and(p_mask, inner_mask)
+    p_conts, _ = cv2.findContours(p_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    valid_p = [c for c in p_conts if MIN_POCKET_SHARE * outline_area < cv2.contourArea(c) < 0.85 * outline_area]
+    if valid_p:
+        return max(valid_p, key=cv2.contourArea), warnings
 
     # Fallback: поиск замкнутой внутренней петли
+    # Отступ от края больше: двойной штрих самой доски не должен сойти за петлю
+    e = max(5, int(min(bw, bh) * 0.04)) * 2 + 1
+    ink_inside = cv2.bitwise_and(clean_ink, cv2.erode(outline_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (e, e))))
     k_inner = max(5, int(min(bw, bh) * 0.03)) | 1
     kernel_in = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_inner, k_inner))
     inner_closed = cv2.morphologyEx(ink_inside, cv2.MORPH_CLOSE, kernel_in)
@@ -343,8 +369,7 @@ def find_pocket(clean_ink: np.ndarray, outline_contour: np.ndarray, outline_mask
     cv2.floodFill(p_flood, p_mask, (0, 0), 128)
     inner_filled = (p_flood != 128).astype(np.uint8) * 255
     fb_conts, _ = cv2.findContours(inner_filled, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    outline_area = cv2.contourArea(outline_contour)
-    valid_fb = [c for c in fb_conts if 0.03 * outline_area < cv2.contourArea(c) < 0.85 * outline_area]
+    valid_fb = [c for c in fb_conts if MIN_POCKET_SHARE * outline_area < cv2.contourArea(c) < 0.85 * outline_area]
     if valid_fb:
         pocket = max(valid_fb, key=cv2.contourArea)
         warnings.append(i18n.t("trace.warn.pocket_fallback", lang))
@@ -403,6 +428,46 @@ def resample_arc_length(pts: np.ndarray, step_mm: float = 1.0) -> np.ndarray:
     return np.column_stack([sampled_x, sampled_y])
 
 
+def largest_polygon(geom) -> Polygon:
+    """Самый большой многоугольник; make_valid вкладывает MultiPolygon в коллекцию."""
+    if geom.geom_type == "Polygon":
+        return geom
+    return max((largest_polygon(g) for g in getattr(geom, "geoms", [])), key=lambda p: p.area, default=Polygon())
+
+
+POCKET_R = (11.0, 10.5)     # дно со скруглением 6.35 режет фреза D19.05 (R9.53), миллиметр — запас на узкие места
+
+
+def pocket_radius(pocket_pts: List[List[float]]) -> Tuple[float, float]:
+    """-> (скругление выступов, доля площади, которая после него остаётся одним карманом).
+
+    Скругление стирает всё, что уже двух радиусов, поэтому берётся наибольшее, при котором цело 90 %.
+    """
+    poly = Polygon(pocket_pts).buffer(0)
+    best = (POCKET_R[-1], 0.0)
+    for r in POCKET_R:
+        kept = largest_polygon(poly.buffer(-r).buffer(r)).area / poly.area if poly.area else 0.0
+        if kept >= 0.9:
+            return r, kept
+        if kept > best[1]:
+            best = (r, kept)
+    return best
+
+
+TIP_R = 5.0     # tip_r в шаблоне .scad
+
+
+def drop_thin_parts(outline_pts: List[List[float]]) -> Tuple[List[List[float]], float]:
+    """-> (контур без кусков, которые скругление tip_r отрывает от доски, доля потерянной площади)."""
+    poly = Polygon(outline_pts).buffer(0)
+    core = poly.buffer(-TIP_R)
+    if core.geom_type == "Polygon" or core.is_empty:
+        return outline_pts, 0.0
+    body = largest_polygon(largest_polygon(core).buffer(TIP_R * 1.2).intersection(poly))
+    ring = shapely.geometry.polygon.orient(body, sign=1.0).exterior.coords
+    return [[round(x, 3), round(y, 3)] for x, y in list(ring)[:-1]], 1.0 - body.area / poly.area
+
+
 def clean_and_simplify_contour(pts_mm: np.ndarray, rdp_tolerance: float = 0.3,
                                max_points: int = 400, strength: float = 1.0) -> List[List[float]]:
     """Периодическое сглаживание, ресемплинг, RDP-упрощение, ориентация CCW и валидация через shapely."""
@@ -415,9 +480,7 @@ def clean_and_simplify_contour(pts_mm: np.ndarray, rdp_tolerance: float = 0.3,
     # 3. Формирование полигона в Shapely
     poly = Polygon(resampled)
     if not poly.is_valid:
-        poly = shapely.validation.make_valid(poly)
-        if hasattr(poly, "geoms"):
-            poly = max(poly.geoms, key=lambda g: g.area)
+        poly = largest_polygon(shapely.validation.make_valid(poly))
 
     # 4. RDP-упрощение с адаптивным подбором допуска до <= max_points
     tol = rdp_tolerance
@@ -444,6 +507,10 @@ def transform_contours(outline_c: np.ndarray, pocket_c: Optional[np.ndarray],
         raise ValueError(i18n.t("errors.trace.bad_bbox", lang))
 
     target_w, target_h = float(spec.size_mm[0]), float(spec.size_mm[1])
+    # Задана одна сторона: вторая берётся из пропорций рисунка
+    target_w = target_w or target_h * bw / bh
+    target_h = target_h or target_w * bh / bw
+    spec.size_mm = [round(target_w, 2), round(target_h, 2)]
     scale_x = target_w / float(bw)
     scale_y = target_h / float(bh)
 
@@ -577,7 +644,7 @@ rim_w = {rim_w};             // [6:1:40]
 // Глубина кармана, мм
 pocket_depth = {pocket_depth}; // [4:0.5:20]
 // Скругление выступов кармана в плане, мм
-pocket_r = 12;               // [6:0.5:40]
+pocket_r = {pocket_r};               // [6:0.05:40]
 
 /* [Hidden] */
 export = "";
@@ -644,8 +711,8 @@ module model() {{
 function messages() = concat(
     (pocket_depth > thick - 3)
         ? [["error", "TOO_DEEP", str("глубина отсека ", pocket_depth, " оставляет дну меньше 3 мм при высоте ", thick)]] : [],
-    (max(size_x, size_y) + 20 > min(blank_x, blank_y))
-        ? [["error", "BLANK_SMALL", str("доска ", max(size_x, size_y), " мм не помещается в заготовку ", blank_x, " x ", blank_y, " с полями 10 мм")]] : []
+    (size_x + 20 > blank_x || size_y + 20 > blank_y)
+        ? [["error", "BLANK_SMALL", str("доска ", size_x, " x ", size_y, " мм не помещается в заготовку ", blank_x, " x ", blank_y, " с полями 10 мм")]] : []
 );
 function has_error() = len([for (m = messages()) if (m[0] == "error") m]) > 0;
 
@@ -715,6 +782,7 @@ def generate_scad(trace_result: TraceResult, spec: SketchSpec) -> str:
         rim_w=round(rim_w, 1),
         pocket_depth=spec.pocket_depth_mm,
         bowl_r=spec.bowl_r_mm,
+        pocket_r=("%g" % pocket_radius(trace_result.pocket_pts)[0]) if has_pocket else 12,
         outline_points_str=outline_points_str,
         pocket_pts_definition=pocket_pts_definition,
         feature_region_module=feature_region_module,
@@ -777,7 +845,7 @@ DO NOT output code. Output ONLY valid JSON matching this exact schema:
 
 {
   "rotate_deg": 0|90|180|270,
-  "outline_size_mm": [w, h],
+  "outline_size_mm": [w|null, h|null],
   "units_detected": "mm"|"inch",
   "thickness_mm": number|null,
   "pocket_depth_mm": number|null,
@@ -794,14 +862,17 @@ DO NOT output code. Output ONLY valid JSON matching this exact schema:
 Rules:
 - rotate_deg: rotation angle needed to make the drawing and text upright (0, 90, 180, or 270).
   Use 90 if rotating 90 degrees counter-clockwise (270 clockwise) makes it upright.
-- outline_size_mm: overall bounding box dimensions stated on the drawing. If only one square dimension is given (e.g. 200 MM), use [200, 200].
-- units_detected: "mm" or "inch". If units are inches, convert them to mm in outline_size_mm, thickness_mm, and pocket_depth_mm.
+- outline_size_mm: [width, height] of the figure that is cut out, as it stands after rotate_deg.
+  A plain rectangle drawn around a figure is the blank, not the figure: do not use its size, mention it in assumptions.
+  Give null for a side that has no dimension of its own. If the drawing says one size for both sides, repeat it.
+- units_detected: "mm" or "inch". Always convert to mm (from cm and inches) in outline_size_mm, thickness_mm, and pocket_depth_mm.
 - Missing values should be null and explained in assumptions.
 - Do NOT output markdown code fences (```json). Output ONLY the raw JSON object.
 """
 
 
 def _read_image_b64(image_path: str) -> Tuple[str, str]:
+    """Фото для отправки: JPEG без метаданных (координат съёмки)."""
     with open(image_path, "rb") as f:
         return "image/jpeg", photo.clean_jpeg_b64(f.read())
 
@@ -814,14 +885,16 @@ def _spec_from_content(content: str, lang: str = None) -> SketchSpec:
     data = json.loads(content)
     parsed = LLMSketchSpec.model_validate(data)
 
-    # Перевод дюймов в мм если нужно
-    mult = 25.4 if parsed.units_detected == "inch" else 1.0
-    size_mm = [s * mult for s in parsed.outline_size_mm]
-
-    thick = (parsed.thickness_mm * mult) if parsed.thickness_mm else 22.0
-    p_depth = (parsed.pocket_depth_mm * mult) if parsed.pocket_depth_mm else 12.0
+    # Дюймы переводит в мм сама модель, так велит промпт
+    size = (list(parsed.outline_size_mm or []) + [None, None])[:2]
+    size_mm = [float(s) if s and s > 0 else 0.0 for s in size]
+    thick = parsed.thickness_mm or 22.0
+    p_depth = parsed.pocket_depth_mm or 12.0
 
     assumptions = list(parsed.assumptions)
+    if not any(size_mm):
+        size_mm = [200.0, 200.0]
+        assumptions.append(i18n.t("trace.assume.size", lang))
     if not parsed.thickness_mm:
         assumptions.append(i18n.t("trace.assume.thickness", lang))
     if not parsed.pocket_depth_mm:
@@ -928,7 +1001,7 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
     ink_mask, norm_gray = extract_ink_mask(img_upright, thresh_method=spec.threshold_method, debug=debug)
 
     # 3. Фильтрация мусора
-    filtered_ink = filter_junk_and_lines(ink_mask, norm_gray, debug=debug)
+    filtered_ink = filter_junk(ink_mask, debug=debug)
 
     if debug:
         cv2.imwrite(os.path.join(out_dir, "debug_01_norm.png"), norm_gray)
@@ -951,7 +1024,7 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
         return result
 
     # 5. Карман
-    pocket_c, w_pock = find_pocket(filtered_ink, outline_c, outline_mask, debug=debug, lang=lang)
+    pocket_c, w_pock = find_pocket(filtered_ink, norm_gray, outline_c, outline_mask, debug=debug, lang=lang)
     result.warnings.extend(w_pock)
 
     # 6. Масштабирование, сглаживание, RDP-упрощение
@@ -966,6 +1039,25 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
         result.success = False
         result.errors.append(str(e))
         return result
+
+    outline_pts, lost = drop_thin_parts(outline_pts)
+    if lost > 0:
+        # Без отрезанного куска центр сместился, а контракт .scad ждёт изделие в (0, 0)
+        x0, y0, x1, y1 = Polygon(outline_pts).bounds
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        outline_pts, pocket_pts = ([[round(x - cx, 3), round(y - cy, 3)] for x, y in pts]
+                                   for pts in (outline_pts, pocket_pts))
+        result.outline_pts, result.pocket_pts = outline_pts, pocket_pts
+        result.warnings.append(i18n.t("trace.warn.thin_part", lang, width=2 * TIP_R, lost=100 * lost))
+    if pocket_pts:
+        r, kept = pocket_radius(pocket_pts)
+        if kept < 0.5:
+            result.pocket_pts = pocket_pts = []
+            result.warnings.append(i18n.t("trace.warn.pocket_too_narrow", lang, width=2 * r))
+        elif kept < 0.9:
+            result.warnings.append(i18n.t("trace.warn.pocket_shrunk", lang, lost=100 * (1 - kept), width=2 * r))
+
+    result.size_mm = list(spec.size_mm)
 
     # 7. Валидация геометрии
     blank_x = math.ceil((spec.size_mm[0] + 40.0) / 10.0) * 10.0

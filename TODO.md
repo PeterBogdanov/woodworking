@@ -71,6 +71,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] Saving the roundover bit in the Library tab erased its role, because the form did not know it
 - [x] The message about a successful import is shown in the error style
 - [x] The example job `clamp-test` (shape `board_v3`) does not build: pocket 1 has no area left after filleting
+- [x] Tracing of hand-drawn sketches: the dark table was taken for the board, a thick line for a pocket, ruled paper broke the outline, a narrow pocket vanished without a word, a long board did not fit its own blank, inches were converted twice
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement

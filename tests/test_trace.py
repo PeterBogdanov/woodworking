@@ -23,6 +23,6 @@ def test_trace_sample():
     with open(os.path.join(out_dir, "trace.json"), "r") as f:
         data = json.load(f)
     assert data.get("outline_pts"), "No outline points"
-    # Expect a warning about min wall (since sample may be thin)
-    warnings = data.get("warnings", [])
-    assert any("min_wall" in w.lower() for w in warnings), "Expected min wall warning not found"
+    # The hatched pocket is read whole and keeps its distance to the edge
+    assert data["pocket_pts"] and data["metrics"]["pocket_area_cm2"] > 40
+    assert data["metrics"]["measured_min_wall_mm"] >= 10
