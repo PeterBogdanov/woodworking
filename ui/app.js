@@ -1763,9 +1763,18 @@ async function loadSketchModels() {
     restoreSelect(sel, prev);
     // one model is no choice
     sel.closest('label').hidden = $('#sketch-refresh-models').hidden = sketchState.models.length === 1;
+    showSketchModelHint();
   } catch (e) {
     console.error('Ошибка загрузки моделей скетча:', e);
   }
+}
+
+/* Where the photo goes, and what the free service may do with it. */
+function showSketchModelHint() {
+  var id = $('#sketch-model').value;
+  var m = sketchState.models.filter(function (x) { return x.id === id; })[0];
+  $('#sketch-model-hint').textContent = !m ? '' :
+    t('sketch.modelHint', { host: m.host }) + (m.free ? ' ' + t('sketch.freeHint') : '');
 }
 
 function initSketch() {
@@ -1792,6 +1801,7 @@ function initSketch() {
   var cropReset = $('#sketch-crop-reset');
   var crop = window.BoardcamCrop.mount($('#sketch-crop'), function (whole) { cropReset.hidden = whole; });
   cropReset.addEventListener('click', function (e) { e.stopPropagation(); crop.reset(); });
+  $('#sketch-model').addEventListener('change', showSketchModelHint);
 
   function resetImage() {
     sketchState.image = null;

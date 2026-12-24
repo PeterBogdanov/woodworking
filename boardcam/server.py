@@ -346,9 +346,6 @@ def make_handler(root, user_jobs_dir=None):
                             "params": params})
             return out
 
-        def _get_deepseek_key(self):
-            return os.getenv("DEEPSEEK_API_KEY", "")
-
         def _shapes_mtime(self, q):
             from . import sketch
             if "name" in q:
@@ -374,7 +371,7 @@ def make_handler(root, user_jobs_dir=None):
 
         def _sketch_models(self):
             from . import sketch
-            return self._json(sketch.get_available_models(self._get_deepseek_key(), self.lang))
+            return self._json(sketch.get_available_models(sketch.api_keys()))
 
         def _sketch_process(self):
             from . import sketch
@@ -388,7 +385,7 @@ def make_handler(root, user_jobs_dir=None):
             open_scad = bool(b.get("open_scad", True))
             prompt = b.get("prompt")
             try:
-                raw_code = sketch.call_vision(img, prompt, b.get("model"), self._get_deepseek_key(), self.lang)
+                raw_code = sketch.call_vision(img, prompt, b.get("model"), sketch.api_keys(), self.lang)
             except Exception as e:
                 raise ApiError(500, "errors.sketch.recognition", {"err": str(e)})
 

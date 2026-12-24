@@ -53,7 +53,7 @@ def test_sketch_is_sent_without_metadata():
 
     url = "data:image/jpeg;base64," + base64.b64encode(_phone_photo()).decode()
     with mock.patch("urllib.request.urlopen", fake):
-        assert sketch.call_vision(url, "", None, "sk-test") == "ok"
+        assert sketch.call_vision(url, "", None, {"deepseek": "sk-test"}) == "ok"
     out = sent[0]["messages"][0]["content"][0]["image_url"]["url"]
     _assert_clean(base64.b64decode(out.split(",", 1)[1]))
 
@@ -61,7 +61,7 @@ def test_sketch_is_sent_without_metadata():
 def test_unreadable_picture_is_not_sent():
     with mock.patch("urllib.request.urlopen", side_effect=AssertionError("sent")):
         with pytest.raises(RuntimeError):
-            sketch.call_vision("aGVsbG8=", "", None, "sk-test")
+            sketch.call_vision("aGVsbG8=", "", None, {"deepseek": "sk-test"})
 
 
 def test_trace_reads_the_photo_without_metadata(tmp_path):

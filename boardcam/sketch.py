@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 import urllib.error
 
@@ -68,23 +69,50 @@ def _clean_b64(b64_str: str) -> str:
     return b64_str.strip()
 
 
-MODEL = "deepseek-flash"
+MODEL = "deepseek-flash"      # модель по умолчанию
+
+PROVIDERS = {
+    "deepseek": {"url": "https://api.deepseek.com/v1/chat/completions", "env": "DEEPSEEK_API_KEY", "free": False},
+    "gemini": {"url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+               "env": "GEMINI_API_KEY", "free": True},
+    "openrouter": {"url": "https://openrouter.ai/api/v1/chat/completions", "env": "OPENROUTER_API_KEY", "free": True},
+}
+
+# (модель, провайдер, имя, дополнительные поля запроса). Без "low" Gemini думает дольше таймаута.
+MODELS = [
+    (MODEL, "deepseek", "DeepSeek Flash", {}),
+    ("gemini-helium", "gemini", "Gemini Helium", {"reasoning_effort": "low"}),
+    ("gemini-3.8-flash", "gemini", "Gemini 3.8 Flash", {"reasoning_effort": "low"}),
+    ("nvidia/nemotron-3.5-super-vl:free", "openrouter", "Nemotron 3.5 Super VL", {}),
+    ("google/gemma-4-31b-it:free", "openrouter", "Gemma 4 31B", {}),
+]
 
 
-def get_available_models(deepseek_api_key: str = "", lang: str = None) -> list:
-    """Модели, которые читают скетч. Без ключа список пуст."""
-    if not deepseek_api_key:
-        return []
-    return [{"id": MODEL, "name": i18n.t("models.deepseek_remote", lang), "provider": "deepseek", "is_default": True}]
+def api_keys() -> dict:
+    """Ключи провайдеров из окружения; без ключа провайдера в словаре нет."""
+    return {name: os.environ[p["env"]] for name, p in PROVIDERS.items() if os.environ.get(p["env"])}
 
 
-def call_vision(image_base64: str, prompt: str, model_name: str = None, deepseek_api_key: str = "", lang: str = None) -> str:
-    """Отправляет фото скетча в DeepSeek и возвращает OpenSCAD код."""
+def get_available_models(keys: dict) -> list:
+    """Модели, которые читают скетч: только те, к которым есть ключ."""
+    out = [{"id": mid, "name": name, "provider": prov, "host": urllib.parse.urlsplit(PROVIDERS[prov]["url"]).netloc,
+            "free": PROVIDERS[prov]["free"], "is_default": False}
+           for mid, prov, name, _ in MODELS if keys.get(prov)]
+    if out:
+        out[0]["is_default"] = True
+    return out
+
+
+def call_vision(image_base64: str, prompt: str, model_name: str = None, keys: dict = None, lang: str = None) -> str:
+    """Отправляет фото скетча выбранной модели и возвращает OpenSCAD код."""
     model_name = model_name or MODEL
-    if model_name != MODEL:
+    known = [m for m in MODELS if m[0] == model_name]
+    if not known:
         raise RuntimeError(i18n.t("errors.sketch.unknown_model", lang, model=model_name))
-    if not deepseek_api_key:
-        raise RuntimeError(i18n.t("errors.sketch.no_api_key", lang))
+    _, provider, title, extra = known[0]
+    key = (keys or {}).get(provider)
+    if not key:
+        raise RuntimeError(i18n.t("errors.sketch.no_api_key", lang, env=PROVIDERS[provider]["env"]))
     try:
         clean = photo.clean_jpeg_b64(base64.b64decode(_clean_b64(image_base64)))
     except ValueError as e:
@@ -100,15 +128,21 @@ def call_vision(image_base64: str, prompt: str, model_name: str = None, deepseek
                     {"type": "text", "text": prompt or PROMPT}
                 ]
             }
-        ]
+        ],
+        **extra
     }
-    req = urllib.request.Request("https://api.deepseek.com/v1/chat/completions", data=json.dumps(payload).encode("utf-8"),
-                                 headers={"Authorization": f"Bearer {deepseek_api_key}", "Content-Type": "application/json"},
+    req = urllib.request.Request(PROVIDERS[provider]["url"], data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                                  method="POST")
-    with urllib.request.urlopen(req, timeout=180) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code in (429, 503):
+            raise RuntimeError(i18n.t("errors.sketch.busy", lang, model=title, code=e.code))
+        raise
     u = data.get("usage") or {}
-    print(f"[DeepSeek] токены: prompt={u.get('prompt_tokens')}, completion={u.get('completion_tokens')}, всего={u.get('total_tokens')}", flush=True)
+    print(f"[{title}] токены: prompt={u.get('prompt_tokens')}, completion={u.get('completion_tokens')}, всего={u.get('total_tokens')}", flush=True)
     return data["choices"][0]["message"]["content"]
 
 
