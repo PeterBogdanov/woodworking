@@ -1,0 +1,47 @@
+{
+ "schema": 1,
+ "note": "Laser module and presets. Only numbers with a source are here. Change this file after measuring on the machine; `kerf` (mm) may be added to a mode, then the program uses it instead of the spot.",
+ "module": {
+  "name": "J Tech Photonics 34W PRO 2-in-1",
+  "wavelength_nm": 445,
+  "source": "jtechphotonics.com, product page of the 34W PRO 2-in-1 Laser Head, read 2026-12-24"
+ },
+ "modes": [
+  {
+   "id": "full",
+   "title": "Full power, 34 W",
+   "title_ru": "Полная мощность, 34 Вт",
+   "watts": 34,
+   "spot": [0.15, 0.25]
+  },
+  {
+   "id": "half",
+   "title": "Half power, 17 W",
+   "title_ru": "Половинная мощность, 17 Вт",
+   "watts": 17,
+   "spot": [0.15, 0.15]
+  }
+ ],
+ "s_max": 1000,
+ "s_aim": 2,
+ "focus_gap": 6.35,
+ "min_gap": 3.175,
+ "head_clearance": 89.0,
+ "head_note": "focus_gap: the 1/4 inch focus gauge; min_gap: 1/8 inch under the head (both from the Onefinity forum). head_clearance: distance from the beam to the edge of the head, NOT measured: half of the longest side of the 7 x 6 x 4 inch head. Measure it on the machine and replace.",
+ "presets": [
+  {
+   "id": "plywood-6-cut",
+   "title": "Plywood 1/4 inch (6.35 mm), cut in one pass",
+   "title_ru": "Фанера 1/4 дюйма (6,35 мм), рез за один проход",
+   "op": "cut",
+   "material": "plywood",
+   "thickness": 6.35,
+   "mode": "full",
+   "power": 100,
+   "speed": 508,
+   "passes": 1,
+   "verified": false,
+   "source": "J Tech Photonics, product page of the 34W PRO 2-in-1: cuts 1/4 inch plywood in a single pass, tested at 20 inches per minute"
+  }
+ ]
+}

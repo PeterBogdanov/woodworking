@@ -22,6 +22,9 @@
   POST /api/sheet/generate        то же тело -> раскладка и ответ как у /api/generate
   POST /api/surface               торцовка   -> прогон out/surface/<stamp>
   POST /api/relief                рельеф из фото -> прогон out/relief/<stamp>
+  GET  /api/laser                 лазер: data/laser.json и пределы полей
+  POST /api/laser                 рез, линии, заливка, тестовая сетка -> прогон out/laser/<stamp>; preview: true -
+                                  только картинка; при ошибках проверки ok = false и ничего не записано
   GET  /api/runs                  список прогонов (новые первыми); kind = relief | surface у прогонов без задания,
                                   preview - адрес картинки прогона или null
   GET  /api/runs/<job>/<stamp>    design.json прогона
@@ -283,6 +286,8 @@ def make_handler(root, user_jobs_dir=None):
                 return self._section(q)
             if method == "POST" and parts == ["api", "relief"]:
                 return self._relief()
+            if method in ("GET", "POST") and parts == ["api", "laser"]:
+                return self._laser(method)
             raise ApiError(404, "errors.http.not_found")
 
         def _page(self):
@@ -1028,6 +1033,18 @@ def make_handler(root, user_jobs_dir=None):
                 },
                 "preview": "\n".join(rough_nc.splitlines()[:40]),
             }))
+
+        def _laser(self, method):
+            from .laser import plan as laserplan
+            from .laser.library import LaserError
+            try:
+                if method == "GET":
+                    return self._json(laserplan.describe(paths.library_dirs(root), self._lib().machine))
+                made = laserplan.make(self._body(), root, self._lib(), art_dir, lang=self.lang)
+            except LaserError as e:
+                raise ApiError(400, e.code, e.params)
+            run = self._run_answer("laser", made.run) if made.run else {}
+            return self._json(dict(run, **made.answer))
 
         def _runs(self, rest):
             if not rest:
