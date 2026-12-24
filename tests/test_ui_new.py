@@ -69,7 +69,7 @@ def test_new_look(tmp_path):
     assert out["leftBehind"] == ["job-plan", "job-generate"]
     assert out["blank"] == ["blank_x", "blank_y", "blank_thick"]
     # so have the fields of surfacing and relief; a sketch is a way to begin a job, not a tab
-    assert out["leftOut"] == [[], []]
+    assert out["leftOut"] == [[], [], []]
     assert out["theme"] == ["light", "light", True, 2]
     assert out["ways"] == [False, True, False]
     assert out["sketch"] == [True, False, True, "Hand-drawn sketch"] and out["returned"]
@@ -185,6 +185,30 @@ def test_a_traced_sketch_is_checked_before_the_shape_is_made(tmp_path):
     # no answer from the model: the outline is there, the sizes are typed
     assert out["unread"][0] and "busy" in out["unread"][1] and out["unread"][2:] == [4, False]
     assert out["byHand"] == [0, True, ""]
+
+
+@node_only
+def test_laser_tab(tmp_path):
+    out = _page(tmp_path, "new", "laser")
+    with open(os.path.join(ROOT, "locales", "en.json"), encoding="utf-8") as f:
+        text = json.load(f)["strings"]
+    # the page does not suggest power and speed, and nothing is sent without them or without a drawing
+    assert out["empty"] == ["", "", "half"]
+    assert out["noPower"] == [0, "laser-power"] and out["noText"] == [0, text["laser.ui.needText"]]
+    source = {"kind": "text", "text": "Ok", "size": 20, "angle": 0}
+    assert out["fill"] == {"op": "fill", "blank": [200, 200, 6], "mode": "half", "passes": 1, "keepouts": [], "material": "",
+                           "source": source, "power": 30, "speed": 3000, "fill": {"angle": 0}}
+    # an edit takes the program away, a program that failed the check is not offered and the reason is shown
+    make = "laser-generate "
+    assert out["main"] == ["laser-download /runs/laser/s/nc/01.nc", make, False, make]
+    assert text["laser.lint.g0_beam"].format(ln=7, n=1) in out["reason"]
+    # settings bring their numbers; the width of the cut is sent only when it is typed
+    cut = out["cut"]
+    assert (cut["preset"], cut["mode"], cut["power"], cut["speed"], cut["blank"][2]) == ("plywood-6-cut", "full", 100, 508, 6.35)
+    assert not {"kerf", "bridges", "fill"} & set(cut)
+    assert out["hidden"] == [False, False, True]
+    assert out["grid"]["grid"] == {"powers": [10, 20, 30, 40, 50], "speeds": [1000, 2000, 3000, 4000], "cell": 10, "gap": 5,
+                                   "squares": ["fill"]} and "power" not in out["grid"]
 
 
 @node_only

@@ -40,4 +40,4 @@ Makita RT0701C сломана; в `data/machine.json` она остаётся в
 
 ## В планах
 
-- Лазерный модуль, когда появятся деньги.
+- Лазерный модуль: [Onefinity J Tech 34W 2-in-1](https://www.onefinitycnc.com/product-page/onefinity-j-tech-34w-laser-2-in-1-laser), выбран 2026-12-24, ещё не куплен ([laser_ru.md](laser_ru.md)).

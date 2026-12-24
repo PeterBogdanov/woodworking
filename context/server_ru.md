@@ -10,6 +10,7 @@
 - POST /api/clamps — состояние каждого прижима задания (selection/clamps.py), без подбора фрез для карманов
 - POST /api/plan, /api/generate
 - POST /api/relief, /api/surface — сохраняются как прогоны `out/relief/<stamp>/`, `out/surface/<stamp>/` (jobs/direct.py); в ответе ссылки на их файлы
+- GET, POST /api/laser — модуль и пределы; программа для лазера, пишется в `out/laser/<stamp>/` (docs/laser_ru.md). Ошибка линтера: `ok` false, ничего не записано
 - POST /api/sheet/layout, /api/sheet/generate — разные задания на одной заготовке
 - GET /api/runs (`kind` = relief | surface у прогона без задания), /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
 - GET /api/thumb.svg?job= | ?shape=&preset= | ?art= — маленькая картинка для списков; 422 `thumb.notBuilt` {why}, если задание не строится

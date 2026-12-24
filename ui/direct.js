@@ -1,4 +1,4 @@
-/* ui/direct.js — surfacing and relief in the new look, laid out like a job: the drawing on the left, the fields on the
+/* ui/direct.js — surfacing, relief and laser in the new look, laid out like a job: the drawing on the left, the fields on the
    right, one main button at the bottom. It only moves the elements of index.html; the calculation, the checks and the
    gate of the downloads stay in app.js, which says with the event `direct` that a result has appeared or is void. */
 (function () {
@@ -13,6 +13,7 @@ window.BoardcamDirect = function (opt) {
     return label;
   }
   function grid(fields) { return h('div', { class: fields.length === 3 ? 'grid2 n-three' : 'grid2' }, fields.map(field)); }
+  function part(id) { return $('#laser-' + id); }
   function hint(key) { return text('p', key, 'hint'); }
 
   /* o.views: [{title, hint, node}], the first one is the blank, the others belong to the result. */
@@ -22,7 +23,7 @@ window.BoardcamDirect = function (opt) {
     var tabs = o.views.map(function (v, i) {
       return h('button', { type: 'button', 'data-i18n': v.title, onclick: function () { view = i; draw(); } });
     });
-    var clamps = more('new.clamps', [hint('relief.keepoutsHint'), $('#' + o.clamps)]);
+    var clamps = more('new.clamps', [hint(o.clampsHint || 'relief.keepoutsHint'), $('#' + o.clamps)]);
     links.forEach(function (a, i) { a.className = 'btn primary'; if (o.names) a.setAttribute('data-i18n', o.names[i]); });
     var work = h('div', { class: 'n-work' }, [
       h('div', { class: 'n-canvas' }, [
@@ -62,6 +63,14 @@ window.BoardcamDirect = function (opt) {
     body: [hint('surface.description'), text('h3', 'new.blankSize'), grid([['surf-width', 'new.blankX'], ['surf-height', 'new.blankY']]),
       text('h3', 'new.toCut'), grid([['surf-depth', 'new.cutDepth'], ['surf-step', 'new.cutStep']]), field('surf-tool'),
       more('new.more.surface', field('surf-overlap'))]
+  });
+  page('laser', {
+    make: 'laser-generate', card: 'laser-result-card', links: ['laser-download'], error: 'laser-error', status: 'laser-status', clamps: 'laser-keepouts',
+    clampsHint: 'laser.ui.clampsHint',
+    views: [{ title: 'new.view.blank', hint: 'surface.layoutHint', node: $('#laser-layout') }, { title: 'laser.ui.burn', node: $('#laser-picture') }],
+    body: [$('#laser-about')].concat(['what', 'source-box', 'src-text', 'src-art', 'src-shape'].map(part), text('h3', 'new.blankSize'), part('blank'),
+      text('h3', 'laser.ui.beamTitle'), ['head', 'beam', 'grid-values', 'hatching', 'cutting'].map(part),
+      text('h3', 'laser.ui.placeTitle'), part('place'), $('#laser-place-hint'), part('turn'), part('wood'))
   });
   page('relief', {
     make: 'relief-generate', card: 'relief-result-card', links: ['relief-download-rough-nc', 'relief-download-finish-nc'], names: ['new.downloadRough', 'new.downloadFinish'],

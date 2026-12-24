@@ -26,6 +26,7 @@
     <button type="button" class="tab" data-tab="sketch" data-i18n="nav.sketch"></button>
     <button type="button" class="tab" data-tab="surface" data-i18n="nav.surface"></button>
     <button type="button" class="tab" data-tab="relief" data-i18n="nav.relief"></button>
+    <button type="button" class="tab" data-tab="laser" data-i18n="nav.laser"></button>
     <button type="button" class="tab" data-tab="library" data-i18n="nav.library"></button>
     <button type="button" class="tab" data-tab="runs" data-i18n="nav.runs"></button>
   </nav>
@@ -387,6 +388,106 @@
   </div>
 </section>
 
+<!-- ===== Лазер ===== -->
+<section id="tab-laser" hidden>
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <div class="card-head"><h2 data-i18n="nav.laser"></h2></div>
+        <p class="hint" id="laser-about" data-i18n="laser.ui.about"></p>
+        <div class="grid2" id="laser-what">
+          <label><span data-i18n="laser.ui.what"></span><select id="laser-op"><option value="fill" data-i18n="laser.ui.op.fill"></option><option value="line" data-i18n="laser.ui.op.line"></option><option value="cut" data-i18n="laser.ui.op.cut"></option><option value="grid" data-i18n="laser.ui.op.grid"></option></select></label>
+        </div>
+        <div class="grid2" id="laser-source-box" data-laser="fill line cut">
+          <label><span data-i18n="laser.ui.source"></span><select id="laser-source"><option value="text" data-i18n="laser.ui.src.text"></option><option value="art" data-i18n="laser.ui.src.art"></option><option value="shape" data-i18n="laser.ui.src.shape"></option></select></label>
+        </div>
+        <div class="grid2" id="laser-src-text" data-laser="src-text">
+          <label><span data-i18n="laser.ui.text"></span><input type="text" id="laser-text" autocomplete="off" maxlength="200"></label>
+          <label><span data-i18n="laser.ui.textSize"></span><input type="number" id="laser-text-size" value="20" min="1" max="500" step="any"></label>
+          <label><span data-i18n="laser.ui.font"></span><input type="text" id="laser-font" autocomplete="off" list="engrave-fonts" placeholder="Liberation Sans:style=Bold"></label>
+        </div>
+        <div class="grid2" id="laser-src-art" data-laser="src-art">
+          <div><button type="button" class="btn" id="laser-art-choose" data-i18n="laser.ui.chooseFile"></button><input type="file" id="laser-art-file" accept=".svg,.dxf" hidden></div>
+          <label><span data-i18n="laser.ui.artSize"></span><input type="number" id="laser-art-size" data-optional min="1" max="2000" step="any"></label>
+          <small class="hint" id="laser-art-status"></small>
+        </div>
+        <div class="grid2" id="laser-src-shape" data-laser="src-shape">
+          <label><span data-i18n="laser.ui.shape"></span><select id="laser-shape"></select></label>
+          <label><span data-i18n="laser.ui.shapePreset"></span><select id="laser-shape-preset"></select></label>
+        </div>
+        <div class="grid2" id="laser-blank">
+          <label><span data-i18n="laser.ui.blankX"></span><input type="number" id="laser-w" value="200" min="1" step="any"></label>
+          <label><span data-i18n="laser.ui.blankY"></span><input type="number" id="laser-h" value="200" min="1" step="any"></label>
+          <label><span data-i18n="laser.ui.blankZ"></span><input type="number" id="laser-z" value="6" min="0.1" max="200" step="any"></label>
+        </div>
+        <div class="grid2" id="laser-place">
+          <label><span data-i18n="laser.ui.x"></span><input type="number" id="laser-x" data-optional min="-2000" max="2000" step="any"></label>
+          <label><span data-i18n="laser.ui.y"></span><input type="number" id="laser-y" data-optional min="-2000" max="2000" step="any"></label>
+        </div>
+        <p class="hint" id="laser-place-hint" data-i18n="laser.ui.placeHint"></p>
+        <div class="grid2" id="laser-turn" data-laser="fill line cut">
+          <label><span data-i18n="laser.ui.angle"></span><input type="number" id="laser-angle" value="0" min="-360" max="360" step="any"></label>
+        </div>
+        <div class="grid2" id="laser-head">
+          <label><span data-i18n="laser.ui.mode"></span><select id="laser-mode"></select></label>
+          <label><span data-i18n="laser.ui.passes"></span><input type="number" id="laser-passes" value="1" min="1" max="50" step="1"></label>
+        </div>
+        <div class="grid2" id="laser-beam" data-laser="fill line cut">
+          <label><span data-i18n="laser.ui.preset"></span><select id="laser-preset"></select></label>
+          <label><span data-i18n="laser.ui.power"></span><input type="number" id="laser-power" min="1" max="100" step="any"></label>
+          <label><span data-i18n="laser.ui.speed"></span><input type="number" id="laser-speed" min="10" step="any"></label>
+        </div>
+        <div class="grid2" id="laser-grid-values" data-laser="grid">
+          <label><span data-i18n="laser.ui.powers"></span><input type="text" id="laser-powers" autocomplete="off" value="10, 20, 30, 40, 50"></label>
+          <label><span data-i18n="laser.ui.speeds"></span><input type="text" id="laser-speeds" autocomplete="off" value="1000, 2000, 3000, 4000"></label>
+          <label><span data-i18n="laser.ui.cell"></span><input type="number" id="laser-cell" value="10" min="5" max="50" step="any"></label>
+          <label><span data-i18n="laser.ui.gap"></span><input type="number" id="laser-gap" value="5" min="1" max="50" step="any"></label>
+          <label class="chk"><input type="checkbox" id="laser-square-fill" checked><span data-i18n="laser.ui.squareFill"></span></label>
+          <label class="chk"><input type="checkbox" id="laser-square-cut"><span data-i18n="laser.ui.squareCut"></span></label>
+        </div>
+        <div class="grid2" id="laser-hatching" data-laser="fill grid">
+          <label><span data-i18n="laser.ui.step"></span><input type="number" id="laser-step" data-optional min="0.05" max="5" step="any"></label>
+          <label><span data-i18n="laser.ui.hatch"></span><select id="laser-hatch"><option value="0" data-i18n="laser.ui.hatch0"></option><option value="90" data-i18n="laser.ui.hatch90"></option></select></label>
+        </div>
+        <div class="grid2" id="laser-cutting" data-laser="cut">
+          <label><span data-i18n="laser.ui.kerf"></span><input type="number" id="laser-kerf" data-optional min="0" max="2" step="any"></label>
+          <label><span data-i18n="laser.ui.bridges"></span><input type="number" id="laser-bridges" value="0" min="0" max="50" step="1"></label>
+          <label><span data-i18n="laser.ui.bridgeLength"></span><input type="number" id="laser-bridge-length" value="1" min="0.2" max="20" step="any"></label>
+        </div>
+        <div class="grid2" id="laser-wood">
+          <label><span data-i18n="laser.ui.material"></span><input type="text" id="laser-material" autocomplete="off" maxlength="80"></label>
+        </div>
+        <div class="btns" style="margin-top:16px">
+          <button type="button" id="laser-generate" class="btn primary" data-i18n="surface.generate"></button>
+          <span id="laser-status" class="hint"></span>
+        </div>
+        <div id="laser-error" class="errline" style="margin-top:12px" hidden></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="surface.layout"></h3>
+        <p class="hint" data-i18n="surface.layoutHint"></p>
+        <div id="laser-layout"></div>
+        <h3 data-i18n="relief.keepouts"></h3>
+        <p class="hint" data-i18n="laser.ui.clampsHint"></p>
+        <div id="laser-keepouts"></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card" id="laser-result-card" hidden>
+        <div class="card-head">
+          <h2 data-i18n="surface.resultTitle"></h2>
+          <a id="laser-download" class="btn" download data-i18n="surface.download"></a>
+        </div>
+        <div id="laser-banner" class="banner" hidden></div>
+        <div id="laser-summary" style="margin-bottom:8px; font-weight:500;"></div>
+        <div id="laser-messages"></div>
+        <img id="laser-picture" data-i18n-alt="surface.previewAlt" style="max-width:100%; border:1px solid #ccc; border-radius:4px; margin-bottom:8px;" hidden>
+        <details class="fold"><summary data-i18n="results.gcode"></summary><pre id="laser-code" class="mono" style="max-height:400px; overflow:auto"></pre></details>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ===== Библиотека ===== -->
 <section id="tab-library" hidden>
   <div id="library-error" class="errline" hidden></div>
@@ -685,6 +786,7 @@
 <script src="/ui/thumbs.js?v={{VERSION}}"></script>
 <script src="/ui/sheet.js?v={{VERSION}}"></script>
 <script src="/ui/app.js?v={{VERSION}}"></script>
+<script src="/ui/laser.js?v={{VERSION}}"></script>
 <script src="/ui/drawing.js?v={{VERSION}}"></script>
 <script src="/ui/direct.js?v={{VERSION}}"></script>
 <script src="/ui/new.js?v={{VERSION}}"></script>

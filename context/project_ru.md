@@ -19,6 +19,7 @@ CAM для ЧПУ по дереву. Станок: Onefinity Elite 2 Woodworker,
 - boardcam/scad/ — OpenSCAD (runner, echo, svg, stl)
 - boardcam/selection/ — выбор фрез и отказы (rules, messages), состояния прижимов (clamps)
 - boardcam/verify/ — проверки (lint, heightmap, analytic, report)
+- boardcam/laser/ — диодный лазер: plan, toolpath, program, lint, preview; data/laser.json (docs/laser_ru.md)
 - boardcam/server.py — HTTP API; boardcam/i18n.py + locales/ — локализация
 - ui/ — фронтенд; scripts/check_i18n.py — проверка локалей
 

@@ -60,6 +60,7 @@ function ask(box, text, yes, action) {
 function badNumber(form) {
   var bad = $all('input[type="number"]', form).filter(function (i) {
     var v = parseFloat(i.value), min = parseFloat(i.min), max = parseFloat(i.max);
+    if (i.dataset.optional !== undefined && i.value.trim() === '' && !i.validity.badInput) return false;
     return !i.classList.contains('ko-num') && !i.disabled && (isNaN(v) || v < min || v > max);
   })[0];
   $all('.number-error', form).forEach(function (e) { e.remove(); });
@@ -2592,7 +2593,7 @@ async function init() {
 window.BoardcamApp = {
   state: state, h: h, plan: planJob, generate: generateJob, save: saveJob, payload: jobPayload, gateRun: gateRun,
   showTab: showTab, openRun: openRun, loadRuns: loadRuns, msgLine: msgLine, verdictLabel: verdictLabel, roleLabel: roleLabel,
-  minutes: minutes, normalize: normalizeJob, api: api, previewUrl: previewUrl, ask: ask, noMaterial: noMaterial,
+  minutes: minutes, normalize: normalizeJob, api: api, previewUrl: previewUrl, ask: ask, badNumber: badNumber, emit: emit, localized: localized, noMaterial: noMaterial,
   guard: function (f) { replaceJob = f; },
   restore: function (job) { state.job = normalizeJob(job); hideResults(); fillEditor(); renderJobList(); }
 };

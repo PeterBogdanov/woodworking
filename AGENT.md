@@ -100,6 +100,7 @@ python3 dispatcher.py --report
   - `scad/` — OpenSCAD work (echo, runner, svg, stl)
   - `selection/` — selection rules
   - `verify/` — analytics, heightmap, lint, reports
+  - `laser/` — programs for the diode laser, with a linter of their own (docs/laser.md)
   - `post/` — postprocessor (Redline RTS-2)
   - `preview/` — top view
 - `packaging/` — release packages for Linux and Windows, called by `.github/workflows/release.yml` (docs/release.md)

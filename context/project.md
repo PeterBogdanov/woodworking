@@ -19,6 +19,7 @@ Stack: Python 3 (stdlib + babel), vanilla JS frontend (no bundler), geometry via
 - boardcam/scad/ — OpenSCAD (runner, echo, svg, stl)
 - boardcam/selection/ — bit selection and refusals (rules, messages), states of the clamps (clamps)
 - boardcam/verify/ — checks (lint, heightmap, analytic, report)
+- boardcam/laser/ — diode laser: plan, toolpath, program, lint, preview; data/laser.json (docs/laser.md)
 - boardcam/server.py — HTTP API; boardcam/i18n.py + locales/ — localization
 - ui/ — frontend; scripts/check_i18n.py — locale check
 

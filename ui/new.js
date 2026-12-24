@@ -54,7 +54,7 @@ function more(key, nodes, id) {
 function hintOf(key) { return $('#job-editor [data-i18n="' + key + '"]'); }
 
 /* ---------- frame: rail, top bar ---------- */
-var TAB_ICONS = { jobs: 'i-part', sheet: 'i-sheet', sketch: 'i-sketch', surface: 'i-surface', relief: 'i-relief',
+var TAB_ICONS = { jobs: 'i-part', sheet: 'i-sheet', sketch: 'i-sketch', surface: 'i-surface', relief: 'i-relief', laser: 'i-laser',
                   library: 'i-library', runs: 'i-runs' };
 var top = $('header.top'), main = $('main');
 var rail = h('aside', { class: 'n-rail' }, [h('span', { class: 'n-logo', title: 'boardcam ' + VERSION }, icon('i-zero')), $('nav.tabs')]);
@@ -228,7 +228,7 @@ function draw() {
   }
   if (!job) page = 'list';
   var editing = jobs && page === 'job';
-  root.dataset.page = editing ? 'job' : state.tab === 'surface' || state.tab === 'relief' ? 'direct' : 'other';
+  root.dataset.page = editing ? 'job' : ['surface', 'relief', 'laser'].indexOf(state.tab) >= 0 ? 'direct' : 'other';
   var sketch = state.tab === 'sketch';
   $('.tab[data-tab="jobs"]').classList.toggle('active', jobs || sketch);
   list.hidden = page !== 'list';

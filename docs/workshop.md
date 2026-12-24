@@ -40,4 +40,4 @@ Two presets in `data/clamps.json`. Pad sizes and the 25 mm height are not measur
 
 ## Planned
 
-- Laser module, when there is money for it.
+- Laser module: [Onefinity J Tech 34W 2-in-1](https://www.onefinitycnc.com/product-page/onefinity-j-tech-34w-laser-2-in-1-laser), chosen on 2026-12-24, not bought yet ([laser.md](laser.md)).

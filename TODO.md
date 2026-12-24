@@ -77,4 +77,6 @@ Popular CNC features, in the order of the 2026-12-22 review.
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement
-- [ ] Laser support (engraving and cutting), after a laser module is bought: no hardware yet
+- [x] Laser support: cut, lines, fill and a test grid, a tab, a linter (docs/laser.md). Written from documents, no hardware yet
+- [ ] Before the laser is bought: ask Onefinity or J Tech whether the 34W kit works with the RTS-2 and the Elite 2, which cable it needs and which PWM frequency to set
+- [ ] After it is bought: measure the head (`head_clearance`) and the width of the cut (`kerf`), burn the test grid, add tried settings to data/laser.json

@@ -1,8 +1,8 @@
 'use strict';
 /* A small stand-in for the browser: enough DOM to run index.html with the real scripts of ui/ in node.
-   Usage: node ui_dom.js ROOT TREE LOOK [clamps|save|sketch], TREE is index.html as [tag, attributes, children] (see test_ui_new.py);
+   Usage: node ui_dom.js ROOT TREE LOOK [clamps|save|sketch|laser], TREE is index.html as [tag, attributes, children] (see test_ui_new.py);
    "clamps" runs the scenario of the clamp list and the section instead of the five steps, "save" that of names,
-   unsaved work and results made for other numbers, "sketch" that of the check of a traced sketch.
+   unsaved work and results made for other numbers, "sketch" that of the check of a traced sketch, "laser" the Laser tab.
    Layout, styles, WebGL and the server are not here: requests get fixed answers. */
 const fs = require('fs'), vm = require('vm'), [,, ROOT, TREE, UI, SCENE] = process.argv;
 class Ev { constructor(type, o) { Object.assign(this, { type, defaultPrevented: false }, o); } preventDefault() { this.defaultPrevented = true; } stopPropagation() { this.stopped = true; } }
@@ -61,6 +61,7 @@ function answer(m, url, body) {
   if (url.startsWith('/api/section')) return { y: +(url.split('section_y=')[1] || 150), size: [400, 300], thick: 22, top: 0, levels: [12], part: [[[20, 0], [380, 0], [380, -22], [20, -22]]], blank: [[0, 20], [380, 400]] };
   if (url === '/api/sketch/models') return [{ id: 'm1', name: 'M1', host: 'example.org', free: false, is_default: true }];
   if (url === '/api/sketch/read') return world.sizes; if (url === '/api/sketch/trace') { const b = JSON.parse(body); world.traced.push(b); return world.trace(b); }
+  if (url === '/api/laser') return m === 'GET' ? Object.assign(read('data/laser.json'), { limits: { blank: [800, 800], speed: [10, 15240] }, modes: read('data/laser.json').modes.map(x => Object.assign({ kerf: 0.2 }, x)) }) : world.laser(JSON.parse(body));
   if (url === '/api/surface') return { tool: 'T', lines: 9, size_bytes: 9, preview: 'G0', download_url: '/runs/surface/s/nc/01.nc', safe: world.safe !== false };
   if (url === '/api/plan') return { plan: world.plan, design: {} }; if (url === '/api/generate') return world.gen;
   if (url.startsWith('/api/thumb.svg')) return /job=j2/.test(url) ? { status: 422, error: { code: 'thumb.notBuilt', params: { why: 'no shape' } } } : '<svg/>';
@@ -192,6 +193,21 @@ async function sketchScene(out) {
   const reads = () => calls.filter(c => c[1] === '/api/sketch/read').length, was = reads();
   $('#sketch-model').value = ''; $('#sketch-model').dispatchEvent(new Ev('change')); await click('#sketch-submit'); out.byHand = [reads() - was, $('#sketch-draw').disabled, $('#sketch-error').textContent];
 }
+async function laserScene(out) {
+  const L = id => $('#laser-' + id), sent = []; const set = (id, v) => field('#laser-' + id, v, 'change'); const go = async () => { L('generate').click(); await wait(60); };
+  const main = () => $$('#tab-laser .n-act > *').filter(vis).map(e => e.id + ' ' + (e.getAttribute('href') || '')).join();
+  world.bad = false;
+  world.laser = b => { sent.push(b); const ok = !world.bad; return { ok, safe: ok, refused: !ok, saved: ok, files: ok ? [{ url: '/runs/laser/s/nc/01.nc' }] : undefined, warnings: [], errors: ok ? [] : [{ code: 'laser.lint.g0_beam', params: { ln: 7, n: 1 } }], preview_svg: '<svg/>', preview: 'G0', summary: { mode: b.mode, est_time_min: 1, beam_min: 1, path_m: 1, overscan: 0 } }; };
+  $('.tab[data-tab="laser"]').click(); await wait(60);
+  out.empty = [L('power').value, L('speed').value, L('mode').value];
+  await go(); out.noPower = [sent.length, $$('.number-error').map(e => e.closest('label').querySelector('input').id).join()];
+  await set('power', '30'); await set('speed', '3000'); await go(); out.noText = [sent.length, L('error').textContent];
+  await set('text', 'Ok'); await go(); out.fill = sent[0]; out.main = [main()];
+  await set('power', '31'); out.main.push(main(), vis(L('result-card')));
+  world.bad = true; await go(); out.main.push(main()); out.reason = L('messages').textContent; world.bad = false;
+  await set('op', 'cut'); await set('preset', 'plywood-6-cut'); await go(); out.cut = sent.slice(-1)[0];
+  await set('op', 'grid'); out.hidden = [vis(L('text')), vis(L('power')), vis(L('powers'))]; await go(); out.grid = sent.slice(-1)[0];
+}
 const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEvent(new Ev('change', { bubbles: true })); await wait(40); };
 (async () => {
   const out = {};
@@ -201,16 +217,17 @@ const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEven
     bits: $$('#tools-body .thumb path').length === read('data/tools.json').length, clamps: $$('#clamps-body .thumb rect').length };
   $$('#job-list .row')[0].click(); await wait(100);
   out.thumbs.shape = srcs('#job-shape-thumb').length;
-  $$('.tab')[6].click(); await wait(50); out.thumbs.runs = srcs('#runs-body'); $$('.tab')[0].click(); await wait(20);
+  $('.tab[data-tab="runs"]').click(); await wait(50); out.thumbs.runs = srcs('#runs-body'); $$('.tab')[0].click(); await wait(20);
   out.rail = !!$('.n-rail');
   out.editor = vis($('#job-editor'));
   if (SCENE === 'clamps') await clampScene(out);
   else if (SCENE === 'save') await saveScene(out);
   else if (SCENE === 'sketch') await sketchScene(out);
+  else if (SCENE === 'laser') await laserScene(out);
   else if (UI === 'new') {
     out.leftBehind = $$('#tab-jobs > .cols input, #tab-jobs > .cols select, #tab-jobs > .cols textarea, #tab-jobs > .cols button').map(e => e.id);
     out.blank = $$('.n-blank tr').map(r => r.dataset.param);
-    out.leftOut = ['surface', 'relief'].map(n => $$('#tab-' + n + ' > .cols').map(c => c.querySelectorAll('input').concat(c.querySelectorAll('select'), c.querySelectorAll('button'), c.querySelectorAll('a')).map(e => e.id)).flat());
+    out.leftOut = ['surface', 'relief', 'laser'].map(n => $$('#tab-' + n + ' > .cols').map(c => c.querySelectorAll('input').concat(c.querySelectorAll('select'), c.querySelectorAll('button'), c.querySelectorAll('a')).map(e => e.id)).flat());
     // the menu, the three ways to begin a job, the sketch page without a tab
     $$('.n-menu .n-seg button')[1].click(); out.theme = [doc.documentElement.dataset.theme, box.localStorage.getItem('boardcam.theme'), !!$('.n-menu #lang'), $$('.n-menu .ui-mode button').length];
     $('.n-back').click(); await wait(20); const ways = () => vis($('.n-ways')); out.ways = [ways()]; $('.n-create').click(); out.ways.push(ways()); $('#job-from-sketch').click(); await wait(20);
@@ -224,7 +241,7 @@ const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEven
     await step(4);
     out.settings = [$$('.n-set').length, $('.n-facts').querySelectorAll('dd').length];
     out.links = links(); out.viewer = !!$('.n-view-3d #run-viewer');
-    $$('.tab')[6].click(); await wait(50); out.viewerInRuns = !!$('#run-detail #run-viewer');
+    $('.tab[data-tab="runs"]').click(); await wait(50); out.viewerInRuns = !!$('#run-detail #run-viewer');
     $$('.tab')[0].click(); await wait(50);
     await edit('3');
     out.edited = { steps: steps(), links: links(), note: vis($('#job-stale')), tag: $('.n-tag').textContent !== '' };

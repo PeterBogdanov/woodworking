@@ -10,6 +10,7 @@ Endpoints:
 - POST /api/clamps — state of every clamp of the job (selection/clamps.py), without choosing bits for pockets
 - POST /api/plan, /api/generate
 - POST /api/relief, /api/surface — saved as runs `out/relief/<stamp>/`, `out/surface/<stamp>/` (jobs/direct.py); the answer has the links to their files
+- GET, POST /api/laser — module and limits; a laser program, saved as `out/laser/<stamp>/` (docs/laser.md). An error of the linter: `ok` false, nothing saved
 - POST /api/sheet/layout, /api/sheet/generate — different jobs on one blank
 - GET /api/runs (`kind` = relief | surface for a run without a job), /api/runs/<job>/<stamp>; GET /runs/<job>/<stamp>/<file>
 - GET /api/thumb.svg?job= | ?shape=&preset= | ?art= — a small picture for lists; 422 `thumb.notBuilt` {why} if the job does not build
