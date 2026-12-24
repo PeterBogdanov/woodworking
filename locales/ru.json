@@ -67,6 +67,7 @@
       "few": "{lines} строки",
       "many": "{lines} строк"
     },
+    "errors.sketch.bad_image": "Фото не читается, наружу ничего не отправлено: {err}",
     "selection.finish_fillet": "Карман {fid} требует чашечную фрезу (bowl) с радиусом скругления {r:.2f} мм и ролью finish; в библиотеке такой нет{nearest}",
     "selection.finish_flat": "Карман {fid} с плоским дном без скругления требует прямую фрезу с ролью finish; в библиотеке такой нет",
     "selection.finish_depth": "Глубина кармана {fid} {depth:.1f} мм больше режущей части чистовой фрезы {tool} ({loc:.1f} мм)",

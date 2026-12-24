@@ -6,10 +6,8 @@ LLM читает только надписи и размеры.
 """
 
 from dataclasses import dataclass, field
-import base64
 import json
 import math
-import mimetypes
 import os
 import re
 import sys
@@ -22,7 +20,7 @@ import shapely
 from shapely.geometry import Polygon
 import shapely.validation
 
-from . import i18n
+from . import i18n, photo
 
 
 # =============================================================================
@@ -804,10 +802,8 @@ Rules:
 
 
 def _read_image_b64(image_path: str) -> Tuple[str, str]:
-    mime = mimetypes.guess_type(image_path)[0] or "image/jpeg"
     with open(image_path, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode()
-    return mime, b64
+        return "image/jpeg", photo.clean_jpeg_b64(f.read())
 
 
 def _spec_from_content(content: str, lang: str = None) -> SketchSpec:

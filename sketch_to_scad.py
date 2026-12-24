@@ -15,13 +15,13 @@ sketch_to_scad.py — тест: фото карандашного эскиза -
 Посмотреть результат: openscad out.scad
 """
 
-import base64
-import mimetypes
 import os
 import re
 import sys
 
 from openai import OpenAI
+
+from boardcam.photo import clean_jpeg_b64
 
 MODEL = "deepseek-flash"
 BASE_URL = "https://api.deepseek.com"
@@ -281,9 +281,9 @@ def main() -> None:
     if not api_key:
         sys.exit("DEEPSEEK_API_KEY не задан (export DEEPSEEK_API_KEY=sk-...)")
 
-    mime = mimetypes.guess_type(img_path)[0] or "image/jpeg"
+    mime = "image/jpeg"
     with open(img_path, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode()
+        b64 = clean_jpeg_b64(f.read())  # без координат съёмки
 
     client = OpenAI(api_key=api_key, base_url=BASE_URL)
 

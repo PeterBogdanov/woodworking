@@ -66,6 +66,7 @@
       "one": "{lines} line",
       "other": "{lines} lines"
     },
+    "errors.sketch.bad_image": "The photo could not be read, nothing was sent: {err}",
     "selection.finish_fillet": "Pocket {fid} needs a bowl bit with corner radius {r:.2f} mm and the finish role; there is none in the library{nearest}",
     "selection.finish_flat": "Pocket {fid} with a flat bottom needs a flat-end bit with the finish role; there is none in the library",
     "selection.finish_depth": "Pocket {fid} depth {depth:.1f} mm exceeds the cutting length of the finishing bit {tool} ({loc:.1f} mm)",
