@@ -101,6 +101,15 @@ visits only the places the finishing bit could not enter, corner by corner, down
 - The largest `rest` bit that leaves about as little as the smallest one is picked; override with `tools.rest`.
 - The report compares the uncut area before and after and checks that the bit stayed inside the wall (limit 0.05 mm).
 
+## Stop before the start and loading the file
+
+Every program stops at `M0` before the first `M3`. Check that the laser is unplugged and the spindle type in the HMI is not PWM
+([laser.md](laser.md)), compare the bit and the dial, then press Start.
+
+A file gets to the controller from a USB stick (Files → IMPORT) or over the network: press WEB on the HMI and open `http://<address>:8000`
+on the computer ([Remote Access](https://docs.realtimecnc.com/software_remote/)). That page has no password, so only on the home network.
+The documentation describes no remote start: press Start at the machine. Not tried on the RTS-2 yet, the pages describe RTS-X.
+
 ## One file with tool changes (`programs`)
 
 - `separate` (default): a file per operation, no tool change commands. Change the bit by hand and probe Z before each file.
@@ -244,7 +253,7 @@ that are not saved are only in the large top view.
 ## Playback
 
 An open run in the Runs tab plays its programs in the 3D view: choose the program, press play or drag the slider, pick a speed of 1x to 200x.
-The tool, its position, the time and the line of the `.nc` file are shown; playback halts at every `M0`, as the machine does.
+The tool, its position, the time and the line of the `.nc` file are shown; playback halts at every `M0` after the first start of the spindle, as the machine does.
 The program text itself is parsed, so the view shows what the controller will get. The total equals the time estimate of the run.
 
 ## Example

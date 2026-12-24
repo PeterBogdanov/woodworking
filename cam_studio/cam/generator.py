@@ -54,6 +54,7 @@ class CamStudioGenerator:
             f"G21 ( Metric mm )",
             f"G90 ( Absolute Coordinates )",
             f"G0 Z{z_safe:.3f}",
+            "M0 ( ПРОВЕРЬТЕ: ЛАЗЕР ОБЕСТОЧЕН, ТИП ШПИНДЕЛЯ В HMI НЕ PWM )",
             f"M03 S{cf['rpm']}",
             f"G4 P3.0 ( Ждем набора оборотов фрезером 3 сек )",
             f"G0 Z{z_safe:.3f}"

@@ -121,3 +121,9 @@ def test_panel_plays_stops_for_the_operator_and_reaches_the_end(run):
     assert out["xmax"] <= 81                                            # part coordinates, not the blank corner
     assert "playback.tool" in out["text"] and "playback.time" in out["text"]
     assert out["left"] == 0 and out["empty"] == 0
+
+
+def test_the_check_before_the_first_start_does_not_halt_playback(tmp_path):
+    f = tmp_path / "p.nc"
+    f.write_text("G21 G17 G90\nM5\nM0 (CHECK)\nS16000 M3\nG0 X1 Y1\nG1 Z-1 F100\nM0 (LOOK)\nG1 X5\nM5\nM30\n", encoding="utf-8")
+    assert _node(PARSE, str(f))["stops"] == 1

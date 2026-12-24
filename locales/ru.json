@@ -343,6 +343,8 @@
     "gcode.header.toolset_mode": "СТАНОК   : TOOL CHANGE MODE = MANUAL, ДАТЧИК ДЛИНЫ ВКЛЮЧЁН",
     "gcode.header.toolset_order": "ПОРЯДОК  : HOME ALL, ЗАМЕР ФРЕЗЫ, ТОЛЬКО ПОТОМ НОЛЬ X Y Z",
     "gcode.check_tool": "ПРОВЕРЬТЕ ФРЕЗУ: T{num} {name}, ДИСК ~{dial:.1f}",
+    "gcode.check_start": "ПРОВЕРЬТЕ: ЛАЗЕР ОБЕСТОЧЕН, ТИП ШПИНДЕЛЯ В HMI НЕ PWM. ФРЕЗА {name}, ДИСК ~{dial:.1f}",
+    "gcode.check_laser": "ЛАЗЕР ОБЕСТОЧЕН, ТИП ШПИНДЕЛЯ В HMI НЕ PWM",
     "gcode.all_tools": "ВСЕ ОПЕРАЦИИ СВЕРХУ, ШАГОВ: {n}, СО СМЕНОЙ ФРЕЗ",
     "gcode.contour_pass": {
       "one": "обход контура на {rt:.3f} от стенки: {runs} проход, {nbad} точек пропущено (узко)",

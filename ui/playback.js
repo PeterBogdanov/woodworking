@@ -54,6 +54,8 @@ function parse(text) {
   var curFeed = 0;
   var pendingTool = null;
   var currentTool = -1;
+  var started = false;
+  var changed = false;
 
   var re = /([A-Z])\s*(-?\d*\.?\d+)/g;
 
@@ -150,7 +152,8 @@ function parse(text) {
       } else if (letter === 'M') {
         var mn = Math.round(val);
         if (mn === 0) hasM0 = true;
-        else if (mn === 6) hasM6 = true;
+        else if (mn === 3) started = true;
+        else if (mn === 6) hasM6 = changed = true;
         else if (mn === 30) hasM30 = true;
       } else if (letter === 'X') {
         nx = val;
@@ -174,7 +177,8 @@ function parse(text) {
       var secs = pVal > 0 ? pVal : 0;
       pauses.push({ move: count, seconds: secs, stop: false, line: ln });
     }
-    if (hasM0) {
+    // the check before the first start of the spindle is for the machine: there is nothing to look at yet
+    if (hasM0 && (started || changed)) {
       pauses.push({ move: count, seconds: 0, stop: true, line: ln });
     }
 

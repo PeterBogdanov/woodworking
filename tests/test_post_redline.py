@@ -44,5 +44,8 @@ def test_program_matches_controller_dialect(lang):
     code = "\n".join(line.partition("(")[0] for line in lines)
     assert "G94" not in code
     assert not re.search(r"\b[GM]0\d", code)
-    assert code.index("S16000 M3") < code.index("G4 P5.0") < code.index("G1 X1")
+    assert code.index("M0 \n") < code.index("S16000 M3") < code.index("G4 P5.0") < code.index("G1 X1")
+    # the stop before the first start: an S of a router program fires a laser at full power if the HMI is still set to PWM
+    stop = [line for line in lines if line.startswith("M0")]
+    assert len(stop) == 1 and "PWM" in stop[0] and "Bit" in stop[0] and "2.8" in stop[0]
     assert lines[-2:] == ["M5", "M30"]

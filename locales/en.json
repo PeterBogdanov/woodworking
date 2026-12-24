@@ -332,6 +332,8 @@
     "gcode.header.toolset_mode": "SETUP    : TOOL CHANGE MODE = MANUAL, TOOL SETTER ENABLED",
     "gcode.header.toolset_order": "ORDER    : HOME ALL, MEASURE THE BIT, ONLY THEN PROBE X Y Z",
     "gcode.check_tool": "CHECK THE BIT: T{num} {name}, DIAL ~{dial:.1f}",
+    "gcode.check_start": "CHECK: LASER UNPLUGGED, HMI SPINDLE TYPE IS NOT PWM. BIT {name}, DIAL ~{dial:.1f}",
+    "gcode.check_laser": "LASER UNPLUGGED, HMI SPINDLE TYPE IS NOT PWM",
     "gcode.all_tools": "ALL TOP SIDE OPERATIONS, {n} STEPS WITH TOOL CHANGES",
     "gcode.contour_pass": {
       "one": "contour pass at {rt:.3f} from wall: {runs} run, {nbad} pts skipped (too narrow)",

@@ -69,7 +69,9 @@ def _banner(title, tool_lines, ctx, lang):
 
 
 def header_lines(title, tool, ctx, lang=None):
-    """ctx: dict(openscad_version, shape, preset, job, stamp, zero, blank, material, machine)."""
+    """ctx: dict(openscad_version, shape, preset, job, stamp, zero, blank, material, machine).
+
+    M0 до первого M3: если в HMI остался тип шпинделя PWM, S роутера включает лазер на полную мощность."""
     m = ctx.get("machine") or {}
     L = _banner(title, _tool_lines(tool, ctx, lang), ctx, lang)
     L.append("G21 G17 G90")
@@ -78,6 +80,7 @@ def header_lines(title, tool, ctx, lang=None):
     L.append("( MSG: " + i18n.t("gcode.header.spindle_msg", lang, router=active_router(m)["name"],
                                dial=_dial(tool, m), rpm=tool["rpm"]) + " )")
     L.append("M5")
+    L.append("M0 (" + i18n.t("gcode.check_start", lang, name=tool["name"], dial=_dial(tool, m)) + ")")
     L += spindle_start(tool["rpm"], lang)
     L.append("G0 Z" + _fnum(ctx["z_safe"]))
     return L
@@ -100,15 +103,19 @@ def _start_xy(lines):
     return None
 
 
-def tool_change(tool, dial_val, start, z_safe, lang=None):
+def tool_change(tool, dial_val, start, z_safe, lang=None, first=False):
     """Смена фрезы и выход к началу операции.
 
     T и M6 - на разных строках: в одной строке контроллер смену не выполняет.
     M0 после M6 - проверка глазами: в режиме Tool Change Mode = Disabled контроллер
     пропускает M6 молча и продолжил бы старой фрезой. Переезды по XY - на верху оси Z
-    (G53 G0 Z0): датчик длины и точка смены могут быть за прижимами."""
+    (G53 G0 Z0): датчик длины и точка смены могут быть за прижимами.
+    first: шпиндель в программе ещё не включался, та же пауза напоминает про лазер."""
+    check = i18n.t("gcode.check_tool", lang, num=tool["num"], name=tool["name"], dial=dial_val)
+    if first:
+        check += ". " + i18n.t("gcode.check_laser", lang)
     L = ["M5", "G53 G0 Z0", "T%d" % tool["num"], "M6",
-         "M0 (" + i18n.t("gcode.check_tool", lang, num=tool["num"], name=tool["name"], dial=dial_val) + ")",
+         "M0 (" + check + ")",
          "G21 G17 G90", "G54", "G53 G0 Z0"]
     if start:
         L.append("G0 X%s Y%s" % (_fnum(start[0]), _fnum(start[1])))
@@ -137,7 +144,7 @@ def render_multi(title, steps, ctx, lang=None):
             lines.pop()
         body.append("( ---- " + name)
         if prev is None or prev["num"] != tool["num"]:
-            body += tool_change(tool, _dial(tool, m), _start_xy(lines), ctx["z_safe"], lang)
+            body += tool_change(tool, _dial(tool, m), _start_xy(lines), ctx["z_safe"], lang, first=prev is None)
         else:
             body += spindle_start(tool["rpm"], lang)
         body += lines

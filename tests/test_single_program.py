@@ -71,6 +71,9 @@ def test_single_program_changes_tools_the_rts2_way(tmp_path, lang):
         assert re.match(r"S\d+ M3$", code[i + 6]) and code[i + 7] == "G4 P5.0"
         assert re.match(r"G0 Z\S+$", code[i + 8])
     assert not any("M6" in c and c != "M6" for c in code)
+    with open(str(tmp_path / "run" / "nc" / "01_all_tools.nc"), encoding="utf-8") as f:
+        stops = [line for line in f.read().split("\n") if line.startswith("M0")]
+    assert ["PWM" in line for line in stops] == [True] + [False] * (len(changes) - 1)   # the laser check once, before the first start
 
 
 def test_cutting_moves_are_the_same_as_in_separate_files(tmp_path):
