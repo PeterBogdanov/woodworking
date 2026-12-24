@@ -7,7 +7,7 @@ function $(id) { return document.getElementById('laser-' + id); }
 var tab = document.getElementById('tab-laser');
 if (!tab) return;
 
-var info = null, zones = [], art = null, result = null, edits = 0;
+var info = null, art = null, result = null, edits = 0;
 
 function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); return node; }
 function error(msg) { $('error').textContent = msg || ''; $('error').hidden = !msg; }
@@ -68,19 +68,14 @@ function drop() {
 function drawBlank() {
   var w = value('w'), d = value('h');
   window.BoardcamReliefLayout.render($('layout'), {
-    bw: w > 0 ? w : 200, bh: d > 0 ? d : 200, w: 0, h: 0, relief: false, zones: zones,
+    bw: w > 0 ? w : 200, bh: d > 0 ? d : 200, w: 0, h: 0, relief: false, zones: [],
     labels: { origin: t('preview.origin_label'), operator: t('preview.operator') }
-  }, null, function (i, z) { zones = zones.slice(); zones[i] = z; zonesChanged(); },
-  function (box) { zones = window.BoardcamKeepouts.addDrawn(zones, box); zonesChanged(); });
+  });
 }
-function drawZones() {
-  window.BoardcamKeepouts.renderEditor($('keepouts'), zones, function (all) { zones = all; drop(); drawBlank(); });
-}
-function zonesChanged() { drop(); drawZones(); drawBlank(); }
 
 function payload() {
   var op = $('op').value, kind = $('source').value;
-  var out = { op: op, blank: [value('w'), value('h'), value('z')], mode: $('mode').value, passes: value('passes'), keepouts: zones,
+  var out = { op: op, blank: [value('w'), value('h'), value('z')], mode: $('mode').value, passes: value('passes'),
               source: {}, material: $('material').value.trim() };
   if (value('x') !== null) out.source.x = value('x');
   if (value('y') !== null) out.source.y = value('y');
@@ -142,7 +137,6 @@ function show() {
 
 async function make() {
   error('');
-  if (window.BoardcamKeepouts.errors(zones).length) { error(t('keepouts.fixFirst')); return; }
   if (app.badNumber(tab)) return;
   var body = payload(), lack = missing(body), asked = edits;
   if (lack) { error(t(lack)); return; }
@@ -197,8 +191,8 @@ $('preset').addEventListener('change', function () {
 });
 document.addEventListener('boardcam', function (e) { if (e.detail === 'tab' && app.state.tab === 'laser') load(); });
 I.onLangChange(function () {
-  arrange(); drawZones(); drawBlank();
+  arrange(); drawBlank();
   if (result) show();
 });
-arrange(); drawZones(); drawBlank();
+arrange(); drawBlank();
 })();

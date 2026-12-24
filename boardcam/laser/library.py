@@ -33,9 +33,6 @@ def _problem(doc):
         return "s_max"
     if type(s_aim) is not int or not 0 <= s_aim <= s_max:
         return "s_aim"
-    for key in ("focus_gap", "min_gap", "head_clearance"):
-        if not is_num(doc.get(key)) or doc[key] < 0:
-            return key
     modes = doc.get("modes")
     if not isinstance(modes, list) or not modes:
         return "modes"

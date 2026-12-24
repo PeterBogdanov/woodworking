@@ -23,19 +23,19 @@ window.BoardcamDirect = function (opt) {
     var tabs = o.views.map(function (v, i) {
       return h('button', { type: 'button', 'data-i18n': v.title, onclick: function () { view = i; draw(); } });
     });
-    var clamps = more('new.clamps', [hint(o.clampsHint || 'relief.keepoutsHint'), $('#' + o.clamps)]);
+    var clamps = o.clamps && more('new.clamps', [hint('relief.keepoutsHint'), $('#' + o.clamps)]);
     links.forEach(function (a, i) { a.className = 'btn primary'; if (o.names) a.setAttribute('data-i18n', o.names[i]); });
     var work = h('div', { class: 'n-work' }, [
       h('div', { class: 'n-canvas' }, [
         h('div', { class: 'n-tools' }, h('div', { class: 'n-seg' }, tabs)),
         h('div', { class: 'n-view-top' }, o.views.map(function (v) { return v.node; }).concat(note))]),
       h('div', { class: 'n-panel' }, [
-        h('div', { class: 'n-scroll n-step' }, [card].concat(o.body, clamps)),
+        h('div', { class: 'n-scroll n-step' }, [card].concat(o.body, clamps || [])),
         h('div', { class: 'n-foot' }, [$('#' + o.error), $('#' + o.status), h('div', { class: 'n-act' }, [make].concat(links))])])
     ]);
     $('#tab-' + name).appendChild(work);
     // what has to be corrected is not left inside a closed fold
-    make.addEventListener('click', function () { if ($('.ko-errors:not([hidden])', clamps)) clamps.open = true; });
+    if (clamps) make.addEventListener('click', function () { if ($('.ko-errors:not([hidden])', clamps)) clamps.open = true; });
 
     function draw() {
       var ready = !card.hidden, safe = ready && links.every(function (a) { return a.getAttribute('href'); });
@@ -65,9 +65,8 @@ window.BoardcamDirect = function (opt) {
       more('new.more.surface', field('surf-overlap'))]
   });
   page('laser', {
-    make: 'laser-generate', card: 'laser-result-card', links: ['laser-download'], error: 'laser-error', status: 'laser-status', clamps: 'laser-keepouts',
-    clampsHint: 'laser.ui.clampsHint',
-    views: [{ title: 'new.view.blank', hint: 'surface.layoutHint', node: $('#laser-layout') }, { title: 'laser.ui.burn', node: $('#laser-picture') }],
+    make: 'laser-generate', card: 'laser-result-card', links: ['laser-download'], error: 'laser-error', status: 'laser-status',
+    views: [{ title: 'new.view.blank', hint: 'laser.ui.blankHint', node: $('#laser-layout') }, { title: 'laser.ui.burn', node: $('#laser-picture') }],
     body: [$('#laser-about')].concat(['what', 'source-box', 'src-text', 'src-art', 'src-shape'].map(part), text('h3', 'new.blankSize'), part('blank'),
       text('h3', 'laser.ui.beamTitle'), ['head', 'beam', 'grid-values', 'hatching', 'cutting'].map(part),
       text('h3', 'laser.ui.placeTitle'), part('place'), $('#laser-place-hint'), part('turn'), part('wood'))

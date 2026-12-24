@@ -196,7 +196,7 @@ def test_laser_tab(tmp_path):
     assert out["empty"] == ["", "", "half"]
     assert out["noPower"] == [0, "laser-power"] and out["noText"] == [0, text["laser.ui.needText"]]
     source = {"kind": "text", "text": "Ok", "size": 20, "angle": 0}
-    assert out["fill"] == {"op": "fill", "blank": [200, 200, 6], "mode": "half", "passes": 1, "keepouts": [], "material": "",
+    assert out["fill"] == {"op": "fill", "blank": [200, 200, 6], "mode": "half", "passes": 1, "material": "",
                            "source": source, "power": 30, "speed": 3000, "fill": {"angle": 0}}
     # an edit takes the program away, a program that failed the check is not offered and the reason is shown
     make = "laser-generate "

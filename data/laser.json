@@ -24,10 +24,6 @@
  ],
  "s_max": 1000,
  "s_aim": 2,
- "focus_gap": 6.35,
- "min_gap": 3.175,
- "head_clearance": 89.0,
- "head_note": "focus_gap: the 1/4 inch focus gauge; min_gap: 1/8 inch under the head (both from the Onefinity forum). head_clearance: distance from the beam to the edge of the head, NOT measured: half of the longest side of the 7 x 6 x 4 inch head. Measure it on the machine and replace.",
  "presets": [
   {
    "id": "plywood-6-cut",

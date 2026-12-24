@@ -229,8 +229,6 @@ def test_errors_block_the_file(make, home):
     assert codes(made.answer["errors"]) == ["lint.outside"] and made.answer["preview_svg"].startswith("<svg")
     made = make(FILL, blank=[52, 150, 6])                                 # the drawing fits, the run-up does not
     assert codes(made.answer["errors"]) == ["err.overscan", "lint.outside"]
-    made = make(CUT, keepouts=[{"kind": "rect", "x0": 0, "y0": 0, "x1": 20, "y1": 20, "z": 25}])
-    assert codes(made.answer["errors"]) == ["lint.keepout"] and made.answer["errors"][0]["params"]["id"] == "zone1"
     assert not (home[0] / "out").exists()
 
 
@@ -240,16 +238,16 @@ def test_preview_writes_nothing(make, home):
 
 
 def test_warnings(make):
-    assert codes(make(CUT).answer["warnings"]) == ["warn.unverified", "warn.kerf", "warn.time"]
-    assert codes(make(CUT, kerf=0.2, speed=400).answer["warnings"]) == ["warn.own_values", "warn.thickness", "warn.time"]
-    assert codes(make(CUT, kerf=0.2, blank=[200, 150, 12]).answer["warnings"]) == ["warn.unverified", "warn.thickness", "warn.time"]
+    assert codes(make(CUT).answer["warnings"]) == ["warn.unverified", "warn.tape", "warn.kerf", "warn.time"]
+    assert codes(make(CUT, kerf=0.2, speed=400).answer["warnings"]) == ["warn.own_values", "warn.thickness", "warn.tape", "warn.time"]
+    assert codes(make(CUT, kerf=0.2, blank=[200, 150, 12]).answer["warnings"]) == ["warn.unverified", "warn.thickness", "warn.tape", "warn.time"]
     assert make(CUT, passes=2).answer["summary"]["preset"] is None and make(CUT).answer["summary"]["preset"] == "plywood-6-cut"
     assert codes(make(FILL).answer["warnings"]) == ["warn.own_values", "warn.time"]
-    assert codes(make(GRID).answer["warnings"]) == ["warn.time"]
+    assert codes(make(GRID).answer["warnings"]) == ["warn.tape", "warn.time"]
 
 
 @pytest.mark.parametrize("base, change, code", [
-    (CUT, {"op": "engrave"}, "op"), (CUT, {"pases": 2}, "unknown_key"), (CUT, {"blank": [200, 150]}, "type"),
+    (CUT, {"op": "engrave"}, "op"), (CUT, {"pases": 2}, "unknown_key"), (CUT, {"keepouts": []}, "unknown_key"), (CUT, {"blank": [200, 150]}, "type"),
     (CUT, {"blank": [900, 150, 6]}, "value"), (CUT, {"blank": [200, float("nan"), 6]}, "value"), (CUT, {"power": 101}, "value"),
     (CUT, {"power": "50"}, "value"), (CUT, {"power": True}, "value"), (CUT, {"speed": 0}, "value"), (CUT, {"speed": 99999}, "value"),
     (CUT, {"passes": 1.5}, "value"), (CUT, {"kerf": -1}, "value"), (CUT, {"preset": "oak"}, "preset"), (FILL, {"preset": "plywood-6-cut"}, "preset_op"),
@@ -274,7 +272,7 @@ def test_shipped_presets_have_a_source_and_are_not_called_verified():
 
 @pytest.mark.parametrize("change", [
     lambda d: d.update(s_max=0), lambda d: d.update(s_max=1000.5), lambda d: d.update(s_aim=2000), lambda d: d.update(modes=[]),
-    lambda d: d["modes"][0].update(spot=[0, 1]), lambda d: d["modes"][0].update(kerf="x"), lambda d: d.pop("head_clearance"),
+    lambda d: d["modes"][0].update(spot=[0, 1]), lambda d: d["modes"][0].update(kerf="x"),
     lambda d: d["presets"][0].update(source=""), lambda d: d["presets"][0].update(power=120), lambda d: d["presets"][0].pop("verified"),
     lambda d: d["presets"].append(d["presets"][0]),
 ])

@@ -16,8 +16,8 @@ The controller has one spindle output setting for both tools, and the same `M3` 
 | On/Off | laser program, `M3 S0` | **the router starts** |
 
 So one of the two is always without power: unplug the laser when routing, unplug the router when using the laser.
-boardcam cannot see the HMI setting. Every laser file stops at `M0` before the first `M3` for this check, but a router file
-knows nothing about a connected laser.
+boardcam cannot see the HMI setting, so every file, for the laser and for the router, stops at `M0` before the first `M3` for this check.
+Router files made before 2026-12-24 have no such stop: generate them again.
 
 Goggles for 445 nm, air assist, fume extraction and an extinguisher at hand. Do not leave a working laser unattended.
 
@@ -65,19 +65,20 @@ A drawing without `size` keeps the size it was drawn with.
 
 The power is constant: the controller does not lower it when the head slows down in corners, so corners burn darker.
 
-## Clamps
+## Holding the part
 
-The head hangs about 6 mm above the wood and does not lift, so it must not pass over a clamp even with the beam off.
-The distance kept from the beam to a clamp is `head_clearance` in `data/laser.json`. **89 mm is a guess**: half of the longest side of
-the 7 × 6 × 4 inch head. Measure the head on the machine and replace it. A clamp lower than about 3 mm only has to stay out of the beam.
+By double-sided tape, without clamps: the head hangs about 6 mm above the wood and does not lift. The program does not know about
+clamps, so none may stand in the way of the head, including the way to the first point.
 
-The way to the first point is not checked: the program does not know where the head stands.
+- A cut goes through into the tape and the table. Keep the tape away from the line of the cut, put a sheet to burn under it.
+- Tape every piece that will come loose, or use bridges: a loose piece can tilt into the head.
+- No PVC tape: it gives off chlorine compounds when it burns.
 
 ## Check before saving
 
 Any of these blocks the file: rapid move with the beam on; beam on without a move; S above `s_max` or not a whole number; `M3` before the
 `M0` stop; Z, T, M6 or any command that is not on the short list; no `S0`, `M5`, `M30` at the end; a move, run-up included, outside
-the blank; a move near a clamp.
+the blank.
 
 ## API
 
@@ -96,7 +97,6 @@ the blank; a move near a clamp.
 | `bridges` | `cut`: `{count, length}` for every contour |
 | `fill` | `{step, angle}`, angle 0 or 90 |
 | `grid` | `{powers, speeds, cell, gap, squares: ["fill", "cut"], label}`; `label`: `{power, speed}` or `false` |
-| `keepouts` | clamps, as in jobs |
 | `material` | text for the header |
 | `preview` | `true`: only the picture and the checks, nothing is saved |
 

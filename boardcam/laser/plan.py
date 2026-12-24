@@ -15,14 +15,13 @@ from ..design import artwork
 from ..design.model import Blank
 from ..jobs import jobfile
 from ..jobs import run as runmod
-from ..relief import keepout
 from ..verify.report import Report
 from . import lint, program, toolpath
 from .library import OPS, LaserError, by_id, is_num, load, mode_kerf
 from .preview import picture
 
 KEYS = {"preview", "op", "blank", "source", "mode", "power", "speed", "passes", "preset", "kerf", "bridges", "fill",
-        "grid", "keepouts", "material"}
+        "grid", "material"}
 SAFE = re.compile(r"[A-Za-z0-9_.\-]{1,80}\Z")
 MIN_SPEED = 10.0
 MAX_CELLS = 10              # columns or rows of the test grid
@@ -129,12 +128,6 @@ class Request(object):
         if material is not None and not isinstance(material, str):
             raise LaserError("errors.laser.type", {"k": "material"})
         self.material = program.one_line(material or "")
-        raw = body.get("keepouts") or []
-        try:
-            jobfile._validate_keepouts(raw)
-        except jobfile.JobError as e:
-            raise LaserError(e.code, e.params)
-        self.zones = keepout.normalize(raw)
 
     def _grid(self, g):
         def values(key, lo, hi):
@@ -287,8 +280,8 @@ def _settings_warnings(req):
         known = req.preset.get("thickness") if req.as_preset else None
         if req.op == "cut" and (known is None or req.thick > known + 1e-6):
             out.append({"code": "laser.warn.thickness", "params": {"t": req.thick, "n": req.passes}})
-    if req.zones:
-        out.append({"code": "laser.warn.first_move", "params": {}})
+    if req.op == "cut" or (req.op == "grid" and "cut" in req.grid["squares"]):
+        out.append({"code": "laser.warn.tape", "params": {}})
     return out
 
 
@@ -335,7 +328,7 @@ def make(body, root, lib, art_dir, lang=None):
         "s_aim": doc["s_aim"], "facts": [i18n.t("laser.fact." + k, lang, **p) for k, p in facts]}, lang)
 
     lint.selftest(doc)
-    errors = lint.check(text, req.width, req.height, doc, req.zones)
+    errors = lint.check(text, req.width, req.height, doc)
     moves = beam.moves
     burnt = np.array([m[:4] for m in moves if m[4]], dtype=float).reshape(-1, 2)
     lo, hi = burnt.min(axis=0), burnt.max(axis=0)
@@ -346,7 +339,7 @@ def make(body, root, lib, art_dir, lang=None):
     minutes = float(secs.sum()) / 60.0
     lit = float(sum(t for t, m in zip(secs, moves) if m[4])) / 60.0
     warnings = _settings_warnings(req) + warnings + notes + [{"code": "laser.warn.time", "params": {"min": minutes}}]
-    svg = picture(moves, beam.chains, req.width, req.height, req.thick, doc, req.zones, title, lang)
+    svg = picture(moves, beam.chains, req.width, req.height, req.thick, title, lang)
     path_m = float(np.hypot(*(burnt[1::2] - burnt[::2]).T).sum()) / 1000.0
 
     answer = {
@@ -380,8 +373,6 @@ def _save(req, doc, body, blank, title, text, svg, facts, warnings, times, out_r
     rep.line(t("laser.report.mode", name=doc["module"]["name"], mode=req.mode.get("title_" + str(lang)) or req.mode["title"]))
     for key, params in facts:
         rep.line("  " + t("laser.fact." + key, **params))
-    if req.zones:
-        rep.line(t("runs.report.zones", n=len(req.zones)))
 
     tmp_dir = runmod.open_run(run_dir)
     fn = "01_laser_%s.nc" % req.op
