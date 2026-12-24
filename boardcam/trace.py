@@ -70,6 +70,10 @@ class SketchSpec:
     transcription: List[Dict[str, str]] = field(default_factory=list)
     confidence: float = 1.0
     assumptions: List[str] = field(default_factory=list)
+    guessed: List[str] = field(default_factory=list)    # чего нет на рисунке: "size", "thickness", "pocket_depth"
+    outer: bool = False     # доска - внешний прямоугольник рисунка, а не фигура внутри него
+    stretch: bool = False   # обе стороны точно по size_mm; иначе один масштаб по большей
+    margin: float = 0.0     # поле вокруг тесно обрезанного фото, доля стороны: у края кадра штрих не читается
 
 
 @dataclass
@@ -83,6 +87,9 @@ class TraceResult:
     warnings: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
     metrics: Dict[str, Any] = field(default_factory=dict)
+    outer_found: bool = False   # вокруг обведённой фигуры есть прямоугольник: рамка заготовки или сама доска
+    image_px: List[int] = field(default_factory=lambda: [0, 0])     # размер повёрнутого фото без поля
+    to_px: List[float] = field(default_factory=list)    # [kx, ky, x0, y0]: точка фото = (x0 + x*kx, y0 - y*ky)
     success: bool = True
     scad_code: str = ""
     scad_path: Optional[str] = None
@@ -277,8 +284,34 @@ def _inner_radius(contour: np.ndarray) -> float:
     return float(cv2.distanceTransform(mask, cv2.DIST_L2, 5).max())
 
 
-def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False, lang: str = None) -> Tuple[np.ndarray, np.ndarray, List[str]]:
-    """Замыкание контура, flood-fill снаружи и выделение наружного контура доски."""
+def _hatched(contour: np.ndarray, norm: np.ndarray) -> bool:
+    """Фигура заштрихована почти целиком: это карман, а не доска."""
+    x, y, w, h = cv2.boundingRect(contour)
+    mask = np.zeros((h, w), np.uint8)
+    cv2.drawContours(mask, [contour], -1, 255, -1, offset=(-x, -y))
+    side = min(w, h)
+    e, k = max(3, int(side * 0.1)) | 1, max(3, int(side * 0.08)) | 1
+    inner = cv2.erode(cv2.copyMakeBorder(mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0), np.ones((e, e), np.uint8))[1:-1, 1:-1]
+    dark = (norm[y:y + h, x:x + w] < HATCH_LEVEL).astype(np.uint8) * 255
+    dark = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    return np.count_nonzero(dark & inner) > 0.7 * max(1, np.count_nonzero(inner))
+
+
+def _inside(a: np.ndarray, b: np.ndarray) -> bool:
+    """Контур a лежит внутри b и заметно меньше его."""
+    ax, ay, aw, ah = cv2.boundingRect(a)
+    bx, by, bw, bh = cv2.boundingRect(b)
+    return ax >= bx and ay >= by and ax + aw <= bx + bw and ay + ah <= by + bh and aw * ah < 0.9 * bw * bh
+
+
+def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False, lang: str = None, norm: np.ndarray = None,
+                       outer: bool = False, frames: list = None) -> Tuple[np.ndarray, np.ndarray, List[str]]:
+    """Замыкание контура, flood-fill снаружи и выделение наружного контура доски.
+
+    Прямоугольник вокруг фигуры - рамка заготовки, а пустой или с одной штриховкой внутри (нужен norm) - сама доска.
+    outer: доска - внешний прямоугольник, что бы в нём ни было. frames: сюда кладутся найденные прямоугольники.
+    """
+    frames = [] if frames is None else frames
     h, w = filtered_ink.shape[:2]
     warnings = []
 
@@ -307,6 +340,7 @@ def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False, lang: str 
                     cv2.drawContours(mask, [c], -1, 255, -1)
                     inner = cv2.erode(mask, np.ones((3 * k_close, 3 * k_close), np.uint8))
                     inks.append(cv2.bitwise_and(layer, inner))
+                    frames.append(c)
                     continue
                 valid.append(c)
         # Доска — самая «толстая» фигура: полоса между размерными линиями бывает больше по площади.
@@ -315,6 +349,15 @@ def find_outer_outline(filtered_ink: np.ndarray, debug: bool = False, lang: str 
             r = _inner_radius(c)
             if r > best_r * (1.0 if step == best_step else 1.25):
                 outline, best_r, best_step = c, r, step
+
+    # Свои кромки прямоугольная доска находит на первом шаге, дальше те же рамки повторяются
+    boards = [f for f in frames if norm is None or not _hatched(f, norm)]
+    if outer and frames:
+        outline = max(frames, key=_inner_radius)
+    elif boards and (outline is None or norm is not None and _hatched(outline, norm)):
+        around = [f for f in boards if outline is None or _inside(outline, f)]
+        leaves = [f for f in around if not any(_inside(g, f) for g in around)]
+        outline = max(leaves, key=_inner_radius, default=outline)
 
     if outline is None:
         if touches:
@@ -457,6 +500,13 @@ def pocket_radius(pocket_pts: List[List[float]]) -> Tuple[float, float]:
 TIP_R = 5.0     # tip_r в шаблоне .scad
 
 
+def rounded(pts: List[List[float]], convex_r: float, concave_r: float) -> List[List[float]]:
+    """Контур после скруглений шаблона .scad: таким его и вырежет фреза."""
+    p = Polygon(pts).buffer(0).buffer(-convex_r, join_style=2).buffer(convex_r)
+    p = largest_polygon(p.buffer(concave_r, join_style=2).buffer(-concave_r))
+    return [[round(x, 3), round(y, 3)] for x, y in list(p.exterior.coords)[:-1]]
+
+
 def drop_thin_parts(outline_pts: List[List[float]]) -> Tuple[List[List[float]], float]:
     """-> (контур без кусков, которые скругление tip_r отрывает от доски, доля потерянной площади)."""
     poly = Polygon(outline_pts).buffer(0)
@@ -515,7 +565,7 @@ def transform_contours(outline_c: np.ndarray, pocket_c: Optional[np.ndarray],
     scale_y = target_h / float(bh)
 
     diff = abs(scale_x - scale_y) / max(scale_x, scale_y)
-    if diff > 0.03:
+    if diff > 0.03 and not spec.stretch:
         warnings.append(
             i18n.t("trace.warn.aspect_ratio", lang, target_w=target_w, target_h=target_h, diff=diff * 100.0)
         )
@@ -523,6 +573,8 @@ def transform_contours(outline_c: np.ndarray, pocket_c: Optional[np.ndarray],
     # Равномерный масштаб по большей стороне
     scale_mm_per_px = max(target_w, target_h) / float(max(bw, bh))
     scale_px_per_mm = 1.0 / scale_mm_per_px
+    if not spec.stretch:
+        scale_x = scale_y = scale_mm_per_px
 
     # Центрирование в (0, 0)
     cx_px = bx + bw / 2.0
@@ -530,9 +582,9 @@ def transform_contours(outline_c: np.ndarray, pocket_c: Optional[np.ndarray],
 
     def to_mm(pts_px: np.ndarray) -> np.ndarray:
         pts = pts_px.reshape(-1, 2).astype(np.float64)
-        x_mm = (pts[:, 0] - cx_px) * scale_mm_per_px
+        x_mm = (pts[:, 0] - cx_px) * scale_x
         # Переворот оси Y (в картинке Y вниз, в CAD Y вверх)
-        y_mm = -(pts[:, 1] - cy_px) * scale_mm_per_px
+        y_mm = -(pts[:, 1] - cy_px) * scale_y
         return np.column_stack([x_mm, y_mm])
 
     outline_mm_raw = to_mm(outline_c)
@@ -657,7 +709,7 @@ bowl_r = {bowl_r};
 // ---------------------------------------------------------------- геометрия ---
 
 // точки записаны для этого размера; size_x и size_y его растягивают
-size_k = [size_x / {size_x}, size_y / {size_y}];
+size_k = [size_x / {pts_x}, size_y / {pts_y}];
 outline_pts = [
 {outline_points_str}
 ];
@@ -743,8 +795,10 @@ def generate_scad(trace_result: TraceResult, spec: SketchSpec) -> str:
 
     actual_w = trace_result.metrics.get("outline_width_mm", spec.size_mm[0])
     actual_h = trace_result.metrics.get("outline_height_mm", spec.size_mm[1])
-    blank_x = math.ceil((actual_w + 40.0) / 10.0) * 10.0
-    blank_y = math.ceil((actual_h + 40.0) / 10.0) * 10.0
+    # Сглаживание съедает доли миллиметра: заданный размер пишем как задан, точки растягивает size_k
+    size_x, size_y = spec.size_mm if spec.stretch else (actual_w, actual_h)
+    blank_x = math.ceil((size_x + 40.0) / 10.0) * 10.0
+    blank_y = math.ceil((size_y + 40.0) / 10.0) * 10.0
     blank_thick = spec.thickness_mm
 
     has_pocket = bool(trace_result.pocket_pts)
@@ -776,8 +830,10 @@ def generate_scad(trace_result: TraceResult, spec: SketchSpec) -> str:
         blank_x=blank_x,
         blank_y=blank_y,
         blank_thick=blank_thick,
-        size_x=actual_w,
-        size_y=actual_h,
+        size_x=size_x,
+        size_y=size_y,
+        pts_x=actual_w,
+        pts_y=actual_h,
         thick=spec.thickness_mm,
         rim_w=round(rim_w, 1),
         pocket_depth=spec.pocket_depth_mm,
@@ -863,10 +919,14 @@ Rules:
 - rotate_deg: rotation angle needed to make the drawing and text upright (0, 90, 180, or 270).
   Use 90 if rotating 90 degrees counter-clockwise (270 clockwise) makes it upright.
 - outline_size_mm: [width, height] of the figure that is cut out, as it stands after rotate_deg.
-  A plain rectangle drawn around a figure is the blank, not the figure: do not use its size, mention it in assumptions.
+  A dimension line has arrows or ticks at its ends, and thin extension lines lead from it to the edges of the figure:
+  its number is the size of the figure, even when these thin lines together look like a square around it.
+  Only a closed rectangle without arrows, drawn as firmly as the figure, is the blank: do not use the size written
+  on such a rectangle, mention it in assumptions. In doubt the number belongs to the figure.
   Give null for a side that has no dimension of its own. If the drawing says one size for both sides, repeat it.
 - units_detected: "mm" or "inch". Always convert to mm (from cm and inches) in outline_size_mm, thickness_mm, and pocket_depth_mm.
-- Missing values should be null and explained in assumptions.
+- other_features: only holes, slots and grooves beside the main hatched pocket. The pocket itself is not listed.
+- Missing values are null. Do not explain them in assumptions: list there only what you had to interpret.
 - Do NOT output markdown code fences (```json). Output ONLY the raw JSON object.
 """
 
@@ -892,6 +952,8 @@ def _spec_from_content(content: str, lang: str = None) -> SketchSpec:
     p_depth = parsed.pocket_depth_mm or 12.0
 
     assumptions = list(parsed.assumptions)
+    guessed = [name for name, known in (("size", any(size_mm)), ("thickness", parsed.thickness_mm),
+                                        ("pocket_depth", parsed.pocket_depth_mm)) if not known]
     if not any(size_mm):
         size_mm = [200.0, 200.0]
         assumptions.append(i18n.t("trace.assume.size", lang))
@@ -910,6 +972,7 @@ def _spec_from_content(content: str, lang: str = None) -> SketchSpec:
         transcription=[t.model_dump() for t in parsed.transcription],
         confidence=parsed.confidence,
         assumptions=assumptions,
+        guessed=guessed,
     )
 
 
@@ -997,6 +1060,11 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
         result.errors.append(str(e))
         return result
 
+    result.image_px = [img_upright.shape[1], img_upright.shape[0]]
+    pad = int(round(max(img_upright.shape[:2]) * spec.margin))
+    if pad:
+        img_upright = cv2.copyMakeBorder(img_upright, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
+
     # 2. Выравнивание фона и маска карандаша
     ink_mask, norm_gray = extract_ink_mask(img_upright, thresh_method=spec.threshold_method, debug=debug)
 
@@ -1010,7 +1078,10 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
 
     # 4. Наружный контур
     try:
-        outline_c, outline_mask, w_out = find_outer_outline(filtered_ink, debug=debug, lang=lang)
+        frames = []
+        outline_c, outline_mask, w_out = find_outer_outline(filtered_ink, debug=debug, lang=lang, norm=norm_gray,
+                                                            outer=spec.outer, frames=frames)
+        result.outer_found = spec.outer or any(_inside(outline_c, f) for f in frames)
         result.warnings.extend(w_out)
     except Exception as e:
         result.success = False
@@ -1035,6 +1106,9 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
         result.scale_px_per_mm = scale_px
         result.scale_mm_per_px = scale_mm
         result.warnings.extend(w_trans)
+        bx, by, bw, bh = cv2.boundingRect(outline_c)
+        kx, ky = (bw / spec.size_mm[0], bh / spec.size_mm[1]) if spec.stretch else (scale_px, scale_px)
+        result.to_px = [kx, ky, bx + bw / 2.0 - pad, by + bh / 2.0 - pad]
     except Exception as e:
         result.success = False
         result.errors.append(str(e))
@@ -1048,6 +1122,10 @@ def trace_sketch(image_path: str, spec: Optional[SketchSpec] = None,
         outline_pts, pocket_pts = ([[round(x - cx, 3), round(y - cy, 3)] for x, y in pts]
                                    for pts in (outline_pts, pocket_pts))
         result.outline_pts, result.pocket_pts = outline_pts, pocket_pts
+        result.to_px[2] += cx * result.to_px[0]
+        result.to_px[3] -= cy * result.to_px[1]
+        if spec.stretch:
+            spec.size_mm = [round(x1 - x0, 2), round(y1 - y0, 2)]
         result.warnings.append(i18n.t("trace.warn.thin_part", lang, width=2 * TIP_R, lost=100 * lost))
     if pocket_pts:
         r, kept = pocket_radius(pocket_pts)

@@ -160,6 +160,34 @@ def test_names_unsaved_work_and_outdated_results(tmp_path):
 
 
 @node_only
+def test_a_traced_sketch_is_checked_before_the_shape_is_made(tmp_path):
+    out = _page(tmp_path, "new", "sketch")
+    with open(os.path.join(ROOT, "locales", "en.json"), encoding="utf-8") as f:
+        text = json.load(f)["strings"]
+    assert out["before"] == [False, False]
+    # the sizes that were read, the side that was not is taken from the drawing, a guess is marked
+    assert out["read"] == ["150", "", "18", "12"] and out["holder"] == "100.0" and out["guessed"] == ["sketch-depth"]
+    assert out["sent"] == {"image": "cut", "cropped": False, "rotate": 90, "pocket": True, "outer": False, "size": [150, None],
+                           "thickness": 18, "pocket_depth": 12}
+    assert out["turned"] == "turned 90" and out["path"] == "M1 2L3 4L5 6Z" and out["ready"]
+    assert out["notes"][:2] == ["msg warn w", "msg warn " + text["sketch.skipped"].format(what="hole")]
+    # both sides empty: nothing is sent; an edit locks the button until its own answer
+    wrong = text["sketch.badNumber"].format(what=text["sketch.width"], min=20, max=800)
+    assert out["noSize"] == [True, wrong, 1]
+    assert out["waiting"] is True and out["edited"] == [[160, None], False]
+    assert out["refused"] == [True, "msg bad thin"]
+    assert out["turn"] == [180, [80, 160]]
+    # a shape of this name exists
+    assert out["ask"] == [text["errors.sketch.exists"].format(name="old"), False]
+    assert out["made"] == [True, True, "CODE"]
+    # another photo: the outline of the first one is gone
+    assert out["after"] == [False, True]
+    # no answer from the model: the outline is there, the sizes are typed
+    assert out["unread"][0] and "busy" in out["unread"][1] and out["unread"][2:] == [4, False]
+    assert out["byHand"] == [0, True, ""]
+
+
+@node_only
 def test_dimensions_and_section(tmp_path):
     out = _page(tmp_path, "new", "clamps")
     assert out["dims"] == ["X 400 mm", "Y 300 mm"]

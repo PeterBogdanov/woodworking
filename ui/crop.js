@@ -58,6 +58,19 @@ function cut(img, box) {
   return part.el.toDataURL('image/jpeg', 0.92);
 }
 
+/* The picture turned counter-clockwise by 0, 90, 180 or 270 degrees, as the server turns it before tracing. */
+function turned(img, deg) {
+  var side = deg % 180 !== 0, w = img.width, h = img.height;
+  var c = canvasOf(side ? { w: h, h: w } : { w: w, h: h });
+  c.ctx.translate(c.el.width / 2, c.el.height / 2);
+  c.ctx.rotate(-deg * Math.PI / 180);
+  c.ctx.drawImage(img, -w / 2, -h / 2);
+  return c.el.toDataURL('image/jpeg', 0.92);
+}
+
+/* Closed polygon [[x, y], ...] as the data of an SVG path. */
+function path(pts) { return pts.length ? 'M' + pts.map(function (p) { return p[0] + ' ' + p[1]; }).join('L') + 'Z' : ''; }
+
 /* stage: positioned element that wraps the picture tightly. -> {box(), reset()} */
 function mount(stage, onChange) {
   var box = full(), drag = null;
@@ -103,7 +116,8 @@ function mount(stage, onChange) {
   return { box: function () { return box; }, reset: function () { drag = null; show(full()); } };
 }
 
-var api = { full: full, isFull: isFull, dragged: dragged, drawn: drawn, fit: fit, pixels: pixels, cut: cut, mount: mount };
+var api = { full: full, isFull: isFull, dragged: dragged, drawn: drawn, fit: fit, pixels: pixels, cut: cut,
+            turned: turned, path: path, mount: mount };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 global.BoardcamCrop = api;
 })(typeof window !== 'undefined' ? window : globalThis);

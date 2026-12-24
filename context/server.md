@@ -15,6 +15,8 @@ Endpoints:
 - GET /api/thumb.svg?job= | ?shape=&preset= | ?art= — a small picture for lists; 422 `thumb.notBuilt` {why} if the job does not build
 - GET /api/preview.svg; GET /api/section — same parameters plus section_y (preview/section.py); GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime
+- POST /api/sketch/read {image, model} — sizes and rotation from the photo, the only request that sends it out
+- POST /api/sketch/trace {image, size: [x, y | null], thickness, pocket_depth, rotate, pocket, outer, cropped} — outline and pocket in photo pixels, rounded like the .scad template; nothing is sent out. With `save` and `name` the shape is written; 409 `errors.sketch.exists` without `overwrite`
 
 Paths (boardcam/paths.py): application files are read from the project root. Runs (`out/`), new and edited shapes
 (`shapes/`) and library edits (`data/`) are written to the data root, `BOARDCAM_DATA_DIR`. Not set (a git checkout):

@@ -238,6 +238,14 @@ ul.files li { margin: 2px 0; }
 .crop-ne { right: 0; top: 0; border-width: 6px 6px 0 0; cursor: nesw-resize; }
 .crop-sw { left: 0; bottom: 0; border-width: 0 0 6px 6px; cursor: nesw-resize; }
 .crop-se { right: 0; bottom: 0; border-width: 0 6px 6px 0; cursor: nwse-resize; }
+.trace-stage { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
+.trace-stage img { display: block; max-width: 100%; max-height: 60vh; background: #fff; }
+.trace-stage svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.trace-stage path { fill: none; stroke-width: 3px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+#sketch-line-outline { stroke: #00a03c; }
+#sketch-line-pocket { stroke: #e0301e; stroke-dasharray: 8 4; }
+.trace-stage.stale svg { opacity: .35; }
+#sketch-check input.guessed { border-color: var(--warn, #b07000); border-width: 2px; }
 .badge-watcher {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
   background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok);

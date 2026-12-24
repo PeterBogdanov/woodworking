@@ -146,6 +146,26 @@ def call_vision(image_base64: str, prompt: str, model_name: str = None, keys: di
     return data["choices"][0]["message"]["content"]
 
 
+def read_sizes(image_base64: str, model_name: str = None, keys: dict = None, lang: str = None) -> dict:
+    """Размеры и поворот с фото. Контур модель не рисует: его обводит trace по самому фото.
+
+    size: [x, y], 0 - стороны на рисунке нет, берётся из пропорций. guessed - чего на рисунке нет совсем."""
+    from . import trace
+    prompt = trace.LLM_SYSTEM_PROMPT + '- Write "meaning" and "assumptions" in this language: %s. Keep them short.\n' % (lang or "en")
+    for last in (False, True):
+        content = call_vision(image_base64, prompt, model_name, keys, lang)
+        try:
+            spec = trace._spec_from_content(content, lang)
+            break
+        except ValueError as e:         # не JSON или не та схема: ответы разные, вторая попытка обычно удаётся
+            if last:
+                raise RuntimeError(i18n.t("errors.sketch.bad_answer", lang)) from e
+    return {"rotate": round(spec.rotate_deg / 90) * 90 % 360,
+            "size": [200.0, 0.0] if "size" in spec.guessed else spec.size_mm,
+            "thickness": spec.thickness_mm, "pocket_depth": spec.pocket_depth_mm, "guessed": spec.guessed,
+            "read": spec.transcription, "notes": spec.assumptions, "skipped": [f["type"] for f in spec.other_features]}
+
+
 def clean_scad_code(raw_code: str) -> str:
     """Удаляет markdown-обёртку ```openscad ... ``` и лишние пробелы."""
     code = raw_code.strip()

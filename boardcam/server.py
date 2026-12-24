@@ -247,6 +247,10 @@ def make_handler(root, user_jobs_dir=None):
                 return self._sketch_models()
             if method == "POST" and parts == ["api", "sketch", "process"]:
                 return self._sketch_process()
+            if method == "POST" and parts == ["api", "sketch", "read"]:
+                return self._sketch_read()
+            if method == "POST" and parts == ["api", "sketch", "trace"]:
+                return self._sketch_trace()
             if method == "POST" and parts == ["api", "sketch", "open"]:
                 return self._sketch_open()
             if method == "POST" and parts == ["api", "shapes", "import"]:
@@ -382,6 +386,8 @@ def make_handler(root, user_jobs_dir=None):
             name = (b.get("name") or ("sketch_" + time.strftime("%Y%m%d_%H%M%S"))).strip()
             if not SAFE.match(name):
                 raise ApiError(400, "errors.shape.invalid_chars")
+            if not b.get("overwrite") and os.path.exists(paths.shape_file(root, name)):
+                raise ApiError(409, "errors.sketch.exists", {"name": name})
             open_scad = bool(b.get("open_scad", True))
             prompt = b.get("prompt")
             try:
@@ -413,6 +419,71 @@ def make_handler(root, user_jobs_dir=None):
                 "mtime": st.st_mtime,
                 "openscad_opened": scad_opened
             })
+
+        def _sketch_read(self):
+            """Размеры с фото эскиза; единственный запрос вкладки, который отправляет фото наружу."""
+            from . import sketch
+            b = self._body()
+            if not isinstance(b.get("image"), str) or not b["image"]:
+                raise ApiError(400, "errors.sketch.no_image")
+            try:
+                return self._json(sketch.read_sizes(b["image"], b.get("model"), sketch.api_keys(), self.lang))
+            except Exception as e:          # noqa: BLE001 - причину показываем клиенту
+                raise ApiError(502, "errors.sketch.recognition", {"err": str(e)})
+
+        def _sketch_trace(self):
+            """Обводка эскиза на этом компьютере; с save - ещё и запись формы."""
+            import base64
+            from . import trace_import
+            b = self._body()
+            if not isinstance(b.get("image"), str) or not b["image"]:
+                raise ApiError(400, "errors.sketch.no_image")
+
+            def number(field, value, optional=False):
+                lo, hi = trace_import.LIMITS[field]
+                if optional and value in (None, "", 0):
+                    return 0.0
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+                    raise ApiError(400, "errors.sketch.number_" + field, {"min": lo, "max": hi})
+                return float(value)
+
+            size = b.get("size")
+            if not isinstance(size, list) or len(size) != 2:
+                size = [None, None]
+            size = [number("size", v, optional=True) for v in size]
+            if not any(size):
+                number("size", None)
+            thick, pocket = number("thickness", b.get("thickness")), bool(b.get("pocket", True))
+            depth = number("pocket_depth", b.get("pocket_depth")) if pocket else 12.0
+            rotate = b.get("rotate", 0)
+            if rotate not in (0, 90, 180, 270):
+                raise ApiError(400, "errors.sketch.rotate")
+            name = str(b.get("name") or "sketch").strip()
+            if not SAFE.match(name):
+                raise ApiError(400, "errors.shape.invalid_chars")
+            target = os.path.join(shapes_dir, name + ".scad")
+            if b.get("save") and not b.get("overwrite") and os.path.exists(paths.shape_file(root, name)):
+                raise ApiError(409, "errors.sketch.exists", {"name": name})
+
+            fd, tmp = tempfile.mkstemp(suffix=".jpg")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(base64.b64decode(b["image"].split(",", 1)[-1]))
+                code, seen = trace_import.trace_photo(
+                    tmp, name, size, thick, depth, rotate, pocket, bool(b.get("cropped")), bool(b.get("outer")),
+                    out_dir=os.path.join(out_dir, "trace"), lang=self.lang)
+            except Exception as e:          # noqa: BLE001 - причину показываем клиенту
+                raise ApiError(400, "errors.shape.trace_failed", {"err": str(e)})
+            finally:
+                os.unlink(tmp)
+            if seen["pocket"] and depth > thick - 3:
+                seen["errors"].append(i18n.t("errors.sketch.too_deep", self.lang, depth=depth, thick=thick))
+            if b.get("save"):
+                if seen["errors"]:
+                    raise ApiError(400, "errors.shape.trace_failed", {"err": "; ".join(seen["errors"])})
+                self._write_shape(name, code)
+                seen.update(name=name, file="shapes/" + name + ".scad", code=code, mtime=os.path.getmtime(target))
+            return self._json(seen)
 
         def _shape_import(self):
             """Фото/скан рисунка -> shapes/<имя>.scad (обводка OpenCV)."""

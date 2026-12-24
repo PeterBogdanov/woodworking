@@ -39,7 +39,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] Nesting of different parts on one blank
 - [ ] Test cut of a sheet with different parts on scrap
 - [x] Time estimate with machine acceleration, rapid descent through levels that are already cut
-- [ ] Sketch tab on the tracer: it takes the outline from the photo, DeepSeek reads only the sizes. Before the shape is made, show the outline over the photo and let the sizes be corrected. Drawing by the model stays as a fallback
+- [x] Sketch tab on the tracer: it takes the outline from the photo, DeepSeek reads only the sizes. Before the shape is made, show the outline over the photo and let the sizes be corrected. Drawing by the model stays as a fallback
 
 ## Release
 - [x] Release pipeline on GitHub: a version tag builds the application packages and publishes them as a release. First release: v4.6.0 (docs/release.md)
@@ -73,6 +73,7 @@ Popular CNC features, in the order of the 2026-12-22 review.
 - [x] The message about a successful import is shown in the error style
 - [x] The example job `clamp-test` (shape `board_v3`) does not build: pocket 1 has no area left after filleting
 - [x] Tracing of hand-drawn sketches: the dark table was taken for the board, a thick line for a pocket, ruled paper broke the outline, a narrow pocket vanished without a word, a long board did not fit its own blank, inches were converted twice
+- [x] Tracing did not take a rectangular board at all: every rectangle was a frame of the blank
 
 ## Backlog
 - [x] Adaptive (trochoidal) roughing in `boardcam/cam/pocket.py` for constant tool engagement

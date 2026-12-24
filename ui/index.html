@@ -322,27 +322,52 @@
           </label>
         </div>
 
-        <div style="margin-top:12px; display:flex; flex-direction:column; gap:8px">
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer">
-            <input type="checkbox" id="sketch-auto-open" checked>
-            <span data-i18n="sketch.autoOpen"></span>
-          </label>
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer">
-            <input type="checkbox" id="sketch-auto-job" checked>
-            <span data-i18n="sketch.autoJob"></span>
-          </label>
-        </div>
-
         <div class="btns" style="margin-top:16px">
           <button type="button" id="sketch-submit" class="btn primary" disabled data-i18n="sketch.submit"></button>
           <span id="sketch-status" class="status"></span>
         </div>
         <small id="sketch-model-hint" class="hint"></small>
         <div id="sketch-error" class="errline" hidden></div>
+        <details class="fold" id="sketch-fallback" hidden><summary data-i18n="sketch.fallback"></summary>
+          <p class="hint" data-i18n="sketch.fallbackHint"></p>
+          <button type="button" id="sketch-draw" class="btn" data-i18n="sketch.draw"></button>
+          <div id="sketch-draw-ask" class="confirm" hidden></div>
+        </details>
       </div>
     </div>
 
     <div class="col">
+      <div class="card" id="sketch-check" hidden>
+        <div class="card-head">
+          <h2 data-i18n="sketch.checkTitle"></h2>
+          <button type="button" id="sketch-turn" class="btn" data-i18n="sketch.turn"></button>
+        </div>
+        <div class="trace-stage">
+          <img id="sketch-traced" draggable="false" data-i18n-alt="sketch.previewAlt">
+          <svg id="sketch-overlay" aria-hidden="true"><path id="sketch-line-outline"></path><path id="sketch-line-pocket"></path></svg>
+        </div>
+        <div class="drop-sub" data-i18n="sketch.lines"></div>
+        <div class="grid2" style="margin-top:12px">
+          <label><span data-i18n="sketch.width"></span><input id="sketch-w" type="number" min="20" max="800" step="any"></label>
+          <label><span data-i18n="sketch.height"></span><input id="sketch-h" type="number" min="20" max="800" step="any"></label>
+          <label><span data-i18n="sketch.thickness"></span><input id="sketch-thick" type="number" min="3" max="100" step="any"></label>
+          <label><span data-i18n="sketch.depth"></span><input id="sketch-depth" type="number" min="0.5" max="95" step="any"></label>
+        </div>
+        <label class="chk" style="margin-top:8px"><input id="sketch-pocket" type="checkbox" checked><span data-i18n="sketch.pocket"></span></label>
+        <label class="chk" id="sketch-outer-row" hidden><input id="sketch-outer" type="checkbox"><span data-i18n="sketch.outer"></span></label>
+        <div id="sketch-facts" class="hint"></div>
+        <div id="sketch-notes"></div>
+        <div id="sketch-check-error" class="errline" hidden></div>
+        <div style="margin-top:12px; display:flex; flex-direction:column">
+          <label class="chk"><input type="checkbox" id="sketch-auto-job" checked><span data-i18n="sketch.autoJob"></span></label>
+          <label class="chk"><input type="checkbox" id="sketch-auto-open"><span data-i18n="sketch.autoOpen"></span></label>
+        </div>
+        <div class="btns" style="margin-top:12px">
+          <button type="button" id="sketch-make" class="btn primary" disabled data-i18n="sketch.make"></button>
+        </div>
+        <div id="sketch-make-ask" class="confirm" hidden></div>
+      </div>
+
       <div class="card" id="sketch-result-card" hidden>
         <div class="card-head">
           <h2 id="sketch-result-title" data-i18n="sketch.resultTitle"></h2>

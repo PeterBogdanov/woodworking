@@ -1,8 +1,8 @@
 'use strict';
 /* A small stand-in for the browser: enough DOM to run index.html with the real scripts of ui/ in node.
-   Usage: node ui_dom.js ROOT TREE LOOK [clamps|save], TREE is index.html as [tag, attributes, children] (see test_ui_new.py);
+   Usage: node ui_dom.js ROOT TREE LOOK [clamps|save|sketch], TREE is index.html as [tag, attributes, children] (see test_ui_new.py);
    "clamps" runs the scenario of the clamp list and the section instead of the five steps, "save" that of names,
-   unsaved work and results made for other numbers.
+   unsaved work and results made for other numbers, "sketch" that of the check of a traced sketch.
    Layout, styles, WebGL and the server are not here: requests get fixed answers. */
 const fs = require('fs'), vm = require('vm'), [,, ROOT, TREE, UI, SCENE] = process.argv;
 class Ev { constructor(type, o) { Object.assign(this, { type, defaultPrevented: false }, o); } preventDefault() { this.defaultPrevented = true; } stopPropagation() { this.stopped = true; } }
@@ -36,7 +36,7 @@ class El {
   addEventListener(t, f, c) { (this.on[t] = this.on[t] || []).push([f, !!c]); } removeEventListener() {}
   dispatchEvent(e) { e.target = e.target || this; const path = []; for (let n = this; n; n = n.parentNode) path.push(n); const run = (n, cap) => (n.on[e.type] || []).filter(x => x[1] === cap).forEach(([f]) => { e.currentTarget = n; f.call(n, e); }); path.slice().reverse().every(n => { run(n, true); return !e.stopped; }); if (e.stopped) return !e.defaultPrevented; if (e.bubbles) path.every(n => { run(n, false); return !e.stopped; }); else run(this, false); return !e.defaultPrevented; }
   get clientWidth() { return 800; } getScreenCTM() { return { a: 1, d: 1, e: 0, f: 0 }; }
-  click() { if (!this.disabled) this.dispatchEvent(new Ev('click', { bubbles: true })); } focus() { doc.activeElement = this; } scrollIntoView() {} get min() { return this.attrs.min || ''; } get max() { return this.attrs.max || ''; } getContext() { return null; } getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; } setPointerCapture() {}
+  click() { if (!this.disabled) this.dispatchEvent(new Ev('click', { bubbles: true })); } focus() { doc.activeElement = this; } get validity() { return { badInput: false }; } scrollIntoView() {} get min() { return this.attrs.min || ''; } get max() { return this.attrs.max || ''; } getContext() { return null; } getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; } setPointerCapture() {}
 }
 let document = null;
 const doc = document = new El('#document'); doc.ownerDocument = null;
@@ -59,6 +59,8 @@ function answer(m, url, body) {
   if (url === '/api/jobs/j1') return JSON.parse(JSON.stringify(job)); if (url === '/api/doctor') return { openscad: {}, restart: false };
   if (url === '/api/clamps') return world.clamps(JSON.parse(body).options.keepouts);
   if (url.startsWith('/api/section')) return { y: +(url.split('section_y=')[1] || 150), size: [400, 300], thick: 22, top: 0, levels: [12], part: [[[20, 0], [380, 0], [380, -22], [20, -22]]], blank: [[0, 20], [380, 400]] };
+  if (url === '/api/sketch/models') return [{ id: 'm1', name: 'M1', host: 'example.org', free: false, is_default: true }];
+  if (url === '/api/sketch/read') return world.sizes; if (url === '/api/sketch/trace') { const b = JSON.parse(body); world.traced.push(b); return world.trace(b); }
   if (url === '/api/surface') return { tool: 'T', lines: 9, size_bytes: 9, preview: 'G0', download_url: '/runs/surface/s/nc/01.nc', safe: world.safe !== false };
   if (url === '/api/plan') return { plan: world.plan, design: {} }; if (url === '/api/generate') return world.gen;
   if (url.startsWith('/api/thumb.svg')) return /job=j2/.test(url) ? { status: 422, error: { code: 'thumb.notBuilt', params: { why: 'no shape' } } } : '<svg/>';
@@ -163,6 +165,33 @@ async function saveScene(out) {
   // a name in any language, spaces are replaced
   await field('#job-name', ' \u0417\u0432\u0435\u0437\u0434\u0430  2 '); out.anyName = [box.BoardcamApp.state.job.name, saves()]; await click('#job-save'); out.anyName.push($('#job-error').textContent, saves());
 }
+async function sketchScene(out) {
+  const C = box.BoardcamCrop, sent = () => world.traced.slice(-1)[0], note = () => $('#sketch-notes').children.map(e => e.className + ' ' + e.textContent);
+  C.cut = () => 'cut'; C.turned = (_, deg) => 'turned ' + deg;
+  const files = []; box.Image = class { set src(v) { files.push(v); setTimeout(() => this.onload(), 1); } }; box.FileReader = class { readAsDataURL(f) { this.onload({ target: { result: f.url } }); } };
+  world.traced = [];
+  world.sizes = { rotate: 90, size: [150, 0], thickness: 18, pocket_depth: 12, guessed: ['pocket_depth'], read: [{ label: '150', meaning: 'width' }], notes: [], skipped: ['hole'] };
+  world.trace = b => b.save && b.name === 'old' && !b.overwrite ? { status: 409, error: { code: 'errors.sketch.exists', params: { name: 'old' } } } : Object.assign({ image: [90, 60], outline: [[1, 2], [3, 4], [5, 6]], pocket: [], pocket_found: false, size: [150, 100], cut_size: [149.8, 99.9], drawn_ratio: 1, wall: null, warnings: ['w'], errors: b.thickness < 5 ? ['thin'] : [] }, b.save ? { name: b.name, code: 'CODE', mtime: 1 } : {});
+  const click = async s => { $(s).click(); await wait(60); };
+  $$('.tab')[0].click(); await click('#job-from-sketch');
+  const load = async url => { $('#sketch-file-input').files = [{ type: 'image/png', url }]; $('#sketch-file-input').dispatchEvent(new Ev('change')); await wait(40); };
+  await load('photo'); out.before = [vis($('#sketch-check')), vis($('#sketch-fallback'))];
+  await click('#sketch-submit');
+  out.read = ['#sketch-w', '#sketch-h', '#sketch-thick', '#sketch-depth'].map(s => $(s).value); out.holder = $('#sketch-h').placeholder;
+  out.guessed = $$('#sketch-check input.guessed').map(e => e.id); out.sent = Object.assign({}, sent()); out.turned = $('#sketch-traced').src;
+  out.path = $('#sketch-line-outline').getAttribute('d'); out.notes = note(); out.ready = !$('#sketch-make').disabled;
+  await field('#sketch-w', ''); await wait(40); out.noSize = [$('#sketch-make').disabled, $('#sketch-check-error').textContent, world.traced.length];
+  await field('#sketch-w', '160'); out.waiting = $('#sketch-make').disabled; await wait(40); out.edited = [sent().size, $('#sketch-make').disabled];
+  await field('#sketch-thick', '4'); await wait(40); out.refused = [$('#sketch-make').disabled, note()[0]]; await field('#sketch-thick', '18'); await wait(40);
+  await field('#sketch-h', '80'); await wait(40); await click('#sketch-turn'); out.turn = [sent().rotate, sent().size];
+  $('#sketch-auto-job').checked = false; $('#sketch-name').value = 'old'; await click('#sketch-make'); out.ask = [$('#sketch-make-ask').childNodes[0].textContent, vis($('#sketch-result-card'))];
+  await click('#sketch-make-ask button'); out.made = [sent().overwrite, vis($('#sketch-result-card')), $('#sketch-code-view').textContent];
+  await load('another'); out.after = [vis($('#sketch-check')), $('#sketch-make').disabled];
+  world.sizes = { status: 502, error: { code: 'errors.sketch.recognition', params: { err: 'busy' } } }; await click('#sketch-submit');
+  out.unread = [vis($('#sketch-check')), $('#sketch-error').textContent, $$('#sketch-check input.guessed').length, $('#sketch-make').disabled];
+  const reads = () => calls.filter(c => c[1] === '/api/sketch/read').length, was = reads();
+  $('#sketch-model').value = ''; $('#sketch-model').dispatchEvent(new Ev('change')); await click('#sketch-submit'); out.byHand = [reads() - was, $('#sketch-draw').disabled, $('#sketch-error').textContent];
+}
 const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEvent(new Ev('change', { bubbles: true })); await wait(40); };
 (async () => {
   const out = {};
@@ -177,6 +206,7 @@ const edit = async v => { const c = $('#job-count'); c.value = v; c.dispatchEven
   out.editor = vis($('#job-editor'));
   if (SCENE === 'clamps') await clampScene(out);
   else if (SCENE === 'save') await saveScene(out);
+  else if (SCENE === 'sketch') await sketchScene(out);
   else if (UI === 'new') {
     out.leftBehind = $$('#tab-jobs > .cols input, #tab-jobs > .cols select, #tab-jobs > .cols textarea, #tab-jobs > .cols button').map(e => e.id);
     out.blank = $$('.n-blank tr').map(r => r.dataset.param);

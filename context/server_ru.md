@@ -15,6 +15,8 @@
 - GET /api/thumb.svg?job= | ?shape=&preset= | ?art= — маленькая картинка для списков; 422 `thumb.notBuilt` {why}, если задание не строится
 - GET /api/preview.svg; GET /api/section — те же параметры и section_y (preview/section.py); GET /api/locales, /locales/<lang>.json
 - GET /api/sketch/models; POST /api/sketch/process|open; GET /api/shapes/mtime
+- POST /api/sketch/read {image, model} — размеры и поворот с фото, единственный запрос, который отправляет его наружу
+- POST /api/sketch/trace {image, size: [x, y | null], thickness, pocket_depth, rotate, pocket, outer, cropped} — контур и карман в пикселях фото, скруглены как в шаблоне .scad; наружу ничего не уходит. С `save` и `name` форма записывается; без `overwrite` ответ 409 `errors.sketch.exists`
 
 Пути (boardcam/paths.py): файлы приложения читаются из корня проекта. Прогоны (`out/`), новые и изменённые фигуры
 (`shapes/`) и правки библиотеки (`data/`) пишутся в корень данных, `BOARDCAM_DATA_DIR`. Если переменная не задана

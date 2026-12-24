@@ -1736,7 +1736,13 @@ function initSurface() {
 
 /* ---------- скетч и мониторинг OpenSCAD ---------- */
 var sketchState = {
-  image: null,
+  image: null,          // the photo as loaded
+  sent: null,           // its framed part, a JPEG data URL: this is read and traced
+  cropped: false,
+  part: null,           // the same part as an <img>, to turn it on the screen
+  rotate: 0,
+  read: null,           // answer of /api/sketch/read
+  asked: 0,             // number of the last tracing request: older answers are dropped
   currentShape: null,
   currentMtime: 0,
   models: []
@@ -1750,19 +1756,13 @@ async function loadSketchModels() {
     sketchState.models = models || [];
     var prev = sel.value;
     clear(sel);
-    if (!sketchState.models.length) {
-      sel.appendChild(h('option', { value: '', text: t('sketch.noModels') }));
-      restoreSelect(sel, prev);
-      return;
-    }
     sketchState.models.forEach(function (m) {
       var opt = h('option', { value: m.id, text: m.name });
       if (m.is_default) opt.selected = true;
       sel.appendChild(opt);
     });
-    restoreSelect(sel, prev);
-    // one model is no choice
-    sel.closest('label').hidden = $('#sketch-refresh-models').hidden = sketchState.models.length === 1;
+    sel.appendChild(h('option', { value: '', text: t('sketch.byHand') }));
+    if (sel.options.length && prev) restoreSelect(sel, prev);
     showSketchModelHint();
   } catch (e) {
     console.error('Ошибка загрузки моделей скетча:', e);
@@ -1773,8 +1773,9 @@ async function loadSketchModels() {
 function showSketchModelHint() {
   var id = $('#sketch-model').value;
   var m = sketchState.models.filter(function (x) { return x.id === id; })[0];
-  $('#sketch-model-hint').textContent = !m ? '' :
-    t('sketch.modelHint', { host: m.host }) + (m.free ? ' ' + t('sketch.freeHint') : '');
+  $('#sketch-model-hint').textContent = m ? t('sketch.modelHint', { host: m.host }) + (m.free ? ' ' + t('sketch.freeHint') : '')
+    : t('sketch.byHandHint') + (sketchState.models.length ? '' : ' ' + t('sketch.noModels'));
+  $('#sketch-draw').disabled = !m;
 }
 
 function initSketch() {
@@ -1799,11 +1800,23 @@ function initSketch() {
   if (!dropzone) return;
 
   var cropReset = $('#sketch-crop-reset');
-  var crop = window.BoardcamCrop.mount($('#sketch-crop'), function (whole) { cropReset.hidden = whole; });
+  var checkCard = $('#sketch-check'), stage = $('.trace-stage', checkCard), traced = $('#sketch-traced');
+  var makeBtn = $('#sketch-make'), checkErr = $('#sketch-check-error'), pocketBox = $('#sketch-pocket'), outerBox = $('#sketch-outer');
+  var inputs = { w: $('#sketch-w'), h: $('#sketch-h'), thickness: $('#sketch-thick'), pocket_depth: $('#sketch-depth') };
+  var crop = window.BoardcamCrop.mount($('#sketch-crop'), function (whole) { cropReset.hidden = whole; dropCheck(); });
   cropReset.addEventListener('click', function (e) { e.stopPropagation(); crop.reset(); });
   $('#sketch-model').addEventListener('change', showSketchModelHint);
 
+  /* Another photo or another frame: the outline on the screen is no longer of this picture. */
+  function dropCheck() {
+    sketchState.asked++;
+    sketchState.sent = sketchState.read = null;
+    checkCard.hidden = true;
+    makeBtn.disabled = true;
+  }
+
   function resetImage() {
+    dropCheck();
     sketchState.image = null;
     fileInput.value = '';
     promptEl.hidden = false;
@@ -1839,6 +1852,7 @@ function initSketch() {
           nameInput.value = 'sketch_' + stamp;
         }
       };
+      img.onerror = function () { setErr(errLine, t('sketch.chooseImage')); };
       img.src = rawUrl;
     };
     reader.readAsDataURL(file);
@@ -1898,68 +1912,232 @@ function initSketch() {
     });
   }
 
+  function busy(text) {
+    clear(statusSpan);
+    if (text) statusSpan.appendChild(spinner(text));
+    submitBtn.disabled = !!text;
+  }
+  function field(input, value, guessed) {
+    input.value = value ? String(Math.round(value * 100) / 100) : '';
+    input.classList.toggle('guessed', !!guessed);
+  }
+  function showTurned() { traced.src = window.BoardcamCrop.turned(sketchState.part, sketchState.rotate); }
+  function shapeName() {
+    var name = nameInput.value.trim();
+    if (name && NAME_RE.test(name)) return name;
+    setErr(errLine, t('sketch.badName'));
+    reveal(errLine);
+    return null;
+  }
+
+  /* One side may stay empty: it comes from the proportions of the drawing. */
+  function payload() {
+    var out = { image: sketchState.sent, cropped: sketchState.cropped, rotate: sketchState.rotate, pocket: pocketBox.checked, outer: outerBox.checked };
+    var bad = Object.keys(inputs).filter(function (k) {
+      var i = inputs[k], v = i.value.trim() === '' ? null : Number(i.value);
+      out[k] = v;
+      if (k === 'pocket_depth' && !pocketBox.checked) return false;
+      if (v === null && !i.validity.badInput && (k === 'w' && inputs.h.value.trim() || k === 'h' && inputs.w.value.trim())) return false;
+      return v === null || !isFinite(v) || v < Number(i.min) || v > Number(i.max);
+    })[0];
+    if (bad) {
+      setErr(checkErr, t('sketch.badNumber', { what: $('span', inputs[bad].closest('label')).textContent, min: inputs[bad].min, max: inputs[bad].max }));
+      return null;
+    }
+    out.size = [out.w, out.h];
+    delete out.w; delete out.h;
+    return out;
+  }
+
+  function renderCheck(res) {
+    var ns = $('#sketch-overlay'), C = window.BoardcamCrop, read = sketchState.read;
+    ns.setAttribute('viewBox', '0 0 ' + res.image[0] + ' ' + res.image[1]);
+    $('#sketch-line-outline').setAttribute('d', C.path(res.outline));
+    $('#sketch-line-pocket').setAttribute('d', C.path(res.pocket));
+    stage.classList.remove('stale');
+    inputs.w.placeholder = num(res.size[0], 1);
+    inputs.h.placeholder = num(res.size[1], 1);
+    inputs.pocket_depth.disabled = !pocketBox.checked;
+    $('#sketch-outer-row').hidden = !res.outer_found;
+    var facts = [t('sketch.factSize', { w: num(res.cut_size[0], 1), h: num(res.cut_size[1], 1) })];
+    if (res.wall !== null) facts.push(t('sketch.factWall', { wall: num(res.wall, 1) }));
+    $('#sketch-facts').textContent = facts.join(' ');
+    var notes = clear($('#sketch-notes'));
+    function note(level, text) { notes.appendChild(h('div', { class: msgClass(level), text: text })); }
+    res.errors.forEach(function (e) { note('error', e); });
+    var off = Math.round(Math.abs(1 - res.drawn_ratio) * 100);
+    if (off > 3) note('warn', t('sketch.stretched', { percent: off }));
+    res.warnings.forEach(function (w) { note('warn', w); });
+    if (read) {
+      if (read.skipped.length) note('warn', t('sketch.skipped', { what: read.skipped.join(', ') }));
+      read.notes.forEach(function (n) { note('muted', n); });
+      if (read.read.length) {
+        note('muted', t('sketch.readList', { list: read.read.map(function (r) { return '\u201c' + r.label + '\u201d: ' + r.meaning; }).join('; ') }));
+      }
+    }
+    makeBtn.disabled = !!res.errors.length;
+  }
+
+  /* Tracing runs on this computer, so it follows every edit. */
+  async function trace() {
+    makeBtn.disabled = true;
+    stage.classList.add('stale');
+    $('#sketch-make-ask').hidden = true;
+    setErr(checkErr, '');
+    var asked = ++sketchState.asked, body = payload();
+    if (!body) return false;
+    try {
+      var res = await api('POST', '/api/sketch/trace', body);
+      if (asked !== sketchState.asked) return false;
+      renderCheck(res);
+      return true;
+    } catch (e) {
+      if (asked !== sketchState.asked) return false;
+      $('#sketch-line-outline').setAttribute('d', '');
+      $('#sketch-line-pocket').setAttribute('d', '');
+      clear($('#sketch-notes'));
+      $('#sketch-facts').textContent = '';
+      setErr(checkErr, t('sketch.processError', { msg: e.message }));
+      $('#sketch-fallback').open = true;
+      return false;
+    }
+  }
+
   submitBtn.addEventListener('click', async function () {
     if (!sketchState.image) {
       setErr(errLine, t('sketch.noPhoto'));
       return;
     }
-    var shapeName = nameInput.value.trim();
-    if (!shapeName || !NAME_RE.test(shapeName)) {
-      setErr(errLine, t('sketch.badName'));
-      return;
-    }
-    var modelSel = $('#sketch-model');
-    var modelId = modelSel ? modelSel.value : '';
-    var autoOpen = $('#sketch-auto-open').checked;
-    var autoJob = $('#sketch-auto-job').checked;
-
     setErr(errLine, '');
-    submitBtn.disabled = true;
-    clear(statusSpan);
-    statusSpan.appendChild(spinner(t('sketch.recognizing')));
-
+    dropCheck();
+    var asked = sketchState.asked, model = $('#sketch-model').value;
+    var sent = window.BoardcamCrop.cut(sketchState.image, crop.box());
+    var cropped = !window.BoardcamCrop.isFull(crop.box()), read = null;
+    busy(t(model ? 'sketch.reading' : 'sketch.tracing'));
     try {
-      var res = await api('POST', '/api/sketch/process', {
-        image: window.BoardcamCrop.cut(sketchState.image, crop.box()),
-        name: shapeName,
-        model: modelId,
-        open_scad: autoOpen
-      });
-
-      sketchState.currentShape = res.name;
-      sketchState.currentMtime = res.mtime;
-
-      resCard.hidden = false;
-      $('#sketch-result-title').textContent = t('sketch.resultPath', { name: res.name });
-      codeView.textContent = res.code;
-      watcherBadge.style.display = 'inline-flex';
-
-      clear(statusSpan);
-      statusSpan.textContent = t('sketch.created') + (res.openscad_opened ? t('sketch.openedSuffix') : '');
-
-      // Перечитываем формы, чтобы новая фигура сразу появилась везде
-      await loadShapes();
-
-      if (autoJob) {
-        createJobFromShape(res.name);
+      var part = new Image();
+      await new Promise(function (done, failed) { part.onload = done; part.onerror = failed; part.src = sent; });
+      if (model) {
+        try {
+          read = await api('POST', '/api/sketch/read', { image: sent, model: model });
+        } catch (e) {
+          // the outline does not need the model: only the sizes are left to type
+          if (asked === sketchState.asked) setErr(errLine, t('sketch.notRead', { msg: e.message }));
+        }
       }
+      if (asked !== sketchState.asked) return;
+      sketchState.sent = sent; sketchState.cropped = cropped; sketchState.part = part;
+      sketchState.read = read; sketchState.rotate = read ? read.rotate : 0;
+      var known = read || { size: [200, 0], thickness: 22, pocket_depth: 12, guessed: ['size', 'thickness', 'pocket_depth'] };
+      var guess = function (k) { return known.guessed.indexOf(k) >= 0; };
+      field(inputs.w, known.size[0], guess('size'));
+      field(inputs.h, known.size[1], guess('size'));
+      field(inputs.thickness, known.thickness, guess('thickness'));
+      field(inputs.pocket_depth, known.pocket_depth, guess('pocket_depth'));
+      pocketBox.checked = true;
+      outerBox.checked = false;
+      showTurned();
+      checkCard.hidden = false;
+      $('#sketch-fallback').hidden = false;
+      busy(t('sketch.tracing'));
+      await trace();
+      reveal(checkCard);
     } catch (e) {
-      clear(statusSpan);
-      setErr(errLine, t('sketch.processError', { msg: e.message }));
+      setErr(errLine, t('sketch.processError', { msg: e.message || t('sketch.chooseImage') }));
     } finally {
-      submitBtn.disabled = false;
+      busy('');
     }
   });
 
-  if (openBtn) {
-    openBtn.addEventListener('click', async function () {
-      if (!sketchState.currentShape) return;
-      try {
-        await api('POST', '/api/sketch/open', { name: sketchState.currentShape });
-      } catch (e) {
-        setErr(errLine, t('sketch.openError', { msg: e.message }));
+  var retrace = null;
+  function edited(e) {
+    if (e.target.classList) e.target.classList.remove('guessed');
+    makeBtn.disabled = true;
+    clearTimeout(retrace);
+    retrace = setTimeout(trace, 300);
+  }
+  Object.keys(inputs).forEach(function (k) { inputs[k].addEventListener('input', edited); });
+  pocketBox.addEventListener('change', edited);
+  outerBox.addEventListener('change', edited);
+  $('#sketch-turn').addEventListener('click', function () {
+    if (!sketchState.part) return;
+    sketchState.rotate = (sketchState.rotate + 90) % 360;
+    // the board turns with the photo, and so do its sides
+    var w = inputs.w.value;
+    inputs.w.value = inputs.h.value;
+    inputs.h.value = w;
+    showTurned();
+    trace();
+  });
+
+  /* The shape is written: show its code and go on to the job. */
+  async function shapeMade(res) {
+    sketchState.currentShape = res.name;
+    sketchState.currentMtime = res.mtime;
+    resCard.hidden = false;
+    $('#sketch-result-title').textContent = t('sketch.resultPath', { name: res.name });
+    codeView.textContent = res.code;
+    watcherBadge.style.display = 'inline-flex';
+    statusSpan.textContent = t('sketch.created');
+    await loadShapes();
+    if ($('#sketch-auto-open').checked) await openShape();
+    if ($('#sketch-auto-job').checked) replaceJob(function () { createJobFromShape(res.name); });
+  }
+
+  /* send(overwrite) -> request; an existing shape is replaced only after a question. */
+  async function make(send, askBox, overwrite) {
+    var name = shapeName();
+    if (!name) return;
+    askBox.hidden = true;
+    try {
+      await shapeMade(await send(name, overwrite));
+    } catch (e) {
+      if (e.status === 409) {
+        ask(askBox, t('errors.sketch.exists', { name: name }), t('sketch.replace'), function () { make(send, askBox, true); });
+        return;
       }
-    });
+      setErr(errLine, t('sketch.processError', { msg: e.message }));
+      reveal(errLine);
+    }
+  }
+
+  makeBtn.addEventListener('click', async function () {
+    var body = payload();
+    if (!body) return;
+    setErr(errLine, '');
+    makeBtn.disabled = true;
+    await make(function (name, overwrite) {
+      return api('POST', '/api/sketch/trace', Object.assign({ save: true, name: name, overwrite: !!overwrite }, body));
+    }, $('#sketch-make-ask'));
+    makeBtn.disabled = false;
+  });
+
+  /* When the outline cannot be traced, the model writes the whole shape by itself. */
+  $('#sketch-draw').addEventListener('click', async function () {
+    var btn = this, model = $('#sketch-model').value;
+    if (!sketchState.image || !model) return;
+    setErr(errLine, '');
+    btn.disabled = true;
+    await make(async function (name, overwrite) {
+      busy(t('sketch.recognizing'));
+      try {
+        return await api('POST', '/api/sketch/process', { image: window.BoardcamCrop.cut(sketchState.image, crop.box()),
+          name: name, model: model, open_scad: false, overwrite: !!overwrite });
+      } finally { busy(''); }
+    }, $('#sketch-draw-ask'));
+    btn.disabled = false;
+  });
+
+  async function openShape() {
+    try {
+      await api('POST', '/api/sketch/open', { name: sketchState.currentShape });
+    } catch (e) {
+      setErr(errLine, t('sketch.openError', { msg: e.message }));
+    }
+  }
+
+  if (openBtn) {
+    openBtn.addEventListener('click', function () { if (sketchState.currentShape) openShape(); });
   }
 
   if (jobBtn) {
