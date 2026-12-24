@@ -222,9 +222,22 @@ ul.files li { margin: 2px 0; }
 .drop-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
 .drop-sub { font-size: 12px; color: var(--muted); }
 #sketch-img-preview {
-  max-width: 100%; max-height: 280px; object-fit: contain;
-  border-radius: 6px; border: 1px solid var(--border); background: #fff;
+  display: block; max-width: 100%; max-height: 60vh; background: #fff;
 }
+#sketch-preview-wrap { cursor: default; }
+.crop-stage {
+  position: relative; display: inline-block; max-width: 100%; overflow: hidden; vertical-align: top;
+  cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.crop-frame {
+  position: absolute; box-sizing: border-box; border: 2px solid var(--accent); cursor: move;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55);
+}
+.crop-grip { position: absolute; width: 32px; height: 32px; box-sizing: border-box; border: 0 solid var(--accent); }
+.crop-nw { left: 0; top: 0; border-width: 6px 0 0 6px; cursor: nwse-resize; }
+.crop-ne { right: 0; top: 0; border-width: 6px 6px 0 0; cursor: nesw-resize; }
+.crop-sw { left: 0; bottom: 0; border-width: 0 0 6px 6px; cursor: nesw-resize; }
+.crop-se { right: 0; bottom: 0; border-width: 0 6px 6px 0; cursor: nwse-resize; }
 .badge-watcher {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
   background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok);

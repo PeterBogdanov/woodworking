@@ -1736,7 +1736,7 @@ function initSurface() {
 
 /* ---------- скетч и мониторинг OpenSCAD ---------- */
 var sketchState = {
-  imageDataUrl: null,
+  image: null,
   currentShape: null,
   currentMtime: 0,
   models: []
@@ -1789,8 +1789,12 @@ function initSketch() {
 
   if (!dropzone) return;
 
+  var cropReset = $('#sketch-crop-reset');
+  var crop = window.BoardcamCrop.mount($('#sketch-crop'), function (whole) { cropReset.hidden = whole; });
+  cropReset.addEventListener('click', function (e) { e.stopPropagation(); crop.reset(); });
+
   function resetImage() {
-    sketchState.imageDataUrl = null;
+    sketchState.image = null;
     fileInput.value = '';
     promptEl.hidden = false;
     previewWrap.hidden = true;
@@ -1809,22 +1813,9 @@ function initSketch() {
       var rawUrl = e.target.result;
       var img = new Image();
       img.onload = function () {
-        var maxDim = 1600;
-        var w = img.width, h = img.height;
-        if (w > maxDim || h > maxDim) {
-          var scale = Math.min(maxDim / w, maxDim / h);
-          w = Math.round(w * scale);
-          h = Math.round(h * scale);
-          var canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          var ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          sketchState.imageDataUrl = canvas.toDataURL('image/jpeg', 0.92);
-        } else {
-          sketchState.imageDataUrl = rawUrl;
-        }
-        imgPreview.src = sketchState.imageDataUrl;
+        sketchState.image = img;
+        crop.reset();
+        imgPreview.src = rawUrl;
         promptEl.hidden = true;
         previewWrap.hidden = false;
         submitBtn.disabled = false;
@@ -1844,9 +1835,7 @@ function initSketch() {
   }
 
   dropzone.addEventListener('click', function (e) {
-    if (e.target !== clearBtn && !clearBtn.contains(e.target)) {
-      fileInput.click();
-    }
+    if (previewWrap.hidden) fileInput.click();          // a click on the photo belongs to the crop frame
   });
 
   fileInput.addEventListener('change', function () {
@@ -1900,7 +1889,7 @@ function initSketch() {
   }
 
   submitBtn.addEventListener('click', async function () {
-    if (!sketchState.imageDataUrl) {
+    if (!sketchState.image) {
       setErr(errLine, t('sketch.noPhoto'));
       return;
     }
@@ -1921,7 +1910,7 @@ function initSketch() {
 
     try {
       var res = await api('POST', '/api/sketch/process', {
-        image: sketchState.imageDataUrl,
+        image: window.BoardcamCrop.cut(sketchState.image, crop.box()),
         name: shapeName,
         model: modelId,
         open_scad: autoOpen

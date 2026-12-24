@@ -1025,6 +1025,8 @@
     "sketch.nameLabel": "Имя формы",
     "sketch.nameHint": "сохраняется в shapes/<имя>.scad",
     "sketch.visionModel": "Vision-модель",
+    "sketch.cropHint": "Обведите рисунок на фото: уйдёт только то, что в рамке",
+    "sketch.cropReset": "Всё фото",
     "sketch.modelHint": "Фото уходит на api.deepseek.com",
     "sketch.autoOpen": "Открыть в OpenSCAD сразу после распознавания",
     "sketch.autoJob": "Сразу перейти в «Задания» после готовности",

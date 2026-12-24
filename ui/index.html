@@ -303,8 +303,10 @@
             <div class="drop-sub" data-i18n="sketch.dropSub"></div>
           </div>
           <div id="sketch-preview-wrap" hidden>
-            <img id="sketch-img-preview" data-i18n-alt="sketch.previewAlt">
+            <div id="sketch-crop" class="crop-stage"><img id="sketch-img-preview" draggable="false" data-i18n-alt="sketch.previewAlt"></div>
+            <div class="drop-sub" data-i18n="sketch.cropHint"></div>
             <div style="margin-top:8px">
+              <button type="button" id="sketch-crop-reset" class="btn" hidden data-i18n="sketch.cropReset"></button>
               <button type="button" id="sketch-clear-file" class="btn" data-i18n="sketch.chooseOther"></button>
             </div>
           </div>
@@ -654,6 +656,7 @@
 <script src="/ui/playback_view.js?v={{VERSION}}"></script>
 <script src="/ui/keepouts.js?v={{VERSION}}"></script>
 <script src="/ui/relief_layout.js?v={{VERSION}}"></script>
+<script src="/ui/crop.js?v={{VERSION}}"></script>
 <script src="/ui/thumbs.js?v={{VERSION}}"></script>
 <script src="/ui/sheet.js?v={{VERSION}}"></script>
 <script src="/ui/app.js?v={{VERSION}}"></script>

@@ -991,6 +991,8 @@
     "sketch.nameLabel": "Shape name",
     "sketch.nameHint": "saved to shapes/<name>.scad",
     "sketch.visionModel": "Vision model",
+    "sketch.cropHint": "Drag over the photo to frame the drawing: only the frame is sent",
+    "sketch.cropReset": "Whole photo",
     "sketch.modelHint": "The photo is sent to api.deepseek.com",
     "sketch.autoOpen": "Open in OpenSCAD right after recognition",
     "sketch.autoJob": "Go to Jobs right after it is ready",
